@@ -6,9 +6,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
@@ -17,6 +20,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -25,6 +32,7 @@ import com.estebancoloradogonzalez.sonus.core.domain.model.AlbumView
 import com.estebancoloradogonzalez.sonus.core.domain.model.ArtistView
 import com.estebancoloradogonzalez.sonus.core.domain.model.GenreView
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackAvailability
+import com.estebancoloradogonzalez.sonus.core.domain.model.TrackSort
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackView
 import com.estebancoloradogonzalez.sonus.feature.library.R
 
@@ -54,6 +62,53 @@ internal fun SearchField(
         },
     )
 }
+
+/** Sort-criterion selector of the library screen (US-012). A button shows the active criterion and
+ * opens a menu with the six options, the active one flagged with a check. Called from `LibraryScreen`;
+ * the criterion lives in the ViewModel and is never persisted (CT-02). */
+@Composable
+internal fun SortSelector(
+    activeSort: TrackSort,
+    onSelect: (TrackSort) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Box(
+        modifier =
+            Modifier
+                .wrapContentSize(Alignment.TopStart)
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+    ) {
+        TextButton(onClick = { expanded = true }) {
+            Text(text = stringResource(R.string.library_sort_button, stringResource(activeSort.labelRes())))
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            TrackSort.entries.forEach { sort ->
+                DropdownMenuItem(
+                    text = { Text(text = stringResource(sort.labelRes())) },
+                    onClick = {
+                        expanded = false
+                        onSelect(sort)
+                    },
+                    trailingIcon = {
+                        if (sort == activeSort) {
+                            Text(text = "✓")
+                        }
+                    },
+                )
+            }
+        }
+    }
+}
+
+private fun TrackSort.labelRes(): Int =
+    when (this) {
+        TrackSort.TITLE_ASC -> R.string.library_sort_title_asc
+        TrackSort.TITLE_DESC -> R.string.library_sort_title_desc
+        TrackSort.ALBUM_ASC -> R.string.library_sort_album_asc
+        TrackSort.ARTIST_ASC -> R.string.library_sort_artist_asc
+        TrackSort.DATE_ADDED_DESC -> R.string.library_sort_date_added_desc
+        TrackSort.TRACK_NUMBER_ASC -> R.string.library_sort_track_number_asc
+    }
 
 /** Renders the current navigation level as a virtualized list (US-010). Called from `LibraryScreen`. */
 @Composable

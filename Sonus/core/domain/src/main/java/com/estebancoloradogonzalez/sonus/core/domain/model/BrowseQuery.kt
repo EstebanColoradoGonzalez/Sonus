@@ -7,9 +7,9 @@ package com.estebancoloradogonzalez.sonus.core.domain.model
  *
  * US-010 covers the objective dimensions. [textFilter] adds the free-text filter (US-011) that
  * intersects the taxonomic filters, matching the track title, artist name or album name (`null` /
- * blank = no textual restriction). The sort criterion (US-012, `TrackSort`) is still out of scope and
- * will extend this query later; the Room layer applies the default ordering each navigation context
- * requires (track number inside an album, title otherwise).
+ * blank = no textual restriction). [sort] carries the sort criterion (US-012, `TRG-NAV-01`); it
+ * applies to the flat track list and defaults to [TrackSort.TITLE_ASC]. Inside a single album the Room
+ * layer keeps its own track-number ordering (US-010 Escenario 6) and ignores [sort].
  */
 data class BrowseQuery(
     val contentType: ContentType? = null,
@@ -18,4 +18,5 @@ data class BrowseQuery(
     val albumId: Long? = null,
     val availability: TrackAvailability? = null,
     val textFilter: String? = null,
+    val sort: TrackSort = TrackSort.TITLE_ASC,
 )

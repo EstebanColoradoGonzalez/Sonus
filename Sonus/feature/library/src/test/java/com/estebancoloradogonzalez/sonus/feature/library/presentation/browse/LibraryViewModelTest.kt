@@ -6,6 +6,7 @@ import com.estebancoloradogonzalez.sonus.core.domain.model.BrowseQuery
 import com.estebancoloradogonzalez.sonus.core.domain.model.ContentType
 import com.estebancoloradogonzalez.sonus.core.domain.model.GenreView
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackAvailability
+import com.estebancoloradogonzalez.sonus.core.domain.model.TrackSort
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackView
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.BrowseCatalogUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.ListAlbumsUseCase
@@ -255,5 +256,91 @@ class LibraryViewModelTest {
 
             // Assert — only the final term reached the catalog query (no per-keystroke queries)
             assertThat(browseQueries.mapNotNull { it.textFilter }).containsExactly("Boh")
+        }
+
+    @Test
+    fun `starts with the default title-ascending sort`() =
+        runTest {
+            // Arrange (US-012 Esc 1)
+            val vm = viewModel()
+
+            // Act
+            keepSubscribed(vm)
+
+            // Assert — TITLE_ASC is the default criterion of the BrowseQuery
+            assertThat(vm.uiState.value.activeSort).isEqualTo(TrackSort.TITLE_ASC)
+        }
+
+    @Test
+    fun `applies the selected sort to the flat track query`() =
+        runTest {
+            // Arrange (US-012 Esc 2) — a flat track list (MUSIC dimension)
+            val vm = viewModel()
+            keepSubscribed(vm)
+            vm.onCommand(LibraryCommand.SelectDimension(BrowseDimension.MUSIC))
+
+            // Act
+            vm.onCommand(LibraryCommand.SetSort(TrackSort.ARTIST_ASC))
+
+            // Assert — the criterion is active and forwarded on the query
+            assertThat(vm.uiState.value.activeSort).isEqualTo(TrackSort.ARTIST_ASC)
+            assertThat(browseQueries.last())
+                .isEqualTo(BrowseQuery(contentType = ContentType.MUSIC, sort = TrackSort.ARTIST_ASC))
+        }
+
+    @Test
+    fun `changing the sort keeps the active text filter`() =
+        runTest(dispatcher) {
+            // Arrange (US-012 Esc 6) — an active text filter over MUSIC
+            val vm = viewModel()
+            keepSubscribed(vm)
+            vm.onCommand(LibraryCommand.SelectDimension(BrowseDimension.MUSIC))
+            vm.onCommand(LibraryCommand.SetTextFilter("Queen"))
+            advanceUntilIdle()
+
+            // Act — reorder without touching the search field
+            vm.onCommand(LibraryCommand.SetSort(TrackSort.ALBUM_ASC))
+            advanceUntilIdle()
+
+            // Assert — the term survives and both criteria travel on the query
+            assertThat(vm.uiState.value.textFilter).isEqualTo("Queen")
+            assertThat(browseQueries.last())
+                .isEqualTo(
+                    BrowseQuery(contentType = ContentType.MUSIC, textFilter = "Queen", sort = TrackSort.ALBUM_ASC),
+                )
+        }
+
+    @Test
+    fun `keeps the sort criterion when switching dimension`() =
+        runTest {
+            // Arrange (US-012) — pick a criterion on one dimension
+            val vm = viewModel()
+            keepSubscribed(vm)
+            vm.onCommand(LibraryCommand.SetSort(TrackSort.DATE_ADDED_DESC))
+
+            // Act — switch to another flat dimension
+            vm.onCommand(LibraryCommand.SelectDimension(BrowseDimension.PODCASTS))
+
+            // Assert — the criterion persists and applies to the new query
+            assertThat(vm.uiState.value.activeSort).isEqualTo(TrackSort.DATE_ADDED_DESC)
+            assertThat(browseQueries.last())
+                .isEqualTo(BrowseQuery(contentType = ContentType.PODCAST, sort = TrackSort.DATE_ADDED_DESC))
+        }
+
+    @Test
+    fun `does not apply the global sort to a single album view`() =
+        runTest {
+            // Arrange (US-012 scope / US-010 Esc 6) — a criterion is active
+            val vm = viewModel()
+            keepSubscribed(vm)
+            vm.onCommand(LibraryCommand.SetSort(TrackSort.ARTIST_ASC))
+
+            // Act — drill into a concrete album
+            vm.onCommand(LibraryCommand.OpenGenre(genre))
+            vm.onCommand(LibraryCommand.OpenArtist(artist))
+            vm.onCommand(LibraryCommand.OpenAlbum(album))
+
+            // Assert — the album query keeps the default sort (data layer orders by track number)
+            assertThat(browseQueries.last()).isEqualTo(BrowseQuery(albumId = 30))
         }
 }

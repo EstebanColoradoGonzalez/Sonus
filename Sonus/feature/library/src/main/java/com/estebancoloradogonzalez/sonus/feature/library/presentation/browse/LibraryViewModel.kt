@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.estebancoloradogonzalez.sonus.core.domain.model.BrowseQuery
 import com.estebancoloradogonzalez.sonus.core.domain.model.ContentType
+import com.estebancoloradogonzalez.sonus.core.domain.model.TrackSort
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.BrowseCatalogUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.ListAlbumsUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.ListArtistsUseCase
@@ -26,13 +27,15 @@ import kotlinx.coroutines.flow.update
 import javax.inject.Inject
 
 /**
- * Drives the library navigation screen (US-010/US-011). Holds the taxonomic navigation back-stack and
- * the free-text filter. The filter is debounced (~280 ms, contract §4.1) to avoid a query per keystroke
- * over large catalogs ([RNF-01]); clearing it restores the view immediately (no debounce). The current
- * node and the debounced filter are combined and observed via [flatMapLatest], so switching level or
- * typing cancels the previous query and any catalog mutation re-emits automatically. When the filter is
- * active the content is always a track list scoped by the node's taxonomy (Escenario 4). Holds no
- * business rule nor I/O — every query is delegated to a use case; the term is never persisted (CT-02).
+ * Drives the library navigation screen (US-010/US-011/US-012). Holds the taxonomic navigation
+ * back-stack, the free-text filter and the sort criterion. The filter is debounced (~280 ms, contract
+ * §4.1) to avoid a query per keystroke over large catalogs ([RNF-01]); clearing it restores the view
+ * immediately (no debounce). The sort criterion is applied immediately (no debounce, US-012). The
+ * current node, the debounced filter and the sort are combined and observed via [flatMapLatest], so
+ * switching level, typing or reordering cancels the previous query and any catalog mutation re-emits
+ * automatically. When the filter is active the content is always a track list scoped by the node's
+ * taxonomy (Escenario 4). Holds no business rule nor I/O — every query is delegated to a use case;
+ * neither the term nor the sort is ever persisted (CT-02 / [RNF-07]).
  */
 @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 @HiltViewModel
@@ -49,6 +52,8 @@ class LibraryViewModel
 
         private val searchInput = MutableStateFlow("")
 
+        private val activeSort = MutableStateFlow(TrackSort.TITLE_ASC)
+
         private val debouncedFilter: Flow<String?> =
             searchInput
                 .debounce { input -> if (input.isBlank()) IMMEDIATE_MS else SEARCH_DEBOUNCE_MS }
@@ -56,17 +61,25 @@ class LibraryViewModel
                 .distinctUntilChanged()
 
         private val contentFlow: Flow<LibraryContent> =
-            combine(backStack, debouncedFilter) { stack, filter -> stack.last() to filter }
-                .flatMapLatest { (node, filter) -> contentFor(node, filter) }
+            combine(backStack, debouncedFilter, activeSort) { stack, filter, sort ->
+                Triple(stack.last(), filter, sort)
+            }.flatMapLatest { (node, filter, sort) -> contentFor(node, filter, sort) }
 
         val uiState: StateFlow<LibraryUiState> =
-            combine(backStack, searchInput, contentFlow, observeCatalogEmpty()) { stack, input, content, catalogEmpty ->
+            combine(
+                backStack,
+                searchInput,
+                activeSort,
+                contentFlow,
+                observeCatalogEmpty(),
+            ) { stack, input, sort, content, catalogEmpty ->
                 LibraryUiState(
                     backStack = stack,
                     content = content,
                     isCatalogEmpty = catalogEmpty,
                     isLoading = false,
                     textFilter = input,
+                    activeSort = sort,
                 )
             }.stateIn(
                 scope = viewModelScope,
@@ -83,6 +96,7 @@ class LibraryViewModel
                 LibraryCommand.NavigateUp -> navigateUp()
                 is LibraryCommand.SetTextFilter -> setTextFilter(command.query)
                 LibraryCommand.ClearTextFilter -> clearTextFilter()
+                is LibraryCommand.SetSort -> setSort(command.sort)
             }
 
         private fun selectDimension(command: LibraryCommand.SelectDimension) {
@@ -105,19 +119,27 @@ class LibraryViewModel
             searchInput.value = ""
         }
 
+        private fun setSort(sort: TrackSort) {
+            activeSort.value = sort
+        }
+
         private fun contentFor(
             node: LibraryNode,
             filter: String?,
+            sort: TrackSort,
         ): Flow<LibraryContent> =
             if (filter != null) {
-                browseCatalog(node.toBrowseQuery(filter)).map { LibraryContent.Tracks(it) }
+                browseCatalog(node.toBrowseQuery(filter, sort)).map { LibraryContent.Tracks(it) }
             } else {
-                contentFor(node)
+                contentFor(node, sort)
             }
 
-        private fun contentFor(node: LibraryNode): Flow<LibraryContent> =
+        private fun contentFor(
+            node: LibraryNode,
+            sort: TrackSort,
+        ): Flow<LibraryContent> =
             when (node) {
-                is LibraryNode.Root -> rootContent(node.dimension)
+                is LibraryNode.Root -> rootContent(node.dimension, sort)
                 is LibraryNode.GenreArtists ->
                     listArtists(genreId = node.genreId).map { LibraryContent.Artists(it) }
                 is LibraryNode.ArtistAlbums ->
@@ -126,12 +148,17 @@ class LibraryViewModel
                     browseCatalog(BrowseQuery(albumId = node.albumId)).map { LibraryContent.Tracks(it) }
             }
 
-        private fun rootContent(dimension: BrowseDimension): Flow<LibraryContent> =
+        private fun rootContent(
+            dimension: BrowseDimension,
+            sort: TrackSort,
+        ): Flow<LibraryContent> =
             when (dimension) {
                 BrowseDimension.MUSIC ->
-                    browseCatalog(BrowseQuery(contentType = ContentType.MUSIC)).map { LibraryContent.Tracks(it) }
+                    browseCatalog(BrowseQuery(contentType = ContentType.MUSIC, sort = sort))
+                        .map { LibraryContent.Tracks(it) }
                 BrowseDimension.PODCASTS ->
-                    browseCatalog(BrowseQuery(contentType = ContentType.PODCAST)).map { LibraryContent.Tracks(it) }
+                    browseCatalog(BrowseQuery(contentType = ContentType.PODCAST, sort = sort))
+                        .map { LibraryContent.Tracks(it) }
                 BrowseDimension.GENRES -> listGenres().map { LibraryContent.Genres(it) }
                 BrowseDimension.ARTISTS -> listArtists().map { LibraryContent.Artists(it) }
                 BrowseDimension.ALBUMS -> listAlbums().map { LibraryContent.Albums(it) }

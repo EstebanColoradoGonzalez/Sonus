@@ -5,6 +5,7 @@ import com.estebancoloradogonzalez.sonus.core.domain.model.ArtistView
 import com.estebancoloradogonzalez.sonus.core.domain.model.BrowseQuery
 import com.estebancoloradogonzalez.sonus.core.domain.model.ContentType
 import com.estebancoloradogonzalez.sonus.core.domain.model.GenreView
+import com.estebancoloradogonzalez.sonus.core.domain.model.TrackSort
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackView
 
 /**
@@ -14,6 +15,8 @@ import com.estebancoloradogonzalez.sonus.core.domain.model.TrackView
  * an empty catalog (Escenario 10) from a dimension with no matches (Escenario 11); [isLoading] is true
  * until the first content emission. [textFilter] is the raw text in the search field (US-011); while
  * [isSearchActive] the [content] is always a track list filtered across title/artist/album.
+ * [activeSort] is the sort criterion of the flat track list (US-012), transient and never persisted
+ * (CT-02); the album view keeps its own track-number ordering and ignores it.
  */
 data class LibraryUiState(
     val backStack: List<LibraryNode> = listOf(LibraryNode.Root(BrowseDimension.GENRES)),
@@ -21,6 +24,7 @@ data class LibraryUiState(
     val isCatalogEmpty: Boolean = false,
     val isLoading: Boolean = true,
     val textFilter: String = "",
+    val activeSort: TrackSort = TrackSort.TITLE_ASC,
 ) {
     val currentNode: LibraryNode get() = backStack.last()
 
@@ -32,23 +36,29 @@ data class LibraryUiState(
 }
 
 /**
- * Maps the current navigation node to the taxonomic scope of a [BrowseQuery] and folds in [textFilter]
- * (US-011). A blank filter becomes `null` (no textual restriction, Escenario 3/6). With an active
- * filter the query intersects the node's taxonomic dimension with the text (Escenario 4).
+ * Maps the current navigation node to the taxonomic scope of a [BrowseQuery], folding in [textFilter]
+ * (US-011) and the [sort] criterion (US-012). A blank filter becomes `null` (no textual restriction,
+ * Escenario 3/6). With an active filter the query intersects the node's taxonomic dimension with the
+ * text (Escenario 4). The [sort] is carried on every flat track query; inside an album the data layer
+ * keeps its own track-number ordering and ignores it (US-010 Escenario 6).
  */
-internal fun LibraryNode.toBrowseQuery(textFilter: String?): BrowseQuery {
+internal fun LibraryNode.toBrowseQuery(
+    textFilter: String?,
+    sort: TrackSort,
+): BrowseQuery {
     val filter = textFilter?.trim()?.ifBlank { null }
     return when (this) {
         is LibraryNode.Root ->
             when (dimension) {
-                BrowseDimension.MUSIC -> BrowseQuery(contentType = ContentType.MUSIC, textFilter = filter)
-                BrowseDimension.PODCASTS -> BrowseQuery(contentType = ContentType.PODCAST, textFilter = filter)
+                BrowseDimension.MUSIC -> BrowseQuery(contentType = ContentType.MUSIC, textFilter = filter, sort = sort)
+                BrowseDimension.PODCASTS ->
+                    BrowseQuery(contentType = ContentType.PODCAST, textFilter = filter, sort = sort)
                 BrowseDimension.GENRES, BrowseDimension.ARTISTS, BrowseDimension.ALBUMS ->
-                    BrowseQuery(textFilter = filter)
+                    BrowseQuery(textFilter = filter, sort = sort)
             }
-        is LibraryNode.GenreArtists -> BrowseQuery(genreId = genreId, textFilter = filter)
-        is LibraryNode.ArtistAlbums -> BrowseQuery(artistId = artistId, textFilter = filter)
-        is LibraryNode.AlbumTracks -> BrowseQuery(albumId = albumId, textFilter = filter)
+        is LibraryNode.GenreArtists -> BrowseQuery(genreId = genreId, textFilter = filter, sort = sort)
+        is LibraryNode.ArtistAlbums -> BrowseQuery(artistId = artistId, textFilter = filter, sort = sort)
+        is LibraryNode.AlbumTracks -> BrowseQuery(albumId = albumId, textFilter = filter, sort = sort)
     }
 }
 

@@ -12,6 +12,7 @@ import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.SourceFolde
 import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.Track
 import com.estebancoloradogonzalez.sonus.core.domain.model.ContentType
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackAvailability
+import com.estebancoloradogonzalez.sonus.core.domain.model.TrackSort
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -81,6 +82,7 @@ class CatalogBrowseDaoTest {
         availability: TrackAvailability,
         trackNumber: Int?,
         hasEmbeddedArtwork: Boolean,
+        dateAddedMs: Long = 1L,
     ) {
         database.trackDao().insert(
             Track(
@@ -97,7 +99,7 @@ class CatalogBrowseDaoTest {
                 hasEmbeddedArtwork = hasEmbeddedArtwork,
                 availability = availability,
                 fileLastModifiedMs = 1L,
-                dateAddedMs = 1L,
+                dateAddedMs = dateAddedMs,
             ),
         )
     }
@@ -109,7 +111,7 @@ class CatalogBrowseDaoTest {
             seedCatalog()
 
             // Act
-            val result = dao.browseTracks(ContentType.MUSIC, null, null, null, null).first()
+            val result = dao.browseTracks(ContentType.MUSIC, null, null, null, null, TrackSort.TITLE_ASC).first()
 
             // Assert — only MUSIC and non-MISSING tracks (t1, t2, t4, t6)
             assertThat(result.map { it.uri }).containsExactly("t1", "t2", "t4", "t6")
@@ -123,7 +125,7 @@ class CatalogBrowseDaoTest {
             seedCatalog()
 
             // Act
-            val result = dao.browseTracks(ContentType.PODCAST, null, null, null, null).first()
+            val result = dao.browseTracks(ContentType.PODCAST, null, null, null, null, TrackSort.TITLE_ASC).first()
 
             // Assert
             assertThat(result.map { it.uri }).containsExactly("t3")
@@ -198,7 +200,7 @@ class CatalogBrowseDaoTest {
             seedCatalog()
 
             // Act
-            val result = dao.browseTracks(null, null, null, null, "Pod").first()
+            val result = dao.browseTracks(null, null, null, null, "Pod", TrackSort.TITLE_ASC).first()
 
             // Assert
             assertThat(result.map { it.uri }).containsExactly("t3")
@@ -211,7 +213,7 @@ class CatalogBrowseDaoTest {
             seedCatalog()
 
             // Act
-            val result = dao.browseTracks(ContentType.MUSIC, null, null, null, "queen").first()
+            val result = dao.browseTracks(ContentType.MUSIC, null, null, null, "queen", TrackSort.TITLE_ASC).first()
 
             // Assert — case-insensitive artist match; the blank-name sentinel track (t6) never matches
             assertThat(result.map { it.uri }).containsExactly("t1", "t2", "t4")
@@ -225,7 +227,7 @@ class CatalogBrowseDaoTest {
             seedCatalog()
 
             // Act
-            val result = dao.browseTracks(null, null, null, null, "opera").first()
+            val result = dao.browseTracks(null, null, null, null, "opera", TrackSort.TITLE_ASC).first()
 
             // Assert
             assertThat(result.map { it.uri }).containsExactly("t1", "t2", "t4")
@@ -238,7 +240,7 @@ class CatalogBrowseDaoTest {
             seedCatalog()
 
             // Act
-            val result = dao.browseTracks(null, null, null, null, "zzz").first()
+            val result = dao.browseTracks(null, null, null, null, "zzz", TrackSort.TITLE_ASC).first()
 
             // Assert — empty list, never an error
             assertThat(result).isEmpty()
@@ -251,7 +253,7 @@ class CatalogBrowseDaoTest {
             seedCatalog()
 
             // Act
-            val result = dao.browseTracks(ContentType.MUSIC, null, null, null, "Pod").first()
+            val result = dao.browseTracks(ContentType.MUSIC, null, null, null, "Pod", TrackSort.TITLE_ASC).first()
 
             // Assert — the MUSIC dimension intersected with the text yields nothing
             assertThat(result).isEmpty()
@@ -282,5 +284,88 @@ class CatalogBrowseDaoTest {
 
             // Assert — no longer empty
             assertThat(dao.observeCatalogEmpty().first()).isFalse()
+        }
+
+    @Test
+    fun browseTracksSortByTitleAscPlacesNullTitleLast() =
+        runTest {
+            // Arrange (US-012 Esc 1/8) — default criterion, absent title (t6) goes last
+            seedCatalog()
+
+            // Act
+            val result = dao.browseTracks(null, null, null, null, null, TrackSort.TITLE_ASC).first()
+
+            // Assert — A(t2), B(t1), Pod(t3), U(t4), null(t6) last
+            assertThat(result.map { it.uri }).containsExactly("t2", "t1", "t3", "t4", "t6").inOrder()
+        }
+
+    @Test
+    fun browseTracksSortByTitleDescPlacesNullTitleFirst() =
+        runTest {
+            // Arrange (US-012 Esc 8) — descending criterion, absent title (t6) goes first
+            seedCatalog()
+
+            // Act
+            val result = dao.browseTracks(null, null, null, null, null, TrackSort.TITLE_DESC).first()
+
+            // Assert — null(t6) first, then U(t4), Pod(t3), B(t1), A(t2)
+            assertThat(result.map { it.uri }).containsExactly("t6", "t4", "t3", "t1", "t2").inOrder()
+        }
+
+    @Test
+    fun browseTracksSortByArtistAscPlacesSentinelArtistLast() =
+        runTest {
+            // Arrange (US-012 Esc 8) — Miles < Queen; blank sentinel artist (t6) last
+            seedCatalog()
+
+            // Act
+            val result = dao.browseTracks(null, null, null, null, null, TrackSort.ARTIST_ASC).first()
+
+            // Assert — Miles(t3), then Queen ordered by title (t2,t1,t4), sentinel(t6) last
+            assertThat(result.map { it.uri }).containsExactly("t3", "t2", "t1", "t4", "t6").inOrder()
+        }
+
+    @Test
+    fun browseTracksSortByAlbumAscPlacesSentinelAlbumLast() =
+        runTest {
+            // Arrange (US-012 Esc 8) — Kind < Opera; blank sentinel album (t6) last
+            seedCatalog()
+
+            // Act
+            val result = dao.browseTracks(null, null, null, null, null, TrackSort.ALBUM_ASC).first()
+
+            // Assert — Kind(t3), then Opera ordered by title (t2,t1,t4), sentinel(t6) last
+            assertThat(result.map { it.uri }).containsExactly("t3", "t2", "t1", "t4", "t6").inOrder()
+        }
+
+    @Test
+    fun browseTracksSortByTrackNumberAscPlacesNullNumberLast() =
+        runTest {
+            // Arrange (US-012 Esc 8) — track numbers 1,1,2 then the null-number tracks last
+            seedCatalog()
+
+            // Act
+            val result = dao.browseTracks(null, null, null, null, null, TrackSort.TRACK_NUMBER_ASC).first()
+
+            // Assert — #1 by title (t2,t3), #2 (t1), then null numbers (t6 null-title, t4)
+            assertThat(result.map { it.uri }).containsExactly("t2", "t3", "t1", "t6", "t4").inOrder()
+        }
+
+    @Test
+    fun browseTracksSortByDateAddedDescReturnsNewestFirst() =
+        runTest {
+            // Arrange (US-012) — three MUSIC tracks with distinct dateAddedMs
+            database.genreDao().insertIgnore(Genre(id = 10, name = "Rock"))
+            database.artistDao().insertIgnore(Artist(id = 20, name = "Queen"))
+            database.albumDao().insertIgnore(Album(id = 30, name = "Opera", artistId = 20))
+            insertTrack("old", "A", 20, 30, 10, ContentType.MUSIC, TrackAvailability.AVAILABLE, 1, false, 100L)
+            insertTrack("mid", "B", 20, 30, 10, ContentType.MUSIC, TrackAvailability.AVAILABLE, 2, false, 200L)
+            insertTrack("new", "C", 20, 30, 10, ContentType.MUSIC, TrackAvailability.AVAILABLE, 3, false, 300L)
+
+            // Act
+            val result = dao.browseTracks(null, null, null, null, null, TrackSort.DATE_ADDED_DESC).first()
+
+            // Assert — newest incorporation first
+            assertThat(result.map { it.uri }).containsExactly("new", "mid", "old").inOrder()
         }
 }

@@ -3,6 +3,7 @@ package com.estebancoloradogonzalez.sonus.feature.library.presentation.browse
 import com.estebancoloradogonzalez.sonus.core.domain.model.AlbumView
 import com.estebancoloradogonzalez.sonus.core.domain.model.ArtistView
 import com.estebancoloradogonzalez.sonus.core.domain.model.GenreView
+import com.estebancoloradogonzalez.sonus.core.domain.model.TrackSort
 
 /** Navigation intents of the Listener over the library screen (channel C1, US-010/US-011). */
 sealed interface LibraryCommand {
@@ -21,4 +22,7 @@ sealed interface LibraryCommand {
 
     /** Clears the free-text filter, restoring the unfiltered catalog view (US-011 Escenario 3). */
     data object ClearTextFilter : LibraryCommand
+
+    /** Sets the active sort criterion of the flat track list (US-012, applied immediately). */
+    data class SetSort(val sort: TrackSort) : LibraryCommand
 }

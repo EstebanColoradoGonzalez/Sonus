@@ -7,6 +7,7 @@ import com.estebancoloradogonzalez.sonus.core.domain.model.ArtistView
 import com.estebancoloradogonzalez.sonus.core.domain.model.ContentType
 import com.estebancoloradogonzalez.sonus.core.domain.model.GenreView
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackAvailability
+import com.estebancoloradogonzalez.sonus.core.domain.model.TrackSort
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackView
 import kotlinx.coroutines.flow.Flow
 
@@ -43,14 +44,33 @@ interface CatalogBrowseDao {
             "AND (:textFilter IS NULL OR t.title LIKE '%' || :textFilter || '%' " +
             "OR ar.name LIKE '%' || :textFilter || '%' " +
             "OR al.name LIKE '%' || :textFilter || '%') " +
-            "ORDER BY t.title IS NULL, t.title COLLATE NOCASE",
+            // US-012: absent field placed last (ASC) / first (TITLE_DESC), then the criterion column
+            // with its own direction; unmatched CASE branches yield NULL and act as a no-op. A stable
+            // title/id tail keeps ties deterministic.
+            "ORDER BY " +
+            "CASE :sort " +
+            "WHEN 'TITLE_ASC' THEN t.title IS NULL " +
+            "WHEN 'TITLE_DESC' THEN t.title IS NOT NULL " +
+            "WHEN 'ALBUM_ASC' THEN t.albumId = 1 " +
+            "WHEN 'ARTIST_ASC' THEN t.artistId = 1 " +
+            "WHEN 'TRACK_NUMBER_ASC' THEN t.trackNumber IS NULL " +
+            "ELSE 0 END, " +
+            "CASE WHEN :sort = 'TITLE_ASC' THEN t.title END COLLATE NOCASE ASC, " +
+            "CASE WHEN :sort = 'ALBUM_ASC' THEN al.name END COLLATE NOCASE ASC, " +
+            "CASE WHEN :sort = 'ARTIST_ASC' THEN ar.name END COLLATE NOCASE ASC, " +
+            "CASE WHEN :sort = 'TRACK_NUMBER_ASC' THEN t.trackNumber END ASC, " +
+            "CASE WHEN :sort = 'DATE_ADDED_DESC' THEN t.dateAddedMs END DESC, " +
+            "CASE WHEN :sort = 'TITLE_DESC' THEN t.title END COLLATE NOCASE DESC, " +
+            "t.title COLLATE NOCASE, t.id",
     )
+    @Suppress("LongParameterList")
     fun browseTracks(
         contentType: ContentType?,
         genreId: Long?,
         artistId: Long?,
         availability: TrackAvailability?,
         textFilter: String?,
+        sort: TrackSort,
     ): Flow<List<TrackView>>
 
     @Query(

@@ -91,6 +91,10 @@ private fun LibraryScaffold(
                 onQueryChange = { onCommand(LibraryCommand.SetTextFilter(it)) },
                 onClear = { onCommand(LibraryCommand.ClearTextFilter) },
             )
+            SortSelector(
+                activeSort = uiState.activeSort,
+                onSelect = { onCommand(LibraryCommand.SetSort(it)) },
+            )
             if (uiState.canNavigateUp) {
                 Breadcrumb(
                     node = uiState.currentNode,

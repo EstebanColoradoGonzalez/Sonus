@@ -16,7 +16,8 @@ import kotlinx.coroutines.flow.Flow
  * an error (US-010 Escenario 10/11). All queries exclude `MISSING` tracks (Invariant 2).
  */
 interface CatalogBrowseRepository {
-    /** Tracks matching [query]; ordered by track number inside an album, by title otherwise. */
+    /** Tracks matching [query]; ordered by its `sort` criterion (US-012), except inside a single album
+     * where the track-number ordering is kept (US-010 Escenario 6). */
     fun browse(query: BrowseQuery): Flow<List<TrackView>>
 
     /** Genres that have at least one visible track, optionally restricted to [contentType]. */

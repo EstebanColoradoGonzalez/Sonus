@@ -57,4 +57,11 @@
     <string name="library_search_hint">Buscar por título, artista o álbum…</string>
     <string name="library_search_clear">Limpiar</string>
     <string name="library_search_empty">No se encontraron pistas.</string>
+    <string name="library_sort_button">Ordenar: %1$s</string>
+    <string name="library_sort_title_asc">Título A→Z</string>
+    <string name="library_sort_title_desc">Título Z→A</string>
+    <string name="library_sort_album_asc">Álbum A→Z</string>
+    <string name="library_sort_artist_asc">Artista A→Z</string>
+    <string name="library_sort_date_added_desc">Más recientes primero</string>
+    <string name="library_sort_track_number_asc">Número de pista</string>
 </resources>

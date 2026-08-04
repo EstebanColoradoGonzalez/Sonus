@@ -4,6 +4,7 @@ import androidx.room.TypeConverter
 import com.estebancoloradogonzalez.sonus.core.domain.model.ContentType
 import com.estebancoloradogonzalez.sonus.core.domain.model.ThemePreference
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackAvailability
+import com.estebancoloradogonzalez.sonus.core.domain.model.TrackSort
 
 /**
  * Room converters for the domain enums used by `Track` and `AppSettings`. Enums are persisted by
@@ -28,4 +29,10 @@ class RoomTypeConverters {
 
     @TypeConverter
     fun nameToThemePreference(value: String): ThemePreference = ThemePreference.valueOf(value)
+
+    @TypeConverter
+    fun trackSortToName(value: TrackSort): String = value.name
+
+    @TypeConverter
+    fun nameToTrackSort(value: String): TrackSort = TrackSort.valueOf(value)
 }

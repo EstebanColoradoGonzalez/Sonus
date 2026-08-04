@@ -33,6 +33,7 @@ class CatalogBrowseRepositoryImpl
                     artistId = query.artistId,
                     availability = query.availability,
                     textFilter = query.textFilter,
+                    sort = query.sort,
                 )
             }
         }
