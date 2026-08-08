@@ -2,15 +2,18 @@ package com.estebancoloradogonzalez.sonus.core.data.local.room.converter
 
 import androidx.room.TypeConverter
 import com.estebancoloradogonzalez.sonus.core.domain.model.ContentType
+import com.estebancoloradogonzalez.sonus.core.domain.model.RepeatMode
+import com.estebancoloradogonzalez.sonus.core.domain.model.ResumeStatus
 import com.estebancoloradogonzalez.sonus.core.domain.model.ThemePreference
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackAvailability
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackSort
 
 /**
- * Room converters for the domain enums used by `Track` and `AppSettings`. Enums are persisted by
- * **stable name**, never by ordinal (coding-standards §4.2), so adding a value never shifts existing
- * rows.
+ * Room converters for the domain enums used by `Track`, `AppSettings` and the session tables
+ * (`PlaybackState`). Enums are persisted by **stable name**, never by ordinal (coding-standards
+ * §4.2), so adding a value never shifts existing rows.
  */
+@Suppress("TooManyFunctions") // One converter pair per domain enum; the set grows story by story.
 class RoomTypeConverters {
     @TypeConverter
     fun contentTypeToName(value: ContentType): String = value.name
@@ -35,4 +38,16 @@ class RoomTypeConverters {
 
     @TypeConverter
     fun nameToTrackSort(value: String): TrackSort = TrackSort.valueOf(value)
+
+    @TypeConverter
+    fun repeatModeToName(value: RepeatMode): String = value.name
+
+    @TypeConverter
+    fun nameToRepeatMode(value: String): RepeatMode = RepeatMode.valueOf(value)
+
+    @TypeConverter
+    fun resumeStatusToName(value: ResumeStatus): String = value.name
+
+    @TypeConverter
+    fun nameToResumeStatus(value: String): ResumeStatus = ResumeStatus.valueOf(value)
 }

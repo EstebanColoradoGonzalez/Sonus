@@ -1,5 +1,7 @@
 package com.estebancoloradogonzalez.sonus.feature.library.presentation.browse
 
+import app.cash.turbine.test
+import com.estebancoloradogonzalez.sonus.core.domain.error.DomainError
 import com.estebancoloradogonzalez.sonus.core.domain.model.AlbumView
 import com.estebancoloradogonzalez.sonus.core.domain.model.ArtistView
 import com.estebancoloradogonzalez.sonus.core.domain.model.BrowseQuery
@@ -8,12 +10,15 @@ import com.estebancoloradogonzalez.sonus.core.domain.model.GenreView
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackAvailability
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackSort
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackView
+import com.estebancoloradogonzalez.sonus.core.domain.result.OperationResult
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.BrowseCatalogUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.ListAlbumsUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.ListArtistsUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.ListGenresUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.ObserveCatalogEmptyUseCase
+import com.estebancoloradogonzalez.sonus.core.domain.usecase.PlayContextUseCase
 import com.google.common.truth.Truth.assertThat
+import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
@@ -37,6 +42,7 @@ class LibraryViewModelTest {
     private val listGenres = mockk<ListGenresUseCase>()
     private val listArtists = mockk<ListArtistsUseCase>()
     private val listAlbums = mockk<ListAlbumsUseCase>()
+    private val playContext = mockk<PlayContextUseCase>()
     private val observeCatalogEmpty = mockk<ObserveCatalogEmptyUseCase>()
     private val dispatcher = UnconfinedTestDispatcher()
     private val browseQueries = mutableListOf<BrowseQuery>()
@@ -79,7 +85,7 @@ class LibraryViewModelTest {
         every { listArtists(any(), any()) } returns flowOf(listOf(artist))
         every { listAlbums(any(), any()) } returns flowOf(listOf(album))
         every { observeCatalogEmpty() } returns flowOf(catalogEmpty)
-        return LibraryViewModel(browseCatalog, listGenres, listArtists, listAlbums, observeCatalogEmpty)
+        return LibraryViewModel(browseCatalog, listGenres, listArtists, listAlbums, playContext, observeCatalogEmpty)
     }
 
     private fun TestScope.keepSubscribed(viewModel: LibraryViewModel) {
@@ -325,6 +331,36 @@ class LibraryViewModelTest {
             assertThat(vm.uiState.value.activeSort).isEqualTo(TrackSort.DATE_ADDED_DESC)
             assertThat(browseQueries.last())
                 .isEqualTo(BrowseQuery(contentType = ContentType.PODCAST, sort = TrackSort.DATE_ADDED_DESC))
+        }
+
+    @Test
+    fun `emits NavigateToPlayer when playing a track from an album succeeds`() =
+        runTest(dispatcher) {
+            // Arrange (US-013 Escenario 1)
+            val vm = viewModel()
+            keepSubscribed(vm)
+            coEvery { playContext(any()) } returns OperationResult.Success(Unit)
+
+            // Act + Assert
+            vm.events.test {
+                vm.onCommand(LibraryCommand.PlayTrack(trackId = 40, albumId = 30))
+                assertThat(awaitItem()).isEqualTo(LibraryUiEvent.NavigateToPlayer)
+            }
+        }
+
+    @Test
+    fun `emits PlaybackUnavailable when the album has no playable track`() =
+        runTest(dispatcher) {
+            // Arrange (US-013 Escenario 9)
+            val vm = viewModel()
+            keepSubscribed(vm)
+            coEvery { playContext(any()) } returns OperationResult.Failure(DomainError.EmptyPlayableQueue)
+
+            // Act + Assert
+            vm.events.test {
+                vm.onCommand(LibraryCommand.PlayTrack(trackId = 40, albumId = 30))
+                assertThat(awaitItem()).isEqualTo(LibraryUiEvent.PlaybackUnavailable)
+            }
         }
 
     @Test

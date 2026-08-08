@@ -84,6 +84,19 @@ sealed class DomainError(
     ) {
         override val details: ErrorDetails = ErrorDetails.Io(IoCauseCode.WRITE_FAILED)
     }
+
+    /**
+     * No track of the requested context is `AVAILABLE`, so playback cannot start (`TRG-PLAY-01`,
+     * §3.2). The engine never enters `PREPARING` and the previous active session is left untouched
+     * (US-013 Escenario 9).
+     */
+    data object EmptyPlayableQueue : DomainError(
+        code = "ERR_EMPTY_PLAYABLE_QUEUE",
+        severity = Severity.ERROR,
+        recoverable = true,
+    ) {
+        override val details: ErrorDetails? = null
+    }
 }
 
 /** Determines the notification channel of a failure (interfaces_contract §3.1). */

@@ -52,7 +52,9 @@ dependencies {
     implementation(project(":core:data"))
     implementation(project(":feature:settings"))
     implementation(project(":feature:library"))
+    implementation(project(":feature:player"))
     implementation(project(":service:indexer"))
+    implementation(project(":service:playback"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)

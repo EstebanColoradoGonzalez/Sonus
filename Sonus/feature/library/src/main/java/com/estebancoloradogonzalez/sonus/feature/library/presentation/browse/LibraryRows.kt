@@ -110,11 +110,16 @@ private fun TrackSort.labelRes(): Int =
         TrackSort.TRACK_NUMBER_ASC -> R.string.library_sort_track_number_asc
     }
 
-/** Renders the current navigation level as a virtualized list (US-010). Called from `LibraryScreen`. */
+/**
+ * Renders the current navigation level as a virtualized list (US-010). Called from `LibraryScreen`.
+ * When browsing inside an album ([albumContextId] non-null), tapping a track starts playback from that
+ * album context (US-013 Escenario 1); in the flat/search track lists rows are not playable in Slice A.
+ */
 @Composable
 internal fun ContentList(
     content: LibraryContent,
     onCommand: (LibraryCommand) -> Unit,
+    albumContextId: Long?,
 ) {
     LazyColumn(modifier = Modifier.fillMaxSize()) {
         when (content) {
@@ -135,7 +140,13 @@ internal fun ContentList(
                 }
             is LibraryContent.Tracks ->
                 items(content.items, key = { it.id }) { track ->
-                    TrackRow(track = track)
+                    TrackRow(
+                        track = track,
+                        onPlay =
+                            albumContextId?.let { albumId ->
+                                { onCommand(LibraryCommand.PlayTrack(trackId = track.id, albumId = albumId)) }
+                            },
+                    )
                     HorizontalDivider()
                 }
         }
@@ -190,8 +201,20 @@ private fun AlbumRow(
 }
 
 @Composable
-private fun TrackRow(track: TrackView) {
+private fun TrackRow(
+    track: TrackView,
+    onPlay: (() -> Unit)?,
+) {
+    val playable = onPlay != null && track.availability == TrackAvailability.AVAILABLE
     ListItem(
+        modifier =
+            if (playable) {
+                Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onPlay!!)
+            } else {
+                Modifier.fillMaxWidth()
+            },
         headlineContent = { Text(text = track.title.orLabel(R.string.library_no_title)) },
         supportingContent = {
             Text(

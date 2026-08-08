@@ -108,3 +108,61 @@ val MIGRATION_2_3: Migration =
             APP_SETTINGS_SINGLETON_SEED.forEach(db::execSQL)
         }
     }
+
+/**
+ * SQL that seeds the `PlaybackState` singleton (`id = 1`, domain_and_state_model §6.1) with its Big
+ * Bang defaults: empty queue (`currentQueueItemId = NULL`), `positionMs = 0`, `repeatMode = OFF`,
+ * `shuffleEnabled = 0`, `resumeStatus = STOPPED` — the engine in its nominal boot state. Shared by
+ * [MIGRATION_3_4] (existing installs) and the creation callback (fresh installs).
+ */
+val PLAYBACK_STATE_SINGLETON_SEED: List<String> =
+    listOf(
+        "INSERT OR IGNORE INTO `playback_state` " +
+            "(`id`, `currentQueueItemId`, `positionMs`, `repeatMode`, `shuffleEnabled`, `resumeStatus`) " +
+            "VALUES (1, NULL, 0, 'OFF', 0, 'STOPPED')",
+    )
+
+/**
+ * Adds the playback session schema on top of the catalog database (US-013): `queue_item` (double
+ * order `[F-3]`, both orders unique `[F-8]`), the `playback_state` singleton and the
+ * `playback_progress` markers. The `CREATE TABLE`/`CREATE INDEX` statements mirror Room's generated
+ * schema for version 4; the singleton is seeded once its table exists. Validated by `MigrationTest`
+ * against the exported `4.json`.
+ */
+val MIGRATION_3_4: Migration =
+    object : Migration(3, 4) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `queue_item` " +
+                    "(`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `trackId` INTEGER NOT NULL, " +
+                    "`originalPosition` INTEGER NOT NULL, `playbackPosition` INTEGER NOT NULL, " +
+                    "FOREIGN KEY(`trackId`) REFERENCES `track`(`id`) " +
+                    "ON UPDATE NO ACTION ON DELETE CASCADE )",
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_queue_item_trackId` ON `queue_item` (`trackId`)")
+            db.execSQL(
+                "CREATE UNIQUE INDEX IF NOT EXISTS `index_queue_item_originalPosition` " +
+                    "ON `queue_item` (`originalPosition`)",
+            )
+            db.execSQL(
+                "CREATE UNIQUE INDEX IF NOT EXISTS `index_queue_item_playbackPosition` " +
+                    "ON `queue_item` (`playbackPosition`)",
+            )
+
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `playback_state` " +
+                    "(`id` INTEGER NOT NULL, `currentQueueItemId` INTEGER, `positionMs` INTEGER NOT NULL, " +
+                    "`repeatMode` TEXT NOT NULL, `shuffleEnabled` INTEGER NOT NULL, " +
+                    "`resumeStatus` TEXT NOT NULL, PRIMARY KEY(`id`))",
+            )
+
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `playback_progress` " +
+                    "(`trackId` INTEGER NOT NULL, `positionMs` INTEGER NOT NULL, PRIMARY KEY(`trackId`), " +
+                    "FOREIGN KEY(`trackId`) REFERENCES `track`(`id`) " +
+                    "ON UPDATE NO ACTION ON DELETE CASCADE )",
+            )
+
+            PLAYBACK_STATE_SINGLETON_SEED.forEach(db::execSQL)
+        }
+    }

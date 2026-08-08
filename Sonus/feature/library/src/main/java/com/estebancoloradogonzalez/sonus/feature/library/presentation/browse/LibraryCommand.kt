@@ -25,4 +25,10 @@ sealed interface LibraryCommand {
 
     /** Sets the active sort criterion of the flat track list (US-012, applied immediately). */
     data class SetSort(val sort: TrackSort) : LibraryCommand
+
+    /**
+     * Plays a track tapped inside an album view: builds the queue from the album context and starts
+     * from the tapped track (US-013 `TRG-PLAY-01`, Escenario 1).
+     */
+    data class PlayTrack(val trackId: Long, val albumId: Long) : LibraryCommand
 }

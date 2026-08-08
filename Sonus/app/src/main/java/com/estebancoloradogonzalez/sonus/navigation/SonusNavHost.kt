@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -12,6 +13,7 @@ import androidx.navigation.compose.rememberNavController
 import com.estebancoloradogonzalez.sonus.feature.library.presentation.browse.LibraryScreen
 import com.estebancoloradogonzalez.sonus.feature.library.presentation.scan.ScanProgressOverlay
 import com.estebancoloradogonzalez.sonus.feature.library.presentation.scan.ScanScreen
+import com.estebancoloradogonzalez.sonus.feature.player.presentation.FullPlayerScreen
 import com.estebancoloradogonzalez.sonus.feature.settings.presentation.onboarding.NotificationPermissionScreen
 import com.estebancoloradogonzalez.sonus.feature.settings.presentation.onboarding.SourceFoldersScreen
 import com.estebancoloradogonzalez.sonus.feature.settings.presentation.settings.SettingsSourceFoldersScreen
@@ -23,6 +25,7 @@ private object SonusRoute {
     const val SCAN = "scan"
     const val LIBRARY = "library"
     const val SETTINGS_SOURCE_FOLDERS = "settings_source_folders"
+    const val PLAYER = "player"
 }
 
 /**
@@ -51,53 +54,69 @@ fun SonusNavHost(
     val startDestination = if (startAtLibrary) SonusRoute.LIBRARY else SonusRoute.ONBOARDING
     Box(modifier = Modifier.fillMaxSize()) {
         NavHost(navController = navController, startDestination = startDestination) {
-            composable(SonusRoute.ONBOARDING) {
-                NotificationPermissionScreen(
-                    onNavigateToSourceFolders = {
-                        navController.navigate(SonusRoute.SOURCE_FOLDERS) {
-                            popUpTo(SonusRoute.ONBOARDING) { inclusive = true }
-                        }
-                    },
-                )
-            }
-            composable(SonusRoute.SOURCE_FOLDERS) {
-                SourceFoldersScreen(
-                    onNavigateToScan = {
-                        navController.navigate(SonusRoute.SCAN) {
-                            popUpTo(SonusRoute.SOURCE_FOLDERS) { inclusive = true }
-                        }
-                    },
-                )
-            }
-            composable(SonusRoute.SCAN) {
-                ScanScreen(
-                    onNavigateToLibrary = {
-                        onOnboardingCompleted()
-                        navController.navigate(SonusRoute.LIBRARY) {
-                            popUpTo(SonusRoute.SCAN) { inclusive = true }
-                        }
-                    },
-                    onNavigateBackToSourceFolders = {
-                        navController.navigate(SonusRoute.SOURCE_FOLDERS) {
-                            popUpTo(SonusRoute.SCAN) { inclusive = true }
-                        }
-                    },
-                )
-            }
-            composable(SonusRoute.LIBRARY) {
-                LibraryScreen(
-                    onNavigateToSourceFolders = {
-                        navController.navigate(SonusRoute.SETTINGS_SOURCE_FOLDERS)
-                    },
-                )
-            }
-            composable(SonusRoute.SETTINGS_SOURCE_FOLDERS) {
-                SettingsSourceFoldersScreen(
-                    onNavigateBack = { navController.popBackStack() },
-                )
-            }
+            sonusDestinations(navController = navController, onOnboardingCompleted = onOnboardingCompleted)
         }
         MainScanProgressOverlay(navController = navController)
+    }
+}
+
+/**
+ * Declares the Single-Activity destinations (ADR-005). Extracted from [SonusNavHost] so each function
+ * stays small: onboarding → source folders → foundational scan → library; the library reaches the
+ * settings folders and, on tap-to-play, the full player (US-013).
+ */
+private fun NavGraphBuilder.sonusDestinations(
+    navController: NavHostController,
+    onOnboardingCompleted: () -> Unit,
+) {
+    composable(SonusRoute.ONBOARDING) {
+        NotificationPermissionScreen(
+            onNavigateToSourceFolders = {
+                navController.navigate(SonusRoute.SOURCE_FOLDERS) {
+                    popUpTo(SonusRoute.ONBOARDING) { inclusive = true }
+                }
+            },
+        )
+    }
+    composable(SonusRoute.SOURCE_FOLDERS) {
+        SourceFoldersScreen(
+            onNavigateToScan = {
+                navController.navigate(SonusRoute.SCAN) {
+                    popUpTo(SonusRoute.SOURCE_FOLDERS) { inclusive = true }
+                }
+            },
+        )
+    }
+    composable(SonusRoute.SCAN) {
+        ScanScreen(
+            onNavigateToLibrary = {
+                onOnboardingCompleted()
+                navController.navigate(SonusRoute.LIBRARY) {
+                    popUpTo(SonusRoute.SCAN) { inclusive = true }
+                }
+            },
+            onNavigateBackToSourceFolders = {
+                navController.navigate(SonusRoute.SOURCE_FOLDERS) {
+                    popUpTo(SonusRoute.SCAN) { inclusive = true }
+                }
+            },
+        )
+    }
+    composable(SonusRoute.LIBRARY) {
+        LibraryScreen(
+            onNavigateToSourceFolders = { navController.navigate(SonusRoute.SETTINGS_SOURCE_FOLDERS) },
+            onNavigateToPlayer = { navController.navigate(SonusRoute.PLAYER) },
+        )
+    }
+    composable(SonusRoute.SETTINGS_SOURCE_FOLDERS) {
+        SettingsSourceFoldersScreen(
+            onNavigateBack = { navController.popBackStack() },
+        )
+    }
+    composable(SonusRoute.PLAYER) {
+        FullPlayerScreen(
+            onNavigateBack = { navController.popBackStack() },
+        )
     }
 }
 

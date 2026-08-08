@@ -1,0 +1,51 @@
+package com.estebancoloradogonzalez.sonus.core.data.repository
+
+import androidx.room.withTransaction
+import com.estebancoloradogonzalez.sonus.core.data.local.room.SonusDatabase
+import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.PlaybackProgressDao
+import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.PlaybackStateDao
+import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.QueueDao
+import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.QueueItem
+import com.estebancoloradogonzalez.sonus.core.domain.model.QueueEntry
+import com.estebancoloradogonzalez.sonus.core.domain.port.SessionRepository
+import javax.inject.Inject
+
+/**
+ * Implements the durable session port over Room (blueprint §3, [RF-14]). Rebuilds the queue and moves
+ * the `PlaybackState` pointer inside a **single transaction** ([androidx.room.withTransaction]), so a
+ * new context atomically replaces the previous one (US-013 Escenario 7): the old `QueueItem` rows are
+ * purged and the new ones inserted preserving the double order (`[F-3]`/`[F-8]`), then the singleton
+ * points at the inserted item whose `playbackPosition` is the requested start (`[F-2]`).
+ */
+class SessionRepositoryImpl
+    @Inject
+    constructor(
+        private val database: SonusDatabase,
+        private val queueDao: QueueDao,
+        private val playbackStateDao: PlaybackStateDao,
+        private val playbackProgressDao: PlaybackProgressDao,
+    ) : SessionRepository {
+        override suspend fun resumePositionMsFor(trackId: Long): Long = playbackProgressDao.positionMsFor(trackId) ?: 0L
+
+        override suspend fun replaceActiveQueue(
+            entries: List<QueueEntry>,
+            startPlaybackPosition: Int,
+            startPositionMs: Long,
+        ) {
+            database.withTransaction {
+                queueDao.clear()
+                val rows =
+                    entries.map { entry ->
+                        QueueItem(
+                            trackId = entry.trackId,
+                            originalPosition = entry.originalPosition,
+                            playbackPosition = entry.playbackPosition,
+                        )
+                    }
+                val insertedIds = queueDao.insertAll(rows)
+                val startIndex = entries.indexOfFirst { it.playbackPosition == startPlaybackPosition }
+                val startQueueItemId = insertedIds.getOrNull(startIndex)
+                playbackStateDao.updatePointer(queueItemId = startQueueItemId, positionMs = startPositionMs)
+            }
+        }
+    }

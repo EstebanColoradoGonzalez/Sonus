@@ -149,10 +149,11 @@ class SettingsSourceFoldersViewModel
                 DomainError.DuplicateSourceFolder -> SettingsSourceFoldersEvent.NotifyDuplicate
                 DomainError.PermissionDenied -> SettingsSourceFoldersEvent.NotifyPermissionDenied
                 is DomainError.EntityNotFound -> SettingsSourceFoldersEvent.NotifyPermissionDenied
-                // Scan/settings failures cannot arise from add-folder; mapped defensively (no else).
+                // Scan/settings/playback failures cannot arise from add-folder; mapped defensively (no else).
                 DomainError.PermissionRevoked -> SettingsSourceFoldersEvent.NotifyPermissionDenied
                 is DomainError.ScanAborted -> SettingsSourceFoldersEvent.NotifyPermissionDenied
                 DomainError.SettingsPersistenceFailed -> SettingsSourceFoldersEvent.NotifyPermissionDenied
+                DomainError.EmptyPlayableQueue -> SettingsSourceFoldersEvent.NotifyPermissionDenied
             }
 
         private fun emit(event: SettingsSourceFoldersEvent) {

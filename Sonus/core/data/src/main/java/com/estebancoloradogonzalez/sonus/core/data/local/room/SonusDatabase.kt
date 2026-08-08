@@ -4,10 +4,15 @@ import androidx.room.Database
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
 import com.estebancoloradogonzalez.sonus.core.data.local.room.converter.RoomTypeConverters
+import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.ActivePlaybackDao
 import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.AlbumDao
 import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.ArtistDao
 import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.CatalogBrowseDao
 import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.GenreDao
+import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.PlaybackProgressDao
+import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.PlaybackStateDao
+import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.QueueDao
+import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.QueueSourceDao
 import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.SettingsDao
 import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.SourceFolderDao
 import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.TrackDao
@@ -15,6 +20,9 @@ import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.Album
 import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.AppSettings
 import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.Artist
 import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.Genre
+import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.PlaybackProgress
+import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.PlaybackState
+import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.QueueItem
 import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.SourceFolder
 import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.Track
 
@@ -26,7 +34,11 @@ import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.Track
  * by the creation callback (fresh installs), wired in `DatabaseModule`.
  *
  * `catalogBrowseDao` (US-010) adds read-only taxonomic navigation queries over the existing tables:
- * no new `@Entity` and no schema change, so the version stays at 3.
+ * no new `@Entity` and no schema change, so the version stays at 3. Version 4 (US-013) adds the
+ * playback session schema — `QueueItem` (double order `[F-3]`), the `PlaybackState` singleton and the
+ * `PlaybackProgress` markers — for building the queue and starting playback ([RF-07]/[RF-08]); the
+ * `PlaybackState` singleton (`id = 1`, §6.1) is seeded by [MIGRATION_3_4] (existing installs) and by
+ * the creation callback (fresh installs), wired in `DatabaseModule`.
  */
 @Database(
     entities = [
@@ -36,11 +48,15 @@ import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.Track
         Album::class,
         Track::class,
         AppSettings::class,
+        QueueItem::class,
+        PlaybackState::class,
+        PlaybackProgress::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 @TypeConverters(RoomTypeConverters::class)
+@Suppress("TooManyFunctions") // One DAO accessor per aggregate; a single @Database cannot be split.
 abstract class SonusDatabase : RoomDatabase() {
     abstract fun sourceFolderDao(): SourceFolderDao
 
@@ -55,4 +71,14 @@ abstract class SonusDatabase : RoomDatabase() {
     abstract fun catalogBrowseDao(): CatalogBrowseDao
 
     abstract fun settingsDao(): SettingsDao
+
+    abstract fun queueDao(): QueueDao
+
+    abstract fun queueSourceDao(): QueueSourceDao
+
+    abstract fun playbackStateDao(): PlaybackStateDao
+
+    abstract fun playbackProgressDao(): PlaybackProgressDao
+
+    abstract fun activePlaybackDao(): ActivePlaybackDao
 }

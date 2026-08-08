@@ -1,0 +1,189 @@
+package com.estebancoloradogonzalez.sonus.core.domain.usecase
+
+import com.estebancoloradogonzalez.sonus.core.domain.builder.ResolvedTrackBuilder
+import com.estebancoloradogonzalez.sonus.core.domain.command.PlayerCommand
+import com.estebancoloradogonzalez.sonus.core.domain.error.DomainError
+import com.estebancoloradogonzalez.sonus.core.domain.fake.FakePlaybackController
+import com.estebancoloradogonzalez.sonus.core.domain.fake.FakeQueueSourceResolver
+import com.estebancoloradogonzalez.sonus.core.domain.fake.FakeSessionRepository
+import com.estebancoloradogonzalez.sonus.core.domain.model.ContentType
+import com.estebancoloradogonzalez.sonus.core.domain.model.PlaybackSource
+import com.estebancoloradogonzalez.sonus.core.domain.model.ResolvedTrack
+import com.estebancoloradogonzalez.sonus.core.domain.model.TrackAvailability
+import com.estebancoloradogonzalez.sonus.core.domain.result.OperationResult
+import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.Test
+
+class PlayContextUseCaseTest {
+    private fun available(id: Long): ResolvedTrack = ResolvedTrackBuilder().withTrackId(id).build()
+
+    private fun unsupported(id: Long): ResolvedTrack =
+        ResolvedTrackBuilder().withTrackId(id).withAvailability(TrackAvailability.UNSUPPORTED).build()
+
+    private fun podcast(id: Long): ResolvedTrack =
+        ResolvedTrackBuilder().withTrackId(id).withContentType(ContentType.PODCAST).build()
+
+    private fun useCase(
+        resolver: FakeQueueSourceResolver,
+        session: FakeSessionRepository = FakeSessionRepository(),
+        controller: FakePlaybackController = FakePlaybackController(),
+    ) = PlayContextUseCase(resolver, session, controller)
+
+    @Test
+    fun `builds the whole album queue and starts at the tapped track when playing from an album`() =
+        runTest {
+            // Arrange (Escenario 1)
+            val resolver = FakeQueueSourceResolver(listOf(available(10), available(20), available(30)))
+            val session = FakeSessionRepository()
+            val controller = FakePlaybackController()
+
+            // Act
+            val result =
+                useCase(resolver, session, controller)(
+                    PlayerCommand.PlayContext(source = PlaybackSource.Album(albumId = 7), startTrackId = 20),
+                )
+
+            // Assert
+            assertThat(result).isEqualTo(OperationResult.Success(Unit))
+            assertThat(session.replacedEntries!!.map { it.trackId }).containsExactly(10L, 20L, 30L).inOrder()
+            assertThat(session.replacedStartPlaybackPosition).isEqualTo(1)
+            assertThat(session.replacedStartPositionMs).isEqualTo(0L)
+            assertThat(controller.prepareAndPlayCallCount).isEqualTo(1)
+        }
+
+    @Test
+    fun `starts at the first track when no start track is given`() =
+        runTest {
+            // Arrange (Escenario 1 — startTrackId null)
+            val resolver = FakeQueueSourceResolver(listOf(available(10), available(20)))
+            val session = FakeSessionRepository()
+
+            // Act
+            useCase(resolver, session)(
+                PlayerCommand.PlayContext(source = PlaybackSource.Album(albumId = 7), startTrackId = null),
+            )
+
+            // Assert
+            assertThat(session.replacedStartPlaybackPosition).isEqualTo(0)
+        }
+
+    @Test
+    fun `builds a contiguous queue with playbackPosition equal to originalPosition`() =
+        runTest {
+            // Arrange (double order [F-3]/[F-8], sequential in Slice A)
+            val resolver = FakeQueueSourceResolver(listOf(available(10), available(20), available(30)))
+            val session = FakeSessionRepository()
+
+            // Act
+            useCase(resolver, session)(
+                PlayerCommand.PlayContext(source = PlaybackSource.Album(albumId = 7), startTrackId = null),
+            )
+
+            // Assert
+            val entries = session.replacedEntries!!
+            assertThat(entries.map { it.originalPosition }).containsExactly(0, 1, 2).inOrder()
+            assertThat(entries.map { it.playbackPosition }).containsExactly(0, 1, 2).inOrder()
+        }
+
+    @Test
+    fun `returns Failure EmptyPlayableQueue and touches nothing when no track is available`() =
+        runTest {
+            // Arrange (Escenario 9)
+            val resolver = FakeQueueSourceResolver(listOf(unsupported(10), unsupported(20)))
+            val session = FakeSessionRepository()
+            val controller = FakePlaybackController()
+
+            // Act
+            val result =
+                useCase(resolver, session, controller)(
+                    PlayerCommand.PlayContext(source = PlaybackSource.Album(albumId = 7), startTrackId = 10),
+                )
+
+            // Assert
+            assertThat(result).isEqualTo(OperationResult.Failure(DomainError.EmptyPlayableQueue))
+            assertThat(session.replaceCallCount).isEqualTo(0)
+            assertThat(controller.prepareAndPlayCallCount).isEqualTo(0)
+        }
+
+    @Test
+    fun `resumes from the podcast marker when the start track is a podcast with progress`() =
+        runTest {
+            // Arrange (Escenario 6)
+            val resolver = FakeQueueSourceResolver(listOf(podcast(10), available(20)))
+            val session = FakeSessionRepository(resumeMarkers = mapOf(10L to 42_000L))
+
+            // Act
+            useCase(resolver, session)(
+                PlayerCommand.PlayContext(source = PlaybackSource.Album(albumId = 7), startTrackId = 10),
+            )
+
+            // Assert
+            assertThat(session.replacedStartPositionMs).isEqualTo(42_000L)
+        }
+
+    @Test
+    fun `starts from zero for a music track even when a marker exists for it`() =
+        runTest {
+            // Arrange (Escenario 6 — only PODCAST resumes)
+            val resolver = FakeQueueSourceResolver(listOf(available(10)))
+            val session = FakeSessionRepository(resumeMarkers = mapOf(10L to 42_000L))
+
+            // Act
+            useCase(resolver, session)(
+                PlayerCommand.PlayContext(source = PlaybackSource.Album(albumId = 7), startTrackId = 10),
+            )
+
+            // Assert
+            assertThat(session.replacedStartPositionMs).isEqualTo(0L)
+        }
+
+    @Test
+    fun `advances to the next available track when the tapped one is not available`() =
+        runTest {
+            // Arrange (Escenario 10)
+            val resolver = FakeQueueSourceResolver(listOf(available(10), unsupported(20), available(30)))
+            val session = FakeSessionRepository()
+
+            // Act
+            useCase(resolver, session)(
+                PlayerCommand.PlayContext(source = PlaybackSource.Album(albumId = 7), startTrackId = 20),
+            )
+
+            // Assert
+            assertThat(session.replacedStartPlaybackPosition).isEqualTo(2)
+        }
+
+    @Test
+    fun `wraps to an earlier available track when the tail from the tapped one is not playable`() =
+        runTest {
+            // Arrange (Escenario 10 — wrap-around)
+            val resolver = FakeQueueSourceResolver(listOf(available(10), available(20), unsupported(30)))
+            val session = FakeSessionRepository()
+
+            // Act
+            useCase(resolver, session)(
+                PlayerCommand.PlayContext(source = PlaybackSource.Album(albumId = 7), startTrackId = 30),
+            )
+
+            // Assert
+            assertThat(session.replacedStartPlaybackPosition).isEqualTo(0)
+        }
+
+    @Test
+    fun `replaces the active queue in a single call when a new context is played`() =
+        runTest {
+            // Arrange (Escenario 7)
+            val resolver = FakeQueueSourceResolver(listOf(available(10), available(20)))
+            val session = FakeSessionRepository()
+
+            // Act
+            useCase(resolver, session)(
+                PlayerCommand.PlayContext(source = PlaybackSource.Album(albumId = 7), startTrackId = null),
+            )
+
+            // Assert
+            assertThat(session.replaceCallCount).isEqualTo(1)
+            assertThat(session.replacedEntries).hasSize(2)
+        }
+}

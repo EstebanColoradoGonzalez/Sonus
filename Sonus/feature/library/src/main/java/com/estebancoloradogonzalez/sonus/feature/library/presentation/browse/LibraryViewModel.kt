@@ -2,17 +2,22 @@ package com.estebancoloradogonzalez.sonus.feature.library.presentation.browse
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.estebancoloradogonzalez.sonus.core.domain.command.PlayerCommand
 import com.estebancoloradogonzalez.sonus.core.domain.model.BrowseQuery
 import com.estebancoloradogonzalez.sonus.core.domain.model.ContentType
+import com.estebancoloradogonzalez.sonus.core.domain.model.PlaybackSource
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackSort
+import com.estebancoloradogonzalez.sonus.core.domain.result.OperationResult
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.BrowseCatalogUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.ListAlbumsUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.ListArtistsUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.ListGenresUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.ObserveCatalogEmptyUseCase
+import com.estebancoloradogonzalez.sonus.core.domain.usecase.PlayContextUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -22,8 +27,10 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
@@ -46,9 +53,13 @@ class LibraryViewModel
         private val listGenres: ListGenresUseCase,
         private val listArtists: ListArtistsUseCase,
         private val listAlbums: ListAlbumsUseCase,
+        private val playContext: PlayContextUseCase,
         observeCatalogEmpty: ObserveCatalogEmptyUseCase,
     ) : ViewModel() {
         private val backStack = MutableStateFlow<List<LibraryNode>>(listOf(LibraryNode.Root(BrowseDimension.GENRES)))
+
+        private val _events = Channel<LibraryUiEvent>(Channel.BUFFERED)
+        val events: Flow<LibraryUiEvent> = _events.receiveAsFlow()
 
         private val searchInput = MutableStateFlow("")
 
@@ -95,9 +106,28 @@ class LibraryViewModel
                 is LibraryCommand.OpenAlbum -> push(LibraryNode.AlbumTracks(command.album.id, command.album.name))
                 LibraryCommand.NavigateUp -> navigateUp()
                 is LibraryCommand.SetTextFilter -> setTextFilter(command.query)
-                LibraryCommand.ClearTextFilter -> clearTextFilter()
+                LibraryCommand.ClearTextFilter -> setTextFilter("")
                 is LibraryCommand.SetSort -> setSort(command.sort)
+                is LibraryCommand.PlayTrack -> playTrack(command)
             }
+
+        private fun playTrack(command: LibraryCommand.PlayTrack) {
+            viewModelScope.launch {
+                val result =
+                    playContext(
+                        PlayerCommand.PlayContext(
+                            source = PlaybackSource.Album(albumId = command.albumId),
+                            startTrackId = command.trackId,
+                        ),
+                    )
+                val event =
+                    when (result) {
+                        is OperationResult.Success -> LibraryUiEvent.NavigateToPlayer
+                        is OperationResult.Failure -> LibraryUiEvent.PlaybackUnavailable
+                    }
+                _events.send(event)
+            }
+        }
 
         private fun selectDimension(command: LibraryCommand.SelectDimension) {
             backStack.value = listOf(LibraryNode.Root(command.dimension))
@@ -113,10 +143,6 @@ class LibraryViewModel
 
         private fun setTextFilter(query: String) {
             searchInput.value = query
-        }
-
-        private fun clearTextFilter() {
-            searchInput.value = ""
         }
 
         private fun setSort(sort: TrackSort) {

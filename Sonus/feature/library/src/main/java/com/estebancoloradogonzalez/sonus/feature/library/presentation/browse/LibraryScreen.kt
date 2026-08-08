@@ -12,13 +12,17 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScrollableTabRow
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -31,17 +35,30 @@ import com.estebancoloradogonzalez.sonus.feature.library.R
  * Library navigation screen (US-010, `TRG-NAV-01`). Presents the taxonomic dimensions as tabs
  * (Escenario 1), drills Genre → Artist → Album → Tracks (Escenario 4/5/6), renders sentinel groups
  * with localized labels (Escenario 8), flags `UNSUPPORTED` tracks as non-playable (Escenario 9) and
- * shows informative empty states without errors (Escenario 10/11). Playback is out of scope (US-013):
- * the screen only browses. The system back button navigates up the hierarchy before leaving. The list
- * rows and their label helpers live in `LibraryRows.kt`.
+ * shows informative empty states without errors (Escenario 10/11). Inside an album, tapping a track
+ * starts playback and navigates to the full player (US-013 Escenario 1); an empty playable context
+ * surfaces a non-blocking snackbar (Escenario 9). The system back button navigates up the hierarchy
+ * before leaving. The list rows and their label helpers live in `LibraryRows.kt`.
  */
 @Composable
 fun LibraryScreen(
     onNavigateToSourceFolders: () -> Unit,
+    onNavigateToPlayer: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: LibraryViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val unavailableMessage = stringResource(R.string.player_empty_playable_queue)
+
+    LaunchedEffect(viewModel, unavailableMessage) {
+        viewModel.events.collect { event ->
+            when (event) {
+                LibraryUiEvent.NavigateToPlayer -> onNavigateToPlayer()
+                LibraryUiEvent.PlaybackUnavailable -> snackbarHostState.showSnackbar(unavailableMessage)
+            }
+        }
+    }
 
     BackHandler(enabled = uiState.canNavigateUp) {
         viewModel.onCommand(LibraryCommand.NavigateUp)
@@ -49,6 +66,7 @@ fun LibraryScreen(
 
     LibraryScaffold(
         uiState = uiState,
+        snackbarHostState = snackbarHostState,
         modifier = modifier,
         onCommand = viewModel::onCommand,
         onNavigateToSourceFolders = onNavigateToSourceFolders,
@@ -59,12 +77,14 @@ fun LibraryScreen(
 @Composable
 private fun LibraryScaffold(
     uiState: LibraryUiState,
+    snackbarHostState: SnackbarHostState,
     onCommand: (LibraryCommand) -> Unit,
     onNavigateToSourceFolders: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = { Text(text = stringResource(R.string.library_title)) },
@@ -154,7 +174,12 @@ private fun LibraryBody(
     when {
         uiState.isLoading -> LoadingBody()
         uiState.content.isEmpty -> EmptyBody(uiState = uiState)
-        else -> ContentList(content = uiState.content, onCommand = onCommand)
+        else ->
+            ContentList(
+                content = uiState.content,
+                onCommand = onCommand,
+                albumContextId = (uiState.currentNode as? LibraryNode.AlbumTracks)?.albumId,
+            )
     }
 }
 

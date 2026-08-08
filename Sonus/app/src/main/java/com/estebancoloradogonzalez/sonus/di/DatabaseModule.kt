@@ -16,6 +16,8 @@ import com.estebancoloradogonzalez.sonus.core.data.local.room.migration.APP_SETT
 import com.estebancoloradogonzalez.sonus.core.data.local.room.migration.CATALOG_SENTINEL_SEED
 import com.estebancoloradogonzalez.sonus.core.data.local.room.migration.MIGRATION_1_2
 import com.estebancoloradogonzalez.sonus.core.data.local.room.migration.MIGRATION_2_3
+import com.estebancoloradogonzalez.sonus.core.data.local.room.migration.MIGRATION_3_4
+import com.estebancoloradogonzalez.sonus.core.data.local.room.migration.PLAYBACK_STATE_SINGLETON_SEED
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -42,7 +44,7 @@ object DatabaseModule {
             context,
             SonusDatabase::class.java,
             DATABASE_NAME,
-        ).addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+        ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
             .addCallback(SentinelSeedCallback)
             .build()
 
@@ -70,13 +72,14 @@ object DatabaseModule {
     private const val DATABASE_NAME = "sonus.db"
 
     /**
-     * Seeds the dimension sentinels and the `AppSettings` singleton on a fresh install (§6.1); the
-     * migrations cover upgrades of existing installs.
+     * Seeds the dimension sentinels, the `AppSettings` singleton and the `PlaybackState` singleton on
+     * a fresh install (§6.1); the migrations cover upgrades of existing installs.
      */
     private object SentinelSeedCallback : RoomDatabase.Callback() {
         override fun onCreate(db: SupportSQLiteDatabase) {
             CATALOG_SENTINEL_SEED.forEach(db::execSQL)
             APP_SETTINGS_SINGLETON_SEED.forEach(db::execSQL)
+            PLAYBACK_STATE_SINGLETON_SEED.forEach(db::execSQL)
         }
     }
 }

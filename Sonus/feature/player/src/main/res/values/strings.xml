@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_title">Reproduciendo</string>
+    <string name="player_no_title">Sin título</string>
+    <string name="player_no_artist">Sin artista</string>
+    <string name="player_no_album">Sin álbum</string>
+    <string name="player_status_idle">Inactivo</string>
+    <string name="player_status_preparing">Preparando…</string>
+    <string name="player_status_playing">Reproduciendo</string>
+    <string name="player_status_paused">En pausa</string>
+    <string name="player_status_stopped">Detenido</string>
+    <string name="player_status_error">Error de reproducción</string>
+</resources>

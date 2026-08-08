@@ -1,0 +1,30 @@
+package com.estebancoloradogonzalez.sonus.core.domain.model
+
+/**
+ * Real-time projection of the Playback Engine for the presentation layer (mini-player and full player)
+ * and, in parallel, the `MediaSession` (`TRG-OBS-01`, interfaces_contract §2.5). Immutable and observed
+ * as a `StateFlow`. Not persisted: [status] is the runtime [PlaybackStatus].
+ */
+data class NowPlayingState(
+    val status: PlaybackStatus,
+    val currentTrack: TrackView?,
+    val positionMs: Long,
+    val durationMs: Long,
+    val repeatMode: RepeatMode,
+    val shuffleEnabled: Boolean,
+    val queueSize: Int,
+) {
+    companion object {
+        /** Nominal boot projection: engine `IDLE`, empty queue, no track (§6.1). */
+        val IDLE: NowPlayingState =
+            NowPlayingState(
+                status = PlaybackStatus.IDLE,
+                currentTrack = null,
+                positionMs = 0,
+                durationMs = 0,
+                repeatMode = RepeatMode.OFF,
+                shuffleEnabled = false,
+                queueSize = 0,
+            )
+    }
+}

@@ -1,0 +1,26 @@
+package com.estebancoloradogonzalez.sonus.service.playback
+
+import com.estebancoloradogonzalez.sonus.core.domain.model.NowPlayingState
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * Process-wide holder of the real-time [NowPlayingState] (`TRG-OBS-01`). The [PlaybackService] writes
+ * it as the engine transitions; `PlaybackControllerImpl` exposes it to presentation. A single owner of
+ * the runtime state (coding-standards §4.2): the durable state lives in Room, this is the in-memory
+ * projection.
+ */
+@Singleton
+class NowPlayingBus
+    @Inject
+    constructor() {
+        private val _state = MutableStateFlow(NowPlayingState.IDLE)
+        val state: StateFlow<NowPlayingState> = _state.asStateFlow()
+
+        fun update(state: NowPlayingState) {
+            _state.value = state
+        }
+    }
