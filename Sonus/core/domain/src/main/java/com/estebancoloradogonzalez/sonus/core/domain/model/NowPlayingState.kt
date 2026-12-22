@@ -4,6 +4,10 @@ package com.estebancoloradogonzalez.sonus.core.domain.model
  * Real-time projection of the Playback Engine for the presentation layer (mini-player and full player)
  * and, in parallel, the `MediaSession` (`TRG-OBS-01`, interfaces_contract §2.5). Immutable and observed
  * as a `StateFlow`. Not persisted: [status] is the runtime [PlaybackStatus].
+ *
+ * [durationMs] is `0` when unknown. [isSeekable] tells whether the file allows moving within it.
+ * [playthroughId] identifies the current run of the track: it changes when the track changes or restarts,
+ * not when seeking.
  */
 data class NowPlayingState(
     val status: PlaybackStatus,
@@ -13,6 +17,8 @@ data class NowPlayingState(
     val repeatMode: RepeatMode,
     val shuffleEnabled: Boolean,
     val queueSize: Int,
+    val isSeekable: Boolean,
+    val playthroughId: Long,
 ) {
     companion object {
         /** Nominal boot projection: engine `IDLE`, empty queue, no track (§6.1). */
@@ -25,6 +31,8 @@ data class NowPlayingState(
                 repeatMode = RepeatMode.OFF,
                 shuffleEnabled = false,
                 queueSize = 0,
+                isSeekable = false,
+                playthroughId = 0,
             )
     }
 }

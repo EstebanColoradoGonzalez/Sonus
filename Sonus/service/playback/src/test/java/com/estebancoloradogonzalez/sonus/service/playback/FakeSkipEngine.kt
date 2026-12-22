@@ -6,6 +6,11 @@ class FakeSkipEngine(
 ) : SkipEngine {
     override var currentIndex: Int = 0
     override var currentPositionMs: Long = 0
+    override var durationMs: Long = 3_600_000
+    override var isReady: Boolean = true
+    override var isSeekable: Boolean = true
+    override val isPlayRequested: Boolean
+        get() = isPlaying
     var isSilent: Boolean = false
     var isPlaying: Boolean = true
     var onCued: (Int) -> Unit = {}
@@ -16,12 +21,21 @@ class FakeSkipEngine(
     var cued: List<Int> = emptyList()
         private set
 
+    /** Every position moved to within a track. */
+    var sought: List<Long> = emptyList()
+        private set
+
     override fun silence() {
         isSilent = true
     }
 
     override fun restoreSound() {
         isSilent = false
+    }
+
+    override fun seekTo(positionMs: Long) {
+        currentPositionMs = positionMs
+        sought += positionMs
     }
 
     override fun cue(index: Int) {

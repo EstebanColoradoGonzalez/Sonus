@@ -1,0 +1,86 @@
+╔══════════════════════════════════════════════════════════════╗
+║  ⚠️  PROTOTIPO — PROPUESTA PENDIENTE DE VALIDACIÓN CON DISEÑO  ║
+╚══════════════════════════════════════════════════════════════╝
+
+HU #016: Buscar posición dentro de la pista (seek)
+Plataforma: móvil (390 px)
+
+1. PANTALLA DE REPRODUCCIÓN COMPLETA — Reproduciendo
+
++------------------------------------------+
+|  ‹   Reproduciendo                       |
++------------------------------------------+
+|  +------------------------------------+  |
+|  |                                    |  |
+|  |            [  Carátula  ]          |  |
+|  |                                    |  |
+|  +------------------------------------+  |
+|                                          |
+|            Lamento Boliviano             |
+|       Enanitos Verdes · Big Bang         |
+|              Reproduciendo               |
+|                                          |
+|  ============(●)-----------------------  |
+|  1:14                              3:42  |
+|                                          |
+|       [ |< ]     [[  ||  ]]     [ >| ]   |
++------------------------------------------+
+
+  ===  avance    (●)  indicador    ---  pendiente
+
+2. DURANTE EL ARRASTRE (el audio sigue en 1:14)
+
+|  ========================(●)-----------  |
+|  2:28                              3:42  |
+   ^ tiempo de destino; al soltar, suena desde 2:28
+
+3. ESTADOS DE LA BARRA
+
+  Reproduciendo         ============(●)-----------------------
+                        1:14                              3:42
+
+  En pausa              ============(●)-----------------------
+                        1:14 (quieto)                     3:42
+
+  Podcast de 1 h o más  ===================(●)----------------
+                        0:33:10                        1:02:09
+
+  Preparando pista      ( )·································· deshabilitada
+                        0:00                              4:05
+
+  Error, saltando       ( )·································· deshabilitada
+                        0:00                              4:05
+
+  Cola terminada        ( )·································· deshabilitada
+                        0:00                              3:30
+
+  Duración desconocida  ( )·································· deshabilitada
+                        1:14 (avanza)                    --:--
+
+  No permite saltar     ············( )······················ deshabilitada
+                        1:14 (avanza)                     3:42
+
+  Sin sesión            (sin barra ni tiempos)
+
+4. NOTIFICACIÓN Y PANTALLA DE BLOQUEO (las dibuja Android)
+
++------------------------------------------+
+|  Sonus                                   |
+|  Lamento Boliviano                       |
+|  Enanitos Verdes                         |
+|  1:14 =======(●)------------------ 3:42  |
+|          [ |< ]   [ || ]   [ >| ]        |
++------------------------------------------+
+
+5. COMPORTAMIENTO
+
+  Soltar o tocar, sonando             ->  sigue sonando desde ese punto
+  Soltar o tocar, en pausa            ->  sigue en pausa en ese punto
+  Llevar al final, sonando            ->  siguiente pista o cola terminada
+  Llevar al final, en pausa           ->  en pausa al final
+  La pista cambia o se reinicia
+  durante el arrastre                 ->  el gesto se cancela
+
+╔══════════════════════════════════════════════════════════════╗
+║  ⚠️  PROTOTIPO — PROPUESTA PENDIENTE DE VALIDACIÓN CON DISEÑO  ║
+╚══════════════════════════════════════════════════════════════╝

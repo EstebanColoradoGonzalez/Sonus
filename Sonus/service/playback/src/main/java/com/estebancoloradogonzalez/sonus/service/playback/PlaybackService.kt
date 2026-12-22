@@ -55,12 +55,16 @@ class PlaybackService : MediaSessionService() {
                 .setAudioAttributes(audioAttributes, true)
                 .setHandleAudioBecomingNoisy(true)
                 .build()
-        // Wrap the engine so pausing or skipping from any surface (C1 or C3 media buttons routed by the
-        // MediaSession) goes through a single point (`TRG-PLAY-02`/`03`/`04`, §5.1).
+        // Wrap the engine so pausing, skipping or seeking from any surface (C1 or C3 media buttons routed by the
+        // MediaSession) goes through a single point (`TRG-PLAY-02` to `05`, §5.1).
         val session = SessionPersistenceCoordinator(activePlaybackDao, sessionRepository)
-        val skips = TrackSkipCoordinator(Media3SkipEngine(exoPlayer), session, scope)
-        val persistingPlayer = PersistingPlayer(exoPlayer, session, skips, scope)
-        sonusPlayer = SonusPlayer(persistingPlayer, activePlaybackDao, playbackStateDao, nowPlayingBus, skips, scope)
+        val engine = Media3SkipEngine(exoPlayer)
+        val skips = TrackSkipCoordinator(engine, session, scope)
+        val seeks = TrackSeekCoordinator(engine, skips, session, scope)
+        val persistingPlayer = PersistingPlayer(exoPlayer, session, skips, seeks, scope)
+        val publisher =
+            NowPlayingPublisher(persistingPlayer, activePlaybackDao, nowPlayingBus, skips, seeks, scope)
+        sonusPlayer = SonusPlayer(persistingPlayer, activePlaybackDao, playbackStateDao, publisher, skips, seeks)
         mediaSession = MediaSession.Builder(this, persistingPlayer).build()
     }
 
@@ -74,6 +78,11 @@ class PlaybackService : MediaSessionService() {
             ACTION_TOGGLE_PLAY_PAUSE -> sonusPlayer?.togglePlayPause()
             ACTION_SKIP_TO_NEXT -> sonusPlayer?.skipToNext()
             ACTION_SKIP_TO_PREVIOUS -> sonusPlayer?.skipToPrevious()
+            ACTION_SEEK_TO ->
+                sonusPlayer?.seekTo(
+                    positionMs = intent.getLongExtra(EXTRA_POSITION_MS, 0L),
+                    playthroughId = intent.getLongExtra(EXTRA_PLAYTHROUGH_ID, 0L),
+                )
         }
         return super.onStartCommand(intent, flags, startId)
     }
@@ -96,5 +105,9 @@ class PlaybackService : MediaSessionService() {
         const val ACTION_SKIP_TO_NEXT = "com.estebancoloradogonzalez.sonus.service.playback.action.SKIP_TO_NEXT"
         const val ACTION_SKIP_TO_PREVIOUS =
             "com.estebancoloradogonzalez.sonus.service.playback.action.SKIP_TO_PREVIOUS"
+        const val ACTION_SEEK_TO = "com.estebancoloradogonzalez.sonus.service.playback.action.SEEK_TO"
+        const val EXTRA_POSITION_MS = "com.estebancoloradogonzalez.sonus.service.playback.extra.POSITION_MS"
+        const val EXTRA_PLAYTHROUGH_ID =
+            "com.estebancoloradogonzalez.sonus.service.playback.extra.PLAYTHROUGH_ID"
     }
 }

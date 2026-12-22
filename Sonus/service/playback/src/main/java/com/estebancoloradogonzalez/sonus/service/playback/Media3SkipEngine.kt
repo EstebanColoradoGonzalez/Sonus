@@ -18,6 +18,18 @@ class Media3SkipEngine(
     override val itemCount: Int
         get() = player.mediaItemCount
 
+    override val durationMs: Long
+        get() = player.duration.coerceAtLeast(0L)
+
+    override val isReady: Boolean
+        get() = player.playbackState == Player.STATE_READY
+
+    override val isSeekable: Boolean
+        get() = player.isCurrentMediaItemSeekable
+
+    override val isPlayRequested: Boolean
+        get() = player.playWhenReady
+
     override fun silence() {
         player.volume = SILENT_VOLUME
     }
@@ -25,6 +37,8 @@ class Media3SkipEngine(
     override fun restoreSound() {
         player.volume = FULL_VOLUME
     }
+
+    override fun seekTo(positionMs: Long) = player.seekTo(positionMs)
 
     override fun cue(index: Int) = moveTo(index, positionMs = 0L)
 

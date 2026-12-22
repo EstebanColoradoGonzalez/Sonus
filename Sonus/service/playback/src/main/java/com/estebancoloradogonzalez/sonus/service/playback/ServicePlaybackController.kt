@@ -32,25 +32,31 @@ class ServicePlaybackController
             ContextCompat.startForegroundService(context, intent)
         }
 
-        override suspend fun togglePlayPause() {
-            val intent =
-                Intent(context, PlaybackService::class.java).apply {
-                    action = PlaybackService.ACTION_TOGGLE_PLAY_PAUSE
-                }
-            ContextCompat.startForegroundService(context, intent)
+        override suspend fun togglePlayPause() = send(PlaybackService.ACTION_TOGGLE_PLAY_PAUSE)
+
+        override suspend fun skipToNext() = send(PlaybackService.ACTION_SKIP_TO_NEXT)
+
+        override suspend fun skipToPrevious() = send(PlaybackService.ACTION_SKIP_TO_PREVIOUS)
+
+        override suspend fun seekTo(
+            positionMs: Long,
+            playthroughId: Long,
+        ) = send(PlaybackService.ACTION_SEEK_TO) {
+            putExtra(PlaybackService.EXTRA_POSITION_MS, positionMs)
+            putExtra(PlaybackService.EXTRA_PLAYTHROUGH_ID, playthroughId)
         }
 
-        override suspend fun skipToNext() = sendSkip(PlaybackService.ACTION_SKIP_TO_NEXT)
-
-        override suspend fun skipToPrevious() = sendSkip(PlaybackService.ACTION_SKIP_TO_PREVIOUS)
-
         /**
-         * Uses a plain start: a skip may end the queue or do nothing, and then the service never becomes
+         * Uses a plain start: an order may end the queue or do nothing, and then the service never becomes
          * foreground, which `startForegroundService` would punish by crashing the app. It is allowed because
          * the order only comes from the visible player screen; Media3 promotes the service when it plays.
          */
-        private fun sendSkip(skipAction: String) {
-            context.startService(Intent(context, PlaybackService::class.java).apply { action = skipAction })
+        private fun send(
+            orderAction: String,
+            configure: Intent.() -> Unit = {},
+        ) {
+            val intent = Intent(context, PlaybackService::class.java).apply { action = orderAction }
+            context.startService(intent.apply(configure))
         }
 
         override fun observeNowPlaying(): Flow<NowPlayingState> = nowPlayingBus.state

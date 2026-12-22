@@ -1,9 +1,9 @@
 package com.estebancoloradogonzalez.sonus.service.playback
 
-import com.estebancoloradogonzalez.sonus.core.domain.model.PREVIOUS_RESTART_THRESHOLD_MS
 import com.estebancoloradogonzalez.sonus.core.domain.model.SkipDirection
 import com.estebancoloradogonzalez.sonus.core.domain.model.SkipOrigin
 import com.estebancoloradogonzalez.sonus.core.domain.model.SkipResolution
+import com.estebancoloradogonzalez.sonus.core.domain.model.isTrackEnd
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -31,8 +31,12 @@ class TrackSkipCoordinator(
     /** Last queue position that proved to be playable. */
     private var lastReadyIndex: Int? = null
 
-    /** Track restarted by "previous", whose earlier listening point is still protected (US-015 RN-06). */
-    private var restartedIndex: Int? = null
+    /** Keeps the earlier listening point of a track restarted by "previous" (US-015 RN-06). */
+    val protection = ListeningPointProtection()
+
+    /** Identifies the current run of a track: changes when the track changes or restarts, not on a seek. */
+    var playthroughId = 0L
+        private set
 
     /** The queue was exhausted and the session is stopped at its last playable track. */
     var isQueueEnded = false
@@ -62,8 +66,10 @@ class TrackSkipCoordinator(
     private fun startBurst(direction: SkipDirection) {
         val origin = SkipOrigin(engine.currentIndex, engine.currentPositionMs, isQueueEnded)
         val isReady = lastReadyIndex == origin.index
-        val isProtected = restartedIndex == origin.index && origin.positionMs <= PREVIOUS_RESTART_THRESHOLD_MS
-        val cut = TrackCut(origin.index, origin.positionMs).takeIf { isReady && !isQueueEnded && !isProtected }
+        val isAtEnd = isTrackEnd(origin.positionMs, engine.durationMs)
+        val cut =
+            TrackCut(origin.index, origin.positionMs)
+                .takeIf { isReady && !isQueueEnded && !isAtEnd && !protection.covers(it) }
         val started = SkipBurst(origin, cut, isOriginPlayable = isReady, engine, scope)
         started.add(direction)
         // Set before touching the engine: the event it raises publishes the navigating state.
@@ -92,7 +98,11 @@ class TrackSkipCoordinator(
                 val play = active.playWhenSettled
                 registeredIndex = index
                 lastReadyIndex = index
-                restartedIndex = index.takeIf { resolution.fromStart && play }
+                playthroughId++
+                protection.release()
+                if (resolution.fromStart && play) {
+                    protection.protect(index)
+                }
                 isQueueEnded = false
                 engine.start(index, startPositionMs, play)
                 if (!play) {
@@ -105,7 +115,8 @@ class TrackSkipCoordinator(
 
     private fun finishQueue(index: Int) {
         registeredIndex = index
-        restartedIndex = null
+        playthroughId++
+        protection.release()
         isQueueEnded = true
         engine.finish(index)
     }
@@ -120,7 +131,8 @@ class TrackSkipCoordinator(
         lastReadyIndex = index
         if (index != registeredIndex) {
             registeredIndex = index
-            restartedIndex = null
+            playthroughId++
+            protection.release()
             scope.launch { session.persistTrackEntered(index) }
         }
     }
@@ -160,7 +172,7 @@ class TrackSkipCoordinator(
     /** A pause during a burst holds its destination; otherwise it takes over the protected listening point. */
     fun onPauseRequested() {
         burst?.playWhenSettled = false
-        restartedIndex = null
+        protection.release()
     }
 
     /** A new queue replaces the active one, starting at [startIndex]. */
@@ -169,7 +181,8 @@ class TrackSkipCoordinator(
         burst = null
         registeredIndex = startIndex
         lastReadyIndex = null
-        restartedIndex = null
+        playthroughId++
+        protection.release()
         isQueueEnded = false
         engine.restoreSound()
     }

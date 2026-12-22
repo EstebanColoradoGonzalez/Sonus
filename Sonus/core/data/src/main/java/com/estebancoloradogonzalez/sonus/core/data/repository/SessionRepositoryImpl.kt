@@ -67,10 +67,10 @@ class SessionRepositoryImpl
         override suspend fun persistCurrentTrack(
             queueItemId: Long,
             positionMs: Long,
-            abandonedPodcast: ResumeMarker?,
+            podcastMarker: ResumeMarker?,
         ) {
             database.withTransaction {
-                saveMarker(abandonedPodcast)
+                saveMarker(podcastMarker)
                 playbackStateDao.updatePointer(queueItemId = queueItemId, positionMs = positionMs)
             }
         }

@@ -8,12 +8,8 @@ import com.estebancoloradogonzalez.sonus.core.domain.model.SkipDirection.PREVIOU
 import com.estebancoloradogonzalez.sonus.service.playback.FakeActivePlaybackDao.Companion.queueItemId
 import com.estebancoloradogonzalez.sonus.service.playback.FakeActivePlaybackDao.Companion.trackId
 import com.google.common.truth.Truth.assertThat
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.currentTime
@@ -28,43 +24,13 @@ class TrackSkipCoordinatorTest {
     private val albumQueue = FakeActivePlaybackDao(List(5) { MUSIC })
     private val mixedQueue = FakeActivePlaybackDao(listOf(MUSIC, PODCAST, MUSIC, PODCAST))
 
-    /** A session already playing [index]; [damaged] tracks fail when prepared, unknown to the catalog. */
-    private fun TestScope.player(
-        queue: FakeActivePlaybackDao,
-        index: Int,
-        positionMs: Long = 0,
-        damaged: Set<Int> = emptySet(),
-        markers: Map<Long, Long> = emptyMap(),
-    ): PlayerUnderTest {
-        val scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
-        val engine = FakeSkipEngine(queue.size)
-        val repository = FakeSessionRepository(markers)
-        val session = SessionPersistenceCoordinator(queue, repository)
-        val skips = TrackSkipCoordinator(engine, session, scope)
-        engine.onCued = { cued ->
-            scope.launch {
-                delay(CHECK_MS)
-                if (cued in damaged) {
-                    skips.onTrackFailed(cued)
-                } else {
-                    skips.onTrackReady(cued)
-                }
-            }
-        }
-        skips.onSessionLoaded(index)
-        skips.onTrackReady(index)
-        engine.currentIndex = index
-        engine.currentPositionMs = positionMs
-        return PlayerUnderTest(skips, engine, repository)
-    }
-
     @Nested
     inner class SingleSkip {
         @Test
         fun `starts the next track and registers it when next is requested`() =
             runTest {
                 // Arrange
-                val player = player(albumQueue, index = 0, positionMs = 60_000)
+                val player = playerUnderTest(albumQueue, index = 0, positionMs = 60_000)
 
                 // Act
                 player.skips.skip(NEXT)
@@ -79,21 +45,21 @@ class TrackSkipCoordinatorTest {
         fun `starts well within one second when next is requested`() =
             runTest {
                 // Arrange
-                val player = player(albumQueue, index = 0)
+                val player = playerUnderTest(albumQueue, index = 0)
 
                 // Act
                 player.skips.skip(NEXT)
                 advanceUntilIdle()
 
                 // Assert
-                assertThat(currentTime).isAtMost(SkipBurst.BURST_WINDOW_MS + CHECK_MS)
+                assertThat(currentTime).isAtMost(SkipBurst.BURST_WINDOW_MS + PlayerUnderTest.CHECK_MS)
             }
 
         @Test
         fun `ends up playing when it was paused`() =
             runTest {
                 // Arrange
-                val player = player(albumQueue, index = 2, positionMs = 60_000)
+                val player = playerUnderTest(albumQueue, index = 2, positionMs = 60_000)
                 player.engine.isPlaying = false
 
                 // Act
@@ -109,7 +75,7 @@ class TrackSkipCoordinatorTest {
         fun `does nothing when there is no queue`() =
             runTest {
                 // Arrange
-                val player = player(FakeActivePlaybackDao(emptyList()), index = 0)
+                val player = playerUnderTest(FakeActivePlaybackDao(emptyList()), index = 0)
 
                 // Act
                 player.skips.skip(NEXT)
@@ -125,7 +91,7 @@ class TrackSkipCoordinatorTest {
         fun `holds the destination paused when a pause arrives during the burst`() =
             runTest {
                 // Arrange
-                val player = player(albumQueue, index = 0)
+                val player = playerUnderTest(albumQueue, index = 0)
 
                 // Act
                 player.skips.skip(NEXT)
@@ -145,7 +111,7 @@ class TrackSkipCoordinatorTest {
         fun `only the final track sounds when taps are consecutive`() =
             runTest {
                 // Arrange
-                val player = player(albumQueue, index = 0)
+                val player = playerUnderTest(albumQueue, index = 0)
 
                 // Act
                 repeat(3) {
@@ -162,7 +128,7 @@ class TrackSkipCoordinatorTest {
         fun `stays silent and shows the original track when the burst has not settled`() =
             runTest {
                 // Arrange
-                val player = player(albumQueue, index = 0)
+                val player = playerUnderTest(albumQueue, index = 0)
 
                 // Act
                 player.skips.skip(NEXT)
@@ -178,7 +144,7 @@ class TrackSkipCoordinatorTest {
         fun `does not spend a tap when a damaged track is unknown to the catalog`() =
             runTest {
                 // Arrange
-                val player = player(albumQueue, index = 0, damaged = setOf(1))
+                val player = playerUnderTest(albumQueue, index = 0, damaged = setOf(1))
 
                 // Act
                 player.skips.skip(NEXT)
@@ -193,7 +159,7 @@ class TrackSkipCoordinatorTest {
         fun `keeps the listening point when a podcast is passed over`() =
             runTest {
                 // Arrange
-                val player = player(mixedQueue, index = 0, markers = mapOf(trackId(1) to 25_000L))
+                val player = playerUnderTest(mixedQueue, index = 0, markers = mapOf(trackId(1) to 25_000L))
 
                 // Act
                 player.skips.skip(NEXT)
@@ -212,7 +178,7 @@ class TrackSkipCoordinatorTest {
         fun `never moves forward when going back over damaged tracks`() =
             runTest {
                 // Arrange
-                val player = player(albumQueue, index = 2, positionMs = 2_000, damaged = setOf(0, 1))
+                val player = playerUnderTest(albumQueue, index = 2, positionMs = 2_000, damaged = setOf(0, 1))
 
                 // Act
                 player.skips.skip(PREVIOUS)
@@ -228,7 +194,7 @@ class TrackSkipCoordinatorTest {
             runTest {
                 // Arrange
                 val catalog = FakeActivePlaybackDao(List(5) { MUSIC }, unsupported = setOf(2))
-                val player = player(catalog, index = 1)
+                val player = playerUnderTest(catalog, index = 1)
 
                 // Act
                 player.skips.skip(NEXT)
@@ -242,7 +208,7 @@ class TrackSkipCoordinatorTest {
         fun `continues with the next track when one fails while sounding`() =
             runTest {
                 // Arrange
-                val player = player(albumQueue, index = 2, positionMs = 2_000)
+                val player = playerUnderTest(albumQueue, index = 2, positionMs = 2_000)
                 player.skips.skip(PREVIOUS)
                 advanceUntilIdle()
 
@@ -262,7 +228,7 @@ class TrackSkipCoordinatorTest {
         fun `stops at the start of the last track when next is requested on it`() =
             runTest {
                 // Arrange
-                val player = player(albumQueue, index = 4, positionMs = 60_000)
+                val player = playerUnderTest(albumQueue, index = 4, positionMs = 60_000)
 
                 // Act
                 player.skips.skip(NEXT)
@@ -277,7 +243,7 @@ class TrackSkipCoordinatorTest {
         fun `stops at the start of the last track when it finishes on its own`() =
             runTest {
                 // Arrange
-                val player = player(albumQueue, index = 4, positionMs = 210_000)
+                val player = playerUnderTest(albumQueue, index = 4, positionMs = 210_000)
 
                 // Act
                 player.skips.onQueueCompleted(4)
@@ -291,7 +257,7 @@ class TrackSkipCoordinatorTest {
         fun `points at the last playable track when the final one is damaged`() =
             runTest {
                 // Arrange
-                val player = player(albumQueue, index = 3, damaged = setOf(4))
+                val player = playerUnderTest(albumQueue, index = 3, damaged = setOf(4))
 
                 // Act
                 player.skips.skip(NEXT)
@@ -305,7 +271,7 @@ class TrackSkipCoordinatorTest {
         fun `points at the last playable track when the final one fails on natural advance`() =
             runTest {
                 // Arrange
-                val player = player(albumQueue, index = 3)
+                val player = playerUnderTest(albumQueue, index = 3)
 
                 // Act
                 player.skips.onTrackFailed(4)
@@ -319,7 +285,7 @@ class TrackSkipCoordinatorTest {
         fun `ignores next when the queue has ended`() =
             runTest {
                 // Arrange
-                val player = player(albumQueue, index = 4)
+                val player = playerUnderTest(albumQueue, index = 4)
                 player.skips.onQueueCompleted(4)
                 runCurrent()
                 val writes = player.repository.writeCount
@@ -337,7 +303,7 @@ class TrackSkipCoordinatorTest {
         fun `leaves the ended state when playback is resumed from any surface`() =
             runTest {
                 // Arrange
-                val player = player(albumQueue, index = 4)
+                val player = playerUnderTest(albumQueue, index = 4)
                 player.skips.onQueueCompleted(4)
                 runCurrent()
 
@@ -352,7 +318,7 @@ class TrackSkipCoordinatorTest {
         fun `replays the last podcast from the start when previous is requested after the end`() =
             runTest {
                 // Arrange
-                val player = player(mixedQueue, index = 3, positionMs = 1_200_000)
+                val player = playerUnderTest(mixedQueue, index = 3, positionMs = 1_200_000)
                 player.skips.skip(NEXT)
                 advanceUntilIdle()
 
@@ -373,7 +339,7 @@ class TrackSkipCoordinatorTest {
         fun `saves the exact position when the podcast is left`() =
             runTest {
                 // Arrange
-                val player = player(mixedQueue, index = 1, positionMs = 1_510_000)
+                val player = playerUnderTest(mixedQueue, index = 1, positionMs = 1_510_000)
 
                 // Act
                 player.skips.skip(NEXT)
@@ -387,7 +353,7 @@ class TrackSkipCoordinatorTest {
         fun `saves nothing when the track left is music`() =
             runTest {
                 // Arrange
-                val player = player(mixedQueue, index = 2, positionMs = 90_000)
+                val player = playerUnderTest(mixedQueue, index = 2, positionMs = 90_000)
 
                 // Act
                 player.skips.skip(NEXT)
@@ -401,7 +367,7 @@ class TrackSkipCoordinatorTest {
         fun `resumes from the listening point when the podcast is reached`() =
             runTest {
                 // Arrange
-                val player = player(mixedQueue, index = 2, markers = mapOf(trackId(3) to 750_000L))
+                val player = playerUnderTest(mixedQueue, index = 2, markers = mapOf(trackId(3) to 750_000L))
 
                 // Act
                 player.skips.skip(NEXT)
@@ -432,7 +398,7 @@ class TrackSkipCoordinatorTest {
         fun `keeps the point before the restart when both taps belong to one burst`() =
             runTest {
                 // Arrange
-                val player = player(mixedQueue, index = 1, positionMs = PODCAST_POSITION_MS)
+                val player = playerUnderTest(mixedQueue, index = 1, positionMs = PODCAST_POSITION_MS)
 
                 // Act
                 player.skips.skip(PREVIOUS)
@@ -476,7 +442,7 @@ class TrackSkipCoordinatorTest {
             }
 
         private fun TestScope.restartedPodcast(): PlayerUnderTest {
-            val player = player(mixedQueue, index = 1, positionMs = PODCAST_POSITION_MS)
+            val player = playerUnderTest(mixedQueue, index = 1, positionMs = PODCAST_POSITION_MS)
             player.skips.skip(PREVIOUS)
             advanceUntilIdle()
             return player
@@ -489,7 +455,7 @@ class TrackSkipCoordinatorTest {
         fun `registers the new track when the previous one finishes`() =
             runTest {
                 // Arrange
-                val player = player(albumQueue, index = 0)
+                val player = playerUnderTest(albumQueue, index = 0)
 
                 // Act
                 player.skips.onTrackReady(1)
@@ -504,7 +470,7 @@ class TrackSkipCoordinatorTest {
         fun `registers the first playable track when the next one is damaged`() =
             runTest {
                 // Arrange
-                val player = player(albumQueue, index = 0, damaged = setOf(1))
+                val player = playerUnderTest(albumQueue, index = 0, damaged = setOf(1))
 
                 // Act
                 player.skips.onTrackFailed(1)
@@ -518,7 +484,7 @@ class TrackSkipCoordinatorTest {
         fun `drops the burst in progress when a new queue is loaded`() =
             runTest {
                 // Arrange
-                val player = player(albumQueue, index = 0)
+                val player = playerUnderTest(albumQueue, index = 0)
                 player.skips.skip(NEXT)
 
                 // Act
@@ -531,22 +497,7 @@ class TrackSkipCoordinatorTest {
             }
     }
 
-    private class PlayerUnderTest(
-        val skips: TrackSkipCoordinator,
-        val engine: FakeSkipEngine,
-        val repository: FakeSessionRepository,
-    ) {
-        fun assertStoppedAt(index: Int) {
-            assertThat(skips.isQueueEnded).isTrue()
-            assertThat(engine.currentIndex).isEqualTo(index)
-            assertThat(repository.currentQueueItemId).isEqualTo(queueItemId(index))
-            assertThat(repository.positionMs).isEqualTo(0L)
-            assertThat(repository.resumeStatus).isEqualTo(ResumeStatus.STOPPED)
-        }
-    }
-
     private companion object {
-        const val CHECK_MS = 50L
         const val TAP_INTERVAL_MS = 200L
         const val PODCAST_POSITION_MS = 2_400_000L
     }

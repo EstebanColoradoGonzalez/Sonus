@@ -47,6 +47,28 @@ class SessionPersistenceCoordinatorTest {
         }
 
     @Test
+    fun `saves no listening point when the podcast is paused at its end`() =
+        runTest {
+            // Act
+            session.persistPause(positionMs = 3_600_000, currentIndex = 1, isAtEnd = true)
+
+            // Assert
+            assertThat(repository.positionMs).isEqualTo(3_600_000L)
+            assertThat(repository.markers).isEmpty()
+        }
+
+    @Test
+    fun `leaves the resume status untouched when a seek is saved`() =
+        runTest {
+            // Act
+            session.persistSeek(index = 0, positionMs = 45_000, isAtEnd = false)
+
+            // Assert
+            assertThat(repository.positionMs).isEqualTo(45_000L)
+            assertThat(repository.resumeStatus).isNull()
+        }
+
+    @Test
     fun `writes nothing when the position is not in the queue`() =
         runTest {
             // Act

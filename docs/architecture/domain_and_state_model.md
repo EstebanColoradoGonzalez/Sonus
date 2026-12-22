@@ -202,7 +202,7 @@ data class PlaybackState(
 )
 data class PlaybackProgress(
     @PrimaryKey val trackId: Long,                               // PK y FK -> Track. Un único marcador por pista.
-    val positionMs: Long                                         // Obligatorio. Última posición conocida (ms). Se actualiza al pausar/salir de un PODCAST.
+    val positionMs: Long                                         // Obligatorio. Última posición conocida (ms). Se actualiza al pausar, buscar una posición o salir de un PODCAST. Nunca guarda el final exacto.
 )
 
 // ==========================================
@@ -329,7 +329,8 @@ Es el ciclo de vida **crítico** del sistema: gobierna el **Equilibrio de Contin
 | `PAUSED` / `PLAYING` | Oyente selecciona "Siguiente" sin pista reproducible posterior y `RepeatMode = OFF` | `STOPPED` | Cola terminada, con la misma persistencia que el fin de la última pista. |
 | `STOPPED` *(cola terminada)* | Oyente selecciona "Anterior" | `PREPARING` | Reproduce la última pista reproducible desde 0. |
 | `STOPPED` *(cola terminada)* | Oyente selecciona "Siguiente" | `STOPPED` | Sin efecto. |
-| `PAUSED` / `PLAYING` | Oyente usa "Seek" | *(mismo)* | Actualiza `positionMs` sin salir de `PLAYING`/`PAUSED`. |
+| `PAUSED` / `PLAYING` | Oyente usa "Seek" | *(mismo)* | Persiste `positionMs` sin salir de `PLAYING`/`PAUSED`, y `PlaybackProgress` si es `PODCAST`. En `PAUSED` puede quedar al final de la pista. |
+| `PLAYING` | Oyente usa "Seek" hasta el final | `PREPARING` / `STOPPED` | Equivale al fin natural de la pista. También ocurre al reproducir una pista que quedó en `PAUSED` al final. |
 | *(cualquiera)* | **Terminación forzada del SO (OOM kill)** | `IDLE` → restauración | Al reiniciar, se relee `PlaybackState` + `QueueItem` (por `playbackPosition`) y se reposiciona con `currentQueueItemId`, restaurando pista, `positionMs`, cola y modo en **< 2s** ([RNF-05] / Perturbación 3). **Sin autoplay:** se restaura según `resumeStatus` (`PAUSED`/`STOPPED`), nunca en `PLAYING`. |
 
 ### 5.2. Ciclo de Vida de: `Track` (Disponibilidad frente al Sistema de Archivos)

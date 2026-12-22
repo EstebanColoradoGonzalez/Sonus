@@ -1,8 +1,8 @@
 package com.estebancoloradogonzalez.sonus.service.playback
 
 /**
- * What [TrackSkipCoordinator] needs from the audio engine. Keeps the skip orchestration independent from
- * Media3 so it can be verified on the JVM (coding-standards §5.3). Main thread only.
+ * What [TrackSkipCoordinator] and [TrackSeekCoordinator] need from the audio engine. Keeps their
+ * orchestration independent from Media3 so it can be verified on the JVM (coding-standards §5.3). Main thread only.
  */
 interface SkipEngine {
     val currentIndex: Int
@@ -11,11 +11,26 @@ interface SkipEngine {
 
     val itemCount: Int
 
+    /** Duration of the current track, or `0` when unknown. */
+    val durationMs: Long
+
+    /** The current track is prepared and can be played. */
+    val isReady: Boolean
+
+    /** The current file allows moving within it. */
+    val isSeekable: Boolean
+
+    /** Playing, or about to as soon as the engine can. */
+    val isPlayRequested: Boolean
+
     /** Stops emitting sound without pausing, so the service keeps its foreground state. */
     fun silence()
 
     /** Undoes [silence]. */
     fun restoreSound()
+
+    /** Moves to [positionMs] within the current track, without playing or pausing. */
+    fun seekTo(positionMs: Long)
 
     /** Moves to [index] and prepares it; whether it can be played is reported later as an engine event. */
     fun cue(index: Int)

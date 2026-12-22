@@ -1,5 +1,8 @@
 package com.estebancoloradogonzalez.sonus.feature.player.presentation
 
+import app.cash.turbine.ReceiveTurbine
+import app.cash.turbine.test
+import com.estebancoloradogonzalez.sonus.core.domain.command.PlayerCommand
 import com.estebancoloradogonzalez.sonus.core.domain.model.ContentType
 import com.estebancoloradogonzalez.sonus.core.domain.model.NowPlayingState
 import com.estebancoloradogonzalez.sonus.core.domain.model.PlaybackStatus
@@ -7,6 +10,7 @@ import com.estebancoloradogonzalez.sonus.core.domain.model.RepeatMode
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackAvailability
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackView
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.ObserveNowPlayingUseCase
+import com.estebancoloradogonzalez.sonus.core.domain.usecase.SeekToUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.SkipToNextUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.SkipToPreviousUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.TogglePlayPauseUseCase
@@ -17,6 +21,7 @@ import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
@@ -26,6 +31,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -34,6 +40,7 @@ class PlayerViewModelTest {
     private val togglePlayPause = mockk<TogglePlayPauseUseCase>(relaxed = true)
     private val skipToNext = mockk<SkipToNextUseCase>(relaxed = true)
     private val skipToPrevious = mockk<SkipToPreviousUseCase>(relaxed = true)
+    private val seekTo = mockk<SeekToUseCase>(relaxed = true)
     private val dispatcher = UnconfinedTestDispatcher()
 
     @BeforeEach
@@ -64,28 +71,31 @@ class PlayerViewModelTest {
             availability = TrackAvailability.AVAILABLE,
         )
 
+    private val playing =
+        NowPlayingState(
+            status = PlaybackStatus.PLAYING,
+            currentTrack = track,
+            positionMs = 74_000,
+            durationMs = 222_000,
+            repeatMode = RepeatMode.OFF,
+            shuffleEnabled = false,
+            queueSize = 3,
+            isSeekable = true,
+            playthroughId = 7,
+        )
+
     @Test
     fun `projects the now playing state emitted by the engine`() =
         runTest {
             // Arrange
-            val state =
-                NowPlayingState(
-                    status = PlaybackStatus.PLAYING,
-                    currentTrack = track,
-                    positionMs = 1000,
-                    durationMs = 5000,
-                    repeatMode = RepeatMode.OFF,
-                    shuffleEnabled = false,
-                    queueSize = 3,
-                )
-            every { observeNowPlaying() } returns flowOf(state)
+            every { observeNowPlaying() } returns flowOf(playing)
             val viewModel = playerViewModel()
 
             // Act — a subscriber activates the WhileSubscribed stream
             backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
 
             // Assert
-            assertThat(viewModel.uiState.value).isEqualTo(state)
+            assertThat(viewModel.uiState.value).isEqualTo(playing)
         }
 
     @Test
@@ -144,5 +154,160 @@ class PlayerViewModelTest {
             coVerify(exactly = 1) { skipToPrevious() }
         }
 
-    private fun playerViewModel() = PlayerViewModel(observeNowPlaying, togglePlayPause, skipToNext, skipToPrevious)
+    @Nested
+    inner class Seeking {
+        private val engine = MutableStateFlow(playing)
+
+        @Test
+        fun `shows the target without moving the engine when the bar is dragged`() =
+            whileObserved { viewModel ->
+                // Act
+                viewModel.onSeekStart(80_000)
+                viewModel.onSeekMove(148_000)
+                engine.value = playing.copy(positionMs = 75_000)
+
+                // Assert
+                assertThat(expectMostRecentItem()?.positionMs).isEqualTo(148_000L)
+                coVerify(exactly = 0) { seekTo(any()) }
+            }
+
+        @Test
+        fun `seeks once to the last target when the bar is released`() =
+            whileObserved { viewModel ->
+                // Act
+                viewModel.onSeekStart(80_000)
+                viewModel.onSeekMove(148_000)
+                viewModel.onSeekRelease()
+
+                // Assert
+                coVerify(exactly = 1) { seekTo(any()) }
+                coVerify { seekTo(PlayerCommand.SeekTo(positionMs = 148_000, playthroughId = 7)) }
+            }
+
+        @Test
+        fun `seeks to the touched point when the bar is tapped`() =
+            whileObserved { viewModel ->
+                // Act
+                viewModel.onSeekStart(180_000)
+                viewModel.onSeekRelease()
+
+                // Assert
+                coVerify(exactly = 1) { seekTo(PlayerCommand.SeekTo(positionMs = 180_000, playthroughId = 7)) }
+            }
+
+        @Test
+        fun `keeps showing the target when the engine has not reached it yet`() =
+            whileObserved { viewModel ->
+                // Arrange
+                viewModel.onSeekStart(148_000)
+                viewModel.onSeekRelease()
+
+                // Act
+                engine.value = playing.copy(positionMs = 74_500)
+
+                // Assert
+                assertThat(expectMostRecentItem()?.positionMs).isEqualTo(148_000L)
+            }
+
+        @Test
+        fun `follows the engine again when it reaches the target`() =
+            whileObserved { viewModel ->
+                // Arrange
+                viewModel.onSeekStart(148_000)
+                viewModel.onSeekRelease()
+
+                // Act
+                engine.value = playing.copy(positionMs = 148_000)
+                engine.value = playing.copy(positionMs = 150_500)
+
+                // Assert
+                assertThat(expectMostRecentItem()?.positionMs).isEqualTo(150_500L)
+            }
+
+        @Test
+        fun `returns to the live position when the engine drops the seek`() =
+            whileObserved { viewModel ->
+                // Arrange
+                viewModel.onSeekStart(148_000)
+                viewModel.onSeekRelease()
+
+                // Act
+                dispatcher.scheduler.advanceTimeBy(2_000)
+
+                // Assert
+                assertThat(expectMostRecentItem()?.positionMs).isEqualTo(74_000L)
+            }
+
+        @Test
+        fun `moves nothing when the track changes or restarts during the drag`() =
+            whileObserved { viewModel ->
+                // Arrange
+                viewModel.onSeekStart(150_000)
+
+                // Act
+                engine.value = playing.copy(positionMs = 0, playthroughId = 8)
+                viewModel.onSeekMove(151_000)
+                viewModel.onSeekRelease()
+
+                // Assert
+                assertThat(expectMostRecentItem()?.positionMs).isEqualTo(0L)
+                coVerify(exactly = 0) { seekTo(any()) }
+            }
+
+        @Test
+        fun `moves nothing when the bar was unavailable for a moment during the drag`() =
+            whileObserved { viewModel ->
+                // Arrange
+                viewModel.onSeekStart(150_000)
+
+                // Act
+                engine.value = playing.copy(status = PlaybackStatus.PREPARING)
+                engine.value = playing
+                viewModel.onSeekRelease()
+
+                // Assert
+                coVerify(exactly = 0) { seekTo(any()) }
+            }
+
+        @Test
+        fun `moves nothing when the gesture is interrupted`() =
+            whileObserved { viewModel ->
+                // Arrange
+                viewModel.onSeekStart(150_000)
+
+                // Act
+                viewModel.onSeekCancel()
+
+                // Assert
+                assertThat(expectMostRecentItem()?.positionMs).isEqualTo(74_000L)
+                coVerify(exactly = 0) { seekTo(any()) }
+            }
+
+        @Test
+        fun `ignores the gesture when the bar is disabled`() =
+            whileObserved { viewModel ->
+                // Arrange
+                engine.value = playing.copy(isSeekable = false)
+
+                // Act
+                viewModel.onSeekStart(150_000)
+                viewModel.onSeekRelease()
+
+                // Assert
+                coVerify(exactly = 0) { seekTo(any()) }
+            }
+
+        private fun whileObserved(body: suspend ReceiveTurbine<SeekBarUiState?>.(PlayerViewModel) -> Unit) =
+            runTest(dispatcher) {
+                every { observeNowPlaying() } returns engine
+                val viewModel = playerViewModel()
+                viewModel.seekBar.test {
+                    body(viewModel)
+                    cancelAndIgnoreRemainingEvents()
+                }
+            }
+    }
+
+    private fun playerViewModel() =
+        PlayerViewModel(observeNowPlaying, togglePlayPause, skipToNext, skipToPrevious, seekTo)
 }

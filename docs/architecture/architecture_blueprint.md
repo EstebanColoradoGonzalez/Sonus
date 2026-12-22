@@ -329,9 +329,11 @@ graph TB
     - `AudioFocusManager`: encapsula `AudioFocusRequest`; mapea `AudioFocusEvent` a *ducking*/pausa ([RF-10], `TRG-ENV-01`).
     - `BecomingNoisyReceiver`: `BroadcastReceiver` de `ACTION_AUDIO_BECOMING_NOISY` → pausa instantánea ([RF-11], `TRG-ENV-02`).
     - `MediaSessionCallback`: traduce `MediaButtonCommand` (C3) a operaciones internas — espejo en segundo plano del canal C1 (`TRG-ENV-03`).
-    - `PersistingPlayer`: envoltura del `Player` sobre la que se construye la `MediaSession`. Es el punto común de C1 y C3 para pausa, siguiente y anterior; mantiene "siguiente" disponible en la última pista, donde Media3 lo retira.
+    - `PersistingPlayer`: envoltura del `Player` sobre la que se construye la `MediaSession`. Es el punto común de C1 y C3 para pausa, siguiente, anterior y búsqueda. Se apoya en `SkipCommandsPlayer`, que mantiene "siguiente" disponible en la última pista, donde Media3 lo retira.
     - `TrackSkipCoordinator`: dueño de todo cambio de pista (`TRG-PLAY-03/04`, `TRG-ENV-04`): ráfagas, omisión de pistas no reproducibles, avance automático y fin de cola. Aplica la política pura `resolveSkips` del dominio y opera sobre el puerto interno `SkipEngine` (implementado por `Media3SkipEngine`).
-    - `SessionPersistenceCoordinator`: único punto donde el motor escribe la sesión (`PlaybackState`/`PlaybackProgress`), a través de `SessionRepository`. Escribe en serie ante cada pausa, cambio de pista y fin de cola.
+    - `TrackSeekCoordinator`: dueño de toda búsqueda dentro de la pista (`TRG-PLAY-05`). Aplica la política pura `resolveSeek` del dominio, guarda la posición y recuerda la pista que quedó en pausa al final.
+    - `NowPlayingPublisher`: proyecta el motor en `NowPlayingState`; mientras suena, `PositionTicker` actualiza la posición cada 500 ms.
+    - `SessionPersistenceCoordinator`: único punto donde el motor escribe la sesión (`PlaybackState`/`PlaybackProgress`), a través de `SessionRepository`. Escribe en serie ante cada pausa, búsqueda, cambio de pista y fin de cola.
 
 ### Contenedor: `C-04` (Motor de Biblioteca — Operaciones en Segundo Plano)
 

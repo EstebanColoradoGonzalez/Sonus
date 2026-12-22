@@ -14,4 +14,7 @@
     <string name="player_action_pause">Pausar</string>
     <string name="player_action_previous">Pista anterior</string>
     <string name="player_action_next">Pista siguiente</string>
+    <string name="player_seek_bar">Posición de la pista</string>
+    <string name="player_seek_progress">%1$s de %2$s</string>
+    <string name="player_unknown_duration">--:--</string>
 </resources>

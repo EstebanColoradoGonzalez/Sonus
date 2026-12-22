@@ -36,8 +36,8 @@ import com.estebancoloradogonzalez.sonus.feature.player.R
 
 /**
  * Full player screen (US-013 Escenario 1). Reached automatically when playback starts; shows the
- * current track's artwork placeholder, title, artist/album, the engine status and the transport controls
- * (US-014/US-015).
+ * current track's artwork placeholder, title, artist/album, the engine status, the progress bar (US-016) and
+ * the transport controls (US-014/US-015).
  */
 @Composable
 fun FullPlayerScreen(
@@ -46,13 +46,22 @@ fun FullPlayerScreen(
     viewModel: PlayerViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsState()
+    val seekBar by viewModel.seekBar.collectAsState()
     FullPlayerScaffold(
         state = state,
+        seekBar = seekBar,
         actions =
             TransportActions(
                 onTogglePlayPause = viewModel::onTogglePlayPause,
                 onSkipToNext = viewModel::onSkipToNext,
                 onSkipToPrevious = viewModel::onSkipToPrevious,
+                seek =
+                    SeekActions(
+                        onStart = viewModel::onSeekStart,
+                        onMove = viewModel::onSeekMove,
+                        onRelease = viewModel::onSeekRelease,
+                        onCancel = viewModel::onSeekCancel,
+                    ),
             ),
         modifier = modifier,
         onNavigateBack = onNavigateBack,
@@ -63,6 +72,7 @@ fun FullPlayerScreen(
 @Composable
 private fun FullPlayerScaffold(
     state: NowPlayingState,
+    seekBar: SeekBarUiState?,
     actions: TransportActions,
     onNavigateBack: () -> Unit,
     modifier: Modifier = Modifier,
@@ -110,6 +120,7 @@ private fun FullPlayerScaffold(
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.primary,
             )
+            seekBar?.let { SeekBar(state = it, actions = actions.seek) }
             TransportControls(status = state.status, actions = actions)
         }
     }
@@ -120,6 +131,7 @@ private data class TransportActions(
     val onTogglePlayPause: () -> Unit,
     val onSkipToNext: () -> Unit,
     val onSkipToPrevious: () -> Unit,
+    val seek: SeekActions,
 )
 
 /**

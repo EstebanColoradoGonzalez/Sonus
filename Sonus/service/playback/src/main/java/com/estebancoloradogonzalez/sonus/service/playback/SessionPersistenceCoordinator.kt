@@ -11,7 +11,7 @@ import kotlinx.coroutines.sync.withLock
 
 /**
  * Single place where the engine writes the durable session (blueprint §3 C-02, [RF-14]): the cut of a
- * pause, the current track after any change and the end of the queue. Every surface (C1 and C3) funnels
+ * pause or a seek, the current track after any change and the end of the queue. Every surface (C1 and C3) funnels
  * here. Resolves queue positions to their `QueueItem` and whether the track is a `PODCAST`, the only type
  * with a listening point, then delegates the transactional write to the [SessionRepository] port.
  *
@@ -26,17 +26,34 @@ class SessionPersistenceCoordinator(
 
     /**
      * Persists `resumeStatus=PAUSED` + [positionMs] and, when the track at [currentIndex] is a
-     * `PODCAST`, its resume marker. A missing/empty queue position is a no-op (defensive).
+     * `PODCAST`, its resume marker unless it [isAtEnd] (US-016 RN-06). A missing/empty queue
+     * position is a no-op (defensive).
      */
     suspend fun persistPause(
         positionMs: Long,
         currentIndex: Int,
+        isAtEnd: Boolean = false,
     ) = writeLock.withLock {
         val item = activePlaybackDao.activeQueue().getOrNull(currentIndex) ?: return@withLock
         sessionRepository.persistPause(
             positionMs = positionMs,
-            podcastTrackId = item.trackId.takeIf { isPodcast(it) },
+            podcastTrackId = item.trackId.takeIf { !isAtEnd && isPodcast(it) },
         )
+    }
+
+    /**
+     * Persists [positionMs] as the new position of the track at [index] after a seek, playing or paused, and
+     * as its listening point when it is a `PODCAST`, unless it [isAtEnd] (US-016 RN-04 to RN-06).
+     */
+    suspend fun persistSeek(
+        index: Int,
+        positionMs: Long,
+        isAtEnd: Boolean,
+    ) = writeLock.withLock {
+        val queue = activePlaybackDao.activeQueue()
+        val item = queue.getOrNull(index) ?: return@withLock
+        val marker = queue.markerFor(TrackCut(index, positionMs).takeUnless { isAtEnd })
+        sessionRepository.persistCurrentTrack(item.queueItemId, positionMs, marker)
     }
 
     /**

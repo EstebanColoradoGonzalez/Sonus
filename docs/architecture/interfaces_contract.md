@@ -401,7 +401,7 @@ sealed interface PlaybackSource {
   | Cola terminada, o sin cola | `Next` | *No-op* seguro |
   | Sin cola | `Previous` | *No-op* seguro |
 
-- **Punto de escucha (`PODCAST`):** se guarda al abandonar la pista. Reiniciar con `Previous` conserva la posición previa al reinicio hasta que la pista se abandone tras más de 3 s o se pause.
+- **Punto de escucha (`PODCAST`):** se guarda al abandonar la pista. Reiniciar con `Previous` conserva la posición previa al reinicio hasta que la pista se abandone tras más de 3 s, se pause o se busque una posición (`TRG-PLAY-05`). El final exacto de la pista nunca se guarda como punto de escucha.
 
 **Payload / Parámetros (Input):** `object Next` / `object Previous`
 
@@ -414,19 +414,28 @@ sealed interface PlaybackSource {
 #### `TRG-PLAY-05`: Buscar Posición (Seek)
 
 - **Tipo de Trigger (Entrada):** Comando C1/C3 `PlayerCommand.SeekTo`.
-- **Descripción:** Reposiciona el cursor de reproducción dentro de la pista actual sin cambiar de estado (`PLAYING`/`PAUSED` se preservan; §5.1).
+- **Descripción:** Reposiciona el cursor de reproducción dentro de la pista actual sin cambiar de estado (`PLAYING`/`PAUSED` se preservan; §5.1). Única excepción: llegar al final mientras suena.
+- **Final de la pista (`RepeatMode.OFF`):**
+
+  | Estado | Resultado |
+  | --- | --- |
+  | `PLAYING` | Equivale al fin natural: siguiente pista reproducible o cola terminada |
+  | `PAUSED` | Sigue en `PAUSED` al final. Al reproducir, ocurre lo de la fila anterior |
+
+- **No admitido (*no-op* seguro):** sin sesión, cola terminada, pista en preparación, duración desconocida, archivo que no permite saltar, o `playthroughId` distinto del actual.
 
 **Payload / Parámetros (Input):**
 
 ```kotlin
 data class SeekTo(
     val positionMs: Long   // Obligatorio. 0 <= positionMs <= Track.durationMs. Fuera de rango => se clampa.
+    val playthroughId: Long // Obligatorio desde C1. Si la pista cambió o se reinició, la orden se descarta. C3 no lo envía.
 )
 ```
 
 **Respuesta / Salida (Output Esperado):**
 
-- **Estado / Efecto:** `PlaybackState.positionMs` actualizado; C2/C3 reflejan la nueva posición.
+- **Estado / Efecto:** `PlaybackState.positionMs` se guarda de inmediato, en `PLAYING` y en `PAUSED`; C2/C3 reflejan la nueva posición. Si la pista es `PODCAST`, también se actualiza `PlaybackProgress`, salvo en el final exacto, que conserva el último punto.
 - **Evento emitido:** ninguno.
 
 #### `TRG-PLAY-06`: Detener
@@ -672,10 +681,12 @@ data class NowPlayingState(
     val status: PlaybackStatus,      // IDLE|PREPARING|PLAYING|PAUSED|STOPPED|ERROR (runtime, §4/§5.1). NO se persiste.
     val currentTrack: TrackView?,    // Pista actual proyectada; NULL si IDLE/cola vacía.
     val positionMs: Long,            // Posición actual (ms).
-    val durationMs: Long,            // Duración de la pista actual (ms).
+    val durationMs: Long,            // Duración de la pista actual (ms). 0 si se desconoce.
     val repeatMode: RepeatMode,      // OFF|ONE|ALL.
     val shuffleEnabled: Boolean,     // Estado de aleatorio.
-    val queueSize: Int               // Nº de items en la cola activa.
+    val queueSize: Int,              // Nº de items en la cola activa.
+    val isSeekable: Boolean,         // El archivo permite buscar una posición.
+    val playthroughId: Long          // Identifica la reproducción en curso: cambia al cambiar o reiniciar la pista, no al buscar. NO se persiste.
 )
 ```
 
@@ -814,7 +825,7 @@ enum class IoCauseCode { NOT_FOUND, ACCESS_DENIED, WRITE_FAILED, DECODE_FAILED, 
 | Interacción | Mecanismo de control | Parámetro de referencia | Justificación |
 | --- | --- | --- | --- |
 | **Filtro textual / búsqueda** (`TRG-NAV-01`) | *Debounce* de la consulta observable | ~250–300 ms de inactividad antes de consultar | Evita re-ejecutar la consulta por cada pulsación; garantiza [RNF-01] sobre catálogos grandes ([Restricción 4]). |
-| **Seek / arrastre de barra de progreso** (`TRG-PLAY-05`) | *Throttle* + *seek* final al soltar | Emisión intermedia ≤ ~60 ms; commit al liberar | Reposicionar el decodificador en cada píxel saturaría el motor; se aplica el valor final. |
+| **Seek / arrastre de barra de progreso** (`TRG-PLAY-05`) | Un solo *seek* al soltar | Durante el arrastre solo cambia la barra; el audio y lo guardado cambian al soltar | Reposicionar el decodificador en cada píxel saturaría el motor; se aplica el valor final. |
 | **Play/Pause** (`TRG-PLAY-02`) | Coalescencia idempotente del último estado | Colapsar ráfagas < ~300 ms | Pulsaciones repetidas rápidas convergen al estado final sin encolar transiciones intermedias. |
 | **Next, Previous** (`TRG-PLAY-03/04`) | Acumulación: cada pulsación cuenta y se aplica en orden, también si se mezclan ambos sentidos | La pista final suena tras 300 ms sin pulsaciones; presupuesto total < 1 s desde la última | Las pistas intermedias no suenan ni modifican su punto de escucha. El umbral de 3 s se evalúa solo en la primera pulsación. |
 | **Reordenar playlist / cola** (`TRG-PLST-05` / `TRG-QUEUE-03`) | *Batching* en una sola transacción | 1 transacción Room por gesto completo | Contigüidad y unicidad de posiciones se garantizan atómicamente ([F-8]). |

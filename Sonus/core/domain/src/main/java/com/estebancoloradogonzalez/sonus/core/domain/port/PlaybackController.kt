@@ -6,7 +6,7 @@ import kotlinx.coroutines.flow.Flow
 /**
  * Port toward the Playback Engine (C-02) — the domain's only handle on transport (blueprint §3,
  * [RF-07]/[RF-13]). Implemented in `:app`/`:service:playback` over Media3 (ADR-002). Only the
- * operations required so far are declared; seek, stop… arrive in later stories.
+ * operations required so far are declared; stop… arrive in later stories.
  */
 interface PlaybackController {
     /**
@@ -40,6 +40,17 @@ interface PlaybackController {
      * (`TRG-PLAY-04`, §5.1). Same burst and no-session behavior as [skipToNext].
      */
     suspend fun skipToPrevious()
+
+    /**
+     * Moves playback to [positionMs] within the current track (`TRG-PLAY-05`, §5.1) without playing or
+     * pausing; reaching the end while playing finishes the track. The new position is persisted right away,
+     * also as the listening point of a `PODCAST`. A safe no-op when the track does not admit seeking or
+     * [playthroughId] is no longer the current one.
+     */
+    suspend fun seekTo(
+        positionMs: Long,
+        playthroughId: Long,
+    )
 
     /** Real-time engine projection (`TRG-OBS-01`, §2.5). */
     fun observeNowPlaying(): Flow<NowPlayingState>

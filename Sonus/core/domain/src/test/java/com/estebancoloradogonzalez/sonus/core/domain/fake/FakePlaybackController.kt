@@ -15,6 +15,10 @@ class FakePlaybackController : PlaybackController {
     var skipToNextCallCount: Int = 0
     var skipToPreviousCallCount: Int = 0
 
+    /** Every seek, as `positionMs to playthroughId`. */
+    var seeks: List<Pair<Long, Long>> = emptyList()
+        private set
+
     override suspend fun prepareAndPlay() {
         prepareAndPlayCallCount++
     }
@@ -29,6 +33,13 @@ class FakePlaybackController : PlaybackController {
 
     override suspend fun skipToPrevious() {
         skipToPreviousCallCount++
+    }
+
+    override suspend fun seekTo(
+        positionMs: Long,
+        playthroughId: Long,
+    ) {
+        seeks += positionMs to playthroughId
     }
 
     override fun observeNowPlaying(): Flow<NowPlayingState> = flowOf(NowPlayingState.IDLE)

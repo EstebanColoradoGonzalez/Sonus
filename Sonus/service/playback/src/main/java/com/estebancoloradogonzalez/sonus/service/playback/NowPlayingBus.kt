@@ -4,6 +4,7 @@ import com.estebancoloradogonzalez.sonus.core.domain.model.NowPlayingState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -22,5 +23,10 @@ class NowPlayingBus
 
         fun update(state: NowPlayingState) {
             _state.value = state
+        }
+
+        /** Advances the position of the current track, leaving the rest untouched. */
+        fun updatePosition(positionMs: Long) {
+            _state.update { it.copy(positionMs = positionMs) }
         }
     }

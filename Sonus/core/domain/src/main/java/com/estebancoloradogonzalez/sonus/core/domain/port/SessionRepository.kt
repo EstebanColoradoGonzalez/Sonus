@@ -42,20 +42,21 @@ interface SessionRepository {
     )
 
     /**
-     * Points the session at the queue position that just became current (US-015 RN-07): sets
-     * `currentQueueItemId` = [queueItemId] and `positionMs` = [positionMs], leaving `resumeStatus` and
-     * repeat/shuffle untouched. When a `PODCAST` was left behind, [abandonedPodcast] saves its listening
-     * point in the same transaction.
+     * Points the session at the queue position that just became current (US-015 RN-07), or at a new
+     * position within it (US-016 RN-04): sets `currentQueueItemId` = [queueItemId] and `positionMs` =
+     * [positionMs], leaving `resumeStatus` and repeat/shuffle untouched. [podcastMarker] saves, in the same
+     * transaction, the listening point of the `PODCAST` that was left behind or sought.
      */
     suspend fun persistCurrentTrack(
         queueItemId: Long,
         positionMs: Long,
-        abandonedPodcast: ResumeMarker? = null,
+        podcastMarker: ResumeMarker? = null,
     )
 
     /**
      * Leaves the session stopped at the start of [queueItemId], the last playable position, once the queue
-     * is exhausted (US-015 RN-08). [abandonedPodcast] behaves as in [persistCurrentTrack].
+     * is exhausted (US-015 RN-08). [abandonedPodcast] saves the listening point of the
+     * `PODCAST` that was left behind.
      */
     suspend fun persistQueueEnd(
         queueItemId: Long,

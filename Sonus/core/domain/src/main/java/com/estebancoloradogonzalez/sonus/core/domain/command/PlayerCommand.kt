@@ -6,7 +6,7 @@ import com.estebancoloradogonzalez.sonus.core.domain.model.TrackId
 /**
  * Transport intentions of the Listener over the Playback Engine (C1/C3, interfaces_contract §2.3).
  * `sealed` so the dispatch is exhaustive (`when` without `else`). Only the subtype required so far is
- * declared; the hierarchy grows story by story (play/pause, next/prev, seek, stop, repeat, shuffle,
+ * declared; the hierarchy grows story by story (stop, repeat, shuffle,
  * enqueue… arrive in US-014+).
  */
 sealed interface PlayerCommand {
@@ -40,4 +40,14 @@ sealed interface PlayerCommand {
      * previous playable one (`TRG-PLAY-04`, §2.3). A no-op without a session.
      */
     data object Previous : PlayerCommand
+
+    /**
+     * Moves playback to [positionMs] within the current track (`TRG-PLAY-05`, §2.3), adjusted to its limits.
+     * [playthroughId] is the [com.estebancoloradogonzalez.sonus.core.domain.model.NowPlayingState.playthroughId]
+     * the Listener was looking at: the order is dropped if the track changed or restarted meanwhile.
+     */
+    data class SeekTo(
+        val positionMs: Long,
+        val playthroughId: Long,
+    ) : PlayerCommand
 }
