@@ -384,15 +384,15 @@ sealed interface PlaybackSource {
 **Respuesta / Salida (Output Esperado):**
 
 - **Estado / Efecto:** transición de estado reflejada en C2/C3 (mini-reproductor y notificación) y persistida en `PlaybackState`.
-- **Sesión detenida:** continúa la misma pista desde `positionMs`. Si se detuvo en su final exacto, ocurre lo mismo que en su fin natural. Si ya no se puede reproducir o se eliminó del catálogo, suena la siguiente pista reproducible desde 0; si no queda ninguna, cola terminada.
+- **Sesión detenida:** continúa la misma pista desde `positionMs`. Si se detuvo en su final exacto, ocurre lo mismo que en su fin natural. Si ya no se puede reproducir o se eliminó del catálogo, suena la siguiente pista reproducible desde 0, continuando por el principio con `RepeatMode.ALL`; si no queda ninguna, cola terminada.
 - **Evento emitido:** ninguno (fire-and-forget); *no-op* seguro si el estado es `IDLE` o `QUEUE_ENDED`, desde cualquier superficie.
 
 #### `TRG-PLAY-03` / `TRG-PLAY-04`: Siguiente / Anterior
 
 - **Tipo de Trigger (Entrada):** Comandos C1/C3 `PlayerCommand.Next` / `PlayerCommand.Previous`.
 - **Descripción:** Avanza/retrocede según `playbackPosition` respetando `RepeatMode`/`shuffle` ([RF-08]). `Previous` reinicia la pista actual si `positionMs > 3000`; con 3 s o menos salta a la anterior. Transición `→ PREPARING` (§5.1). Todo salto o reinicio termina en reproducción, aunque se partiera de `PAUSED`, salvo que agote la cola.
-- **Pistas no reproducibles:** se omiten **en el sentido del movimiento** y no consumen una pulsación. `Previous` nunca lleva hacia adelante.
-- **Bordes de la cola (`RepeatMode.OFF`):**
+- **Pistas no reproducibles:** se omiten **en el sentido del movimiento** y no consumen una pulsación. `Previous` nunca lleva hacia adelante, salvo de la primera pista a la última con `RepeatMode.ALL`.
+- **Bordes de la cola (`RepeatMode.OFF` y `ONE`):** `ONE` solo repite cuando la pista termina; el modo se mantiene sobre la pista que quede sonando.
 
   | Situación | Comando | Resultado |
   | --- | --- | --- |
@@ -402,8 +402,20 @@ sealed interface PlaybackSource {
   | Cola terminada, o sin cola | `Next` | *No-op* seguro |
   | Sin cola | `Previous` | *No-op* seguro |
 
+- **Bordes de la cola (`RepeatMode.ALL`):** la cola se recorre como un círculo, también dentro de una ráfaga.
+
+  | Situación | Comando | Resultado |
+  | --- | --- | --- |
+  | Última pista reproducible | `Next` | Suena la primera pista reproducible |
+  | Primera pista reproducible, a 3 s o menos | `Previous` | Suena la última pista reproducible |
+  | Única pista reproducible | `Next` / `Previous` | Reinicia la misma pista |
+  | Cola terminada | `Next` | Suena la primera pista reproducible |
+  | Cola terminada | `Previous` | Suena desde 0 la pista que señala la sesión; si no se puede reproducir, se sigue hacia atrás |
+
+- **Cambio de modo durante una ráfaga:** todas las pulsaciones se resuelven con el modo activo al terminar la ráfaga.
+
 - **Sesión detenida:** se aplican las mismas reglas sobre la pista y la posición guardadas. Si la cola termina, la notificación sigue retirada.
-- **Punto de escucha (`PODCAST`):** se guarda al abandonar la pista. Reiniciar con `Previous` conserva la posición previa al reinicio hasta que la pista se abandone tras más de 3 s, se pause o se busque una posición (`TRG-PLAY-05`). El final exacto de la pista nunca se guarda como punto de escucha.
+- **Punto de escucha (`PODCAST`):** se guarda al abandonar la pista. Reiniciar con `Previous`, o con `Next` si es la única pista reproducible, conserva la posición previa al reinicio hasta que la pista se abandone tras más de 3 s, se pause o se busque una posición (`TRG-PLAY-05`). El final exacto de la pista nunca se guarda como punto de escucha.
 
 **Payload / Parámetros (Input):** `object Next` / `object Previous`
 
@@ -417,11 +429,11 @@ sealed interface PlaybackSource {
 
 - **Tipo de Trigger (Entrada):** Comando C1/C3 `PlayerCommand.SeekTo`.
 - **Descripción:** Reposiciona el cursor de reproducción dentro de la pista actual sin cambiar de estado (`PLAYING`/`PAUSED` se preservan; §5.1). Única excepción: llegar al final mientras suena.
-- **Final de la pista (`RepeatMode.OFF`):**
+- **Final de la pista:**
 
   | Estado | Resultado |
   | --- | --- |
-  | `PLAYING` | Equivale al fin natural: siguiente pista reproducible o cola terminada |
+  | `PLAYING` | Equivale al fin natural según `RepeatMode` (`TRG-ENV-04`) |
   | `PAUSED` | Sigue en `PAUSED` al final. Al reproducir, ocurre lo de la fila anterior |
 
 - **No admitido (*no-op* seguro):** sin sesión, sesión detenida, cola terminada, pista en preparación, duración desconocida, archivo que no permite saltar, o `playthroughId` distinto del actual.
@@ -456,18 +468,16 @@ data class SeekTo(
 - **Estado / Efecto:** motor en `STOPPED`; notificación siempre retirada. No reaparece hasta que una pista vaya a sonar.
 - **Evento emitido:** ninguno.
 
-#### `TRG-PLAY-07`: Fijar Modo de Repetición
+#### `TRG-PLAY-07`: Cambiar Modo de Repetición
 
-- **Tipo de Trigger (Entrada):** Comando C1/C3 `PlayerCommand.SetRepeatMode`.
+- **Tipo de Trigger (Entrada):** C1: orden de avanzar el modo, sin parámetros. C3: orden de fijar un modo concreto.
 - **Descripción:** Establece `RepeatMode` (OFF|ONE|ALL) y lo persiste en `PlaybackState` ([RF-08]).
+- **Avance (C1):** `OFF → ALL → ONE → OFF`. Lo resuelve el motor sobre el modo vigente, para no perder pulsaciones rápidas.
+- **No interrumpe:** no reproduce, pausa ni mueve la posición. Se aplica desde el siguiente fin de pista, fallo u orden.
+- **Se conserva** al cambiar de contenido, al detener y al cerrar la aplicación.
+- ***No-op* seguro:** sin sesión, o si el modo pedido ya es el activo.
 
-**Payload / Parámetros (Input):**
-
-```kotlin
-data class SetRepeatMode(
-    val mode: RepeatMode   // Obligatorio. OFF | ONE | ALL (§4 modelo de dominio).
-)
-```
+**Payload / Parámetros (Input):** C1: ninguno. C3: `mode: RepeatMode` (OFF | ONE | ALL, §4 modelo de dominio).
 
 **Respuesta / Salida (Output Esperado):**
 
@@ -589,7 +599,7 @@ sealed interface AudioFocusEvent {
 #### `TRG-ENV-03`: Comando de Transporte de Medios (MediaButton)
 
 - **Tipo de Trigger (Entrada):** Evento C3 — `MediaSession.Callback` desde la notificación persistente, la pantalla de bloqueo o auriculares con botón ([RF-13]).
-- **Descripción:** Traduce comandos de transporte del SO a los comandos internos del módulo 2.3 (play/pause/next/previous/seek/stop). Es el **espejo en segundo plano** del Canal C1.
+- **Descripción:** Traduce comandos de transporte del SO a los comandos internos del módulo 2.3 (play/pause/next/previous/seek/stop/repeat). Es el **espejo en segundo plano** del Canal C1.
 
 **Payload / Parámetros (Input):**
 
@@ -600,6 +610,7 @@ sealed interface MediaButtonCommand {
     data object Previous : MediaButtonCommand    // -> TRG-PLAY-04
     data class SeekTo(val positionMs: Long) : MediaButtonCommand  // -> TRG-PLAY-05
     data object Stop : MediaButtonCommand        // -> TRG-PLAY-06
+    data class SetRepeatMode(val mode: RepeatMode) : MediaButtonCommand  // -> TRG-PLAY-07
 }
 ```
 
@@ -612,6 +623,16 @@ sealed interface MediaButtonCommand {
 
 - **Tipo de Trigger (Entrada):** Evento interno del Motor de Reproducción (callback del reproductor de medios): pista completada, error de decodificación o archivo ausente.
 - **Descripción:** Núcleo de la **Invariante 6** y [RF-09]. Ante fin normal avanza según `RepeatMode`; ante error marca el `Track` (`UNSUPPORTED`/`MISSING`) y **salta automáticamente a la siguiente pista `AVAILABLE`**, sin interrumpir la sesión. Si la pista falla **antes de empezar a sonar** tras un `Previous`, el salto continúa hacia atrás (`TRG-PLAY-04`); si ya estaba sonando, salta a la siguiente. Solo cae a `QUEUE_ENDED` si no queda ninguna pista válida. Todo cambio de pista, también el automático, actualiza `currentQueueItemId`.
+- **Según `RepeatMode`:**
+
+  | Modo | Fin normal | Fallo |
+  | --- | --- | --- |
+  | `OFF` | Siguiente pista; en la última, cola terminada | Siguiente pista; si no queda ninguna, cola terminada |
+  | `ALL` | Siguiente pista; en la última, la primera | Siguiente pista, continuando por el principio |
+  | `ONE` | La misma pista desde 0 | Siguiente pista, que pasa a ser la que se repite; si no queda ninguna, cola terminada |
+
+- **Sin bucles vacíos (`ALL`):** una pista que falló no se reintenta hasta que otra llegue a su final o el Oyente cambie de pista. Si fallan todas, cola terminada en la última que llegó a sonar.
+- **Repetir es reiniciar:** la sesión guardada queda en `positionMs = 0` de la misma pista y cambia `playthroughId`. Un `PODCAST` que se repite o entra por avance automático inicia en 0 y conserva su `PlaybackProgress`.
 
 **Payload / Parámetros (Input):**
 

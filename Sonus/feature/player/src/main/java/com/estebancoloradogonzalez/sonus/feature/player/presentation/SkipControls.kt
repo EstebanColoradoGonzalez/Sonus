@@ -1,6 +1,7 @@
 package com.estebancoloradogonzalez.sonus.feature.player.presentation
 
 import com.estebancoloradogonzalez.sonus.core.domain.model.PlaybackStatus
+import com.estebancoloradogonzalez.sonus.core.domain.model.RepeatMode
 
 /** Which skip controls the full player offers (US-015). */
 internal data class SkipControls(
@@ -8,8 +9,11 @@ internal data class SkipControls(
     val isNextEnabled: Boolean,
 )
 
-/** Skip controls for this status, or `null` when there is no session and they must be hidden. */
-internal fun PlaybackStatus.toSkipControls(): SkipControls? =
+/**
+ * Skip controls for this status, or `null` when there is no session and they must be hidden. An ended queue only
+ * goes on forward when all of it repeats (US-018 Scenario 9).
+ */
+internal fun PlaybackStatus.toSkipControls(repeatMode: RepeatMode): SkipControls? =
     when (this) {
         PlaybackStatus.PLAYING,
         PlaybackStatus.PAUSED,
@@ -17,6 +21,7 @@ internal fun PlaybackStatus.toSkipControls(): SkipControls? =
         PlaybackStatus.STOPPED,
         PlaybackStatus.ERROR,
         -> SkipControls(isPreviousEnabled = true, isNextEnabled = true)
-        PlaybackStatus.QUEUE_ENDED -> SkipControls(isPreviousEnabled = true, isNextEnabled = false)
+        PlaybackStatus.QUEUE_ENDED ->
+            SkipControls(isPreviousEnabled = true, isNextEnabled = repeatMode == RepeatMode.ALL)
         PlaybackStatus.IDLE -> null
     }

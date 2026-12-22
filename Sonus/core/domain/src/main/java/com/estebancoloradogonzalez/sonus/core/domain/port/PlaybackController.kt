@@ -59,6 +59,13 @@ interface PlaybackController {
      */
     suspend fun stop()
 
+    /**
+     * Advances the repeat mode: off, whole queue, one track (`TRG-PLAY-07`, US-018). Resolved from the live
+     * mode, so no tap of a rapid series is lost. Only decides what happens later: it never plays, pauses or
+     * moves. The mode is persisted and outlives the queue. A safe no-op when there is no session.
+     */
+    suspend fun cycleRepeatMode()
+
     /** Real-time engine projection (`TRG-OBS-01`, §2.5). */
     fun observeNowPlaying(): Flow<NowPlayingState>
 }

@@ -1,6 +1,7 @@
 package com.estebancoloradogonzalez.sonus.core.domain.port
 
 import com.estebancoloradogonzalez.sonus.core.domain.model.QueueEntry
+import com.estebancoloradogonzalez.sonus.core.domain.model.RepeatMode
 import com.estebancoloradogonzalez.sonus.core.domain.model.ResumeMarker
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackId
 
@@ -63,4 +64,7 @@ interface SessionRepository {
         positionMs: Long,
         podcastMarker: ResumeMarker? = null,
     )
+
+    /** Saves the Listener's repeat mode (US-018 RN-10), a preference independent from the queue and position. */
+    suspend fun persistRepeatMode(repeatMode: RepeatMode)
 }

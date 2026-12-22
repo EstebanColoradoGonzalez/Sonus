@@ -15,6 +15,7 @@ class FakePlaybackController : PlaybackController {
     var skipToNextCallCount: Int = 0
     var skipToPreviousCallCount: Int = 0
     var stopCallCount: Int = 0
+    var cycleRepeatModeCallCount: Int = 0
 
     /** Every seek, as `positionMs to playthroughId`. */
     var seeks: List<Pair<Long, Long>> = emptyList()
@@ -45,6 +46,10 @@ class FakePlaybackController : PlaybackController {
 
     override suspend fun stop() {
         stopCallCount++
+    }
+
+    override suspend fun cycleRepeatMode() {
+        cycleRepeatModeCallCount++
     }
 
     override fun observeNowPlaying(): Flow<NowPlayingState> = flowOf(NowPlayingState.IDLE)

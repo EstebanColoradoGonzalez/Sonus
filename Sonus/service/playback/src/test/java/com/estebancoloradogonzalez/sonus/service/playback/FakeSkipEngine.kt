@@ -1,5 +1,7 @@
 package com.estebancoloradogonzalez.sonus.service.playback
 
+import com.estebancoloradogonzalez.sonus.core.domain.model.RepeatMode
+
 /** In-memory [SkipEngine]. [onCued] lets the test answer whether each cued track can be played. */
 class FakeSkipEngine(
     override var itemCount: Int,
@@ -9,10 +11,14 @@ class FakeSkipEngine(
     override var durationMs: Long = 3_600_000
     override var isReady: Boolean = true
     override var isSeekable: Boolean = true
+    override var repeatMode: RepeatMode = RepeatMode.OFF
     override val isPlayRequested: Boolean
         get() = isPlaying
     var isSilent: Boolean = false
     var isPlaying: Boolean = true
+
+    /** Tracks that fail when prepared, unknown to the catalog. */
+    var damaged: Set<Int> = emptySet()
 
     /** Nothing is loaded but the queue, as after a stop. */
     var isIdle: Boolean = false

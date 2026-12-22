@@ -3,6 +3,7 @@ package com.estebancoloradogonzalez.sonus.core.data.local.room.dao
 import androidx.room.Dao
 import androidx.room.Query
 import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.PlaybackState
+import com.estebancoloradogonzalez.sonus.core.domain.model.RepeatMode
 import com.estebancoloradogonzalez.sonus.core.domain.model.ResumeStatus
 
 /** DAO for the `playback_state` singleton (blueprint §3 C-03; `TRG-PLAY-01`). Always row `id = 1`. */
@@ -46,4 +47,8 @@ interface PlaybackStateDao {
         positionMs: Long,
         resumeStatus: ResumeStatus,
     )
+
+    /** Saves the repeat mode (`TRG-PLAY-07`, US-018 RN-10), leaving the session untouched. */
+    @Query("UPDATE playback_state SET repeatMode = :repeatMode WHERE id = 1")
+    suspend fun updateRepeatMode(repeatMode: RepeatMode)
 }

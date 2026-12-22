@@ -402,7 +402,7 @@ class TrackSeekCoordinatorTest {
             runTest {
                 // Arrange
                 val player = playerUnderTest(albumQueue, index = 4)
-                player.skips.onQueueCompleted(4)
+                player.skips.onTrackCompleted(4)
                 val writes = player.repository.writeCount
 
                 // Act

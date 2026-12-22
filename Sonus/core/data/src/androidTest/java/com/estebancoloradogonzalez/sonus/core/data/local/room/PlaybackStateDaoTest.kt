@@ -104,4 +104,33 @@ class PlaybackStateDaoTest {
             assertThat(state.resumeStatus).isEqualTo(ResumeStatus.STOPPED)
             assertThat(state.repeatMode).isEqualTo(RepeatMode.OFF)
         }
+
+    @Test
+    fun updateRepeatModeSurvivesPointerPauseAndStopWrites() =
+        runTest {
+            // Arrange
+            dao.updateRepeatMode(RepeatMode.ALL)
+
+            // Act
+            dao.updatePointer(queueItemId = 7, positionMs = 10_000)
+            dao.markPaused(resumeStatus = ResumeStatus.PAUSED, positionMs = 88_000)
+            dao.markStopped(queueItemId = 9, positionMs = 120_000, resumeStatus = ResumeStatus.STOPPED)
+
+            // Assert
+            assertThat(dao.get()!!.repeatMode).isEqualTo(RepeatMode.ALL)
+        }
+
+    @Test
+    fun updateRepeatModeKeepsTheSessionUntouched() =
+        runTest {
+            // Arrange
+            dao.markStopped(queueItemId = 9, positionMs = 120_000, resumeStatus = ResumeStatus.STOPPED)
+            val before = dao.get()!!
+
+            // Act
+            dao.updateRepeatMode(RepeatMode.ONE)
+
+            // Assert
+            assertThat(dao.get()).isEqualTo(before.copy(repeatMode = RepeatMode.ONE))
+        }
 }

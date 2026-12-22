@@ -8,6 +8,7 @@ import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.QueueDao
 import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.PlaybackProgress
 import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.QueueItem
 import com.estebancoloradogonzalez.sonus.core.domain.model.QueueEntry
+import com.estebancoloradogonzalez.sonus.core.domain.model.RepeatMode
 import com.estebancoloradogonzalez.sonus.core.domain.model.ResumeMarker
 import com.estebancoloradogonzalez.sonus.core.domain.model.ResumeStatus
 import com.estebancoloradogonzalez.sonus.core.domain.port.SessionRepository
@@ -89,6 +90,8 @@ class SessionRepositoryImpl
                 )
             }
         }
+
+        override suspend fun persistRepeatMode(repeatMode: RepeatMode) = playbackStateDao.updateRepeatMode(repeatMode)
 
         private suspend fun saveMarker(marker: ResumeMarker?) {
             marker?.let { playbackProgressDao.upsert(PlaybackProgress(it.trackId, it.positionMs)) }

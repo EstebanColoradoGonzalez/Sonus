@@ -1,6 +1,7 @@
 package com.estebancoloradogonzalez.sonus.service.playback
 
 import com.estebancoloradogonzalez.sonus.core.domain.model.QueueEntry
+import com.estebancoloradogonzalez.sonus.core.domain.model.RepeatMode
 import com.estebancoloradogonzalez.sonus.core.domain.model.ResumeMarker
 import com.estebancoloradogonzalez.sonus.core.domain.model.ResumeStatus
 import com.estebancoloradogonzalez.sonus.core.domain.port.SessionRepository
@@ -14,6 +15,7 @@ class FakeSessionRepository(
     var currentQueueItemId: Long? = null
     var positionMs: Long = 0
     var resumeStatus: ResumeStatus? = null
+    var repeatMode: RepeatMode? = null
     var writeCount: Int = 0
 
     override suspend fun resumePositionMsFor(trackId: Long): Long = markers[trackId] ?: 0L
@@ -52,6 +54,11 @@ class FakeSessionRepository(
         currentQueueItemId = queueItemId
         this.positionMs = positionMs
         resumeStatus = ResumeStatus.STOPPED
+    }
+
+    override suspend fun persistRepeatMode(repeatMode: RepeatMode) {
+        writeCount++
+        this.repeatMode = repeatMode
     }
 
     private fun save(marker: ResumeMarker?) {

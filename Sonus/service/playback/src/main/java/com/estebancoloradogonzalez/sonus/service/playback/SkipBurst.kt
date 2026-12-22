@@ -1,5 +1,6 @@
 package com.estebancoloradogonzalez.sonus.service.playback
 
+import com.estebancoloradogonzalez.sonus.core.domain.model.RepeatMode
 import com.estebancoloradogonzalez.sonus.core.domain.model.SkipDirection
 import com.estebancoloradogonzalez.sonus.core.domain.model.SkipOrigin
 import com.estebancoloradogonzalez.sonus.core.domain.model.SkipResolution
@@ -29,6 +30,7 @@ internal class SkipBurst(
     private val skips = mutableListOf<SkipDirection>()
     private val checks = mutableMapOf<Int, Boolean>()
     private var resolvedSkips = 0
+    private var resolvedMode: RepeatMode? = null
     private var quietWindow: Job? = null
     private var pendingCheck: PendingCheck? = null
 
@@ -41,9 +43,9 @@ internal class SkipBurst(
     /** `false` when playback was paused while the burst was in progress. */
     var playWhenSettled = true
 
-    /** Whether more taps arrived after the last [awaitResolution]. */
-    val hasNewSkips: Boolean
-        get() = skips.size > resolvedSkips
+    /** Whether more taps arrived, or the repeat mode changed (US-018 RN-07), after the last [awaitResolution]. */
+    val isOutdated: Boolean
+        get() = skips.size > resolvedSkips || engine.repeatMode != resolvedMode
 
     fun add(direction: SkipDirection) {
         skips += direction
@@ -57,13 +59,15 @@ internal class SkipBurst(
      */
     suspend fun awaitResolution(known: List<Boolean?>): SkipResolution.Settled {
         while (true) {
+            val repeatMode = engine.repeatMode
             resolvedSkips = skips.size
+            resolvedMode = repeatMode
             val playability = known.mapIndexed { index, isPlayable -> checks[index] ?: isPlayable }
-            when (val resolution = resolve(playability)) {
+            when (val resolution = resolve(playability, repeatMode)) {
                 is SkipResolution.NeedsCheck -> checks[resolution.index] = check(resolution.index)
                 is SkipResolution.Settled -> {
                     quietWindow?.join()
-                    if (!hasNewSkips) {
+                    if (!isOutdated) {
                         return resolution
                     }
                 }
@@ -71,11 +75,14 @@ internal class SkipBurst(
         }
     }
 
-    private fun resolve(playability: List<Boolean?>): SkipResolution =
+    private fun resolve(
+        playability: List<Boolean?>,
+        repeatMode: RepeatMode,
+    ): SkipResolution =
         if (skips.isEmpty()) {
-            resolveResume(origin.index, point.isAtEnd, playability)
+            resolveResume(origin.index, point.isAtEnd, playability, repeatMode)
         } else {
-            resolveSkips(origin, skips, playability)
+            resolveSkips(origin, skips, playability, repeatMode)
         }
 
     private suspend fun check(index: Int): Boolean {

@@ -4,17 +4,19 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.PlaybackStateDao
+import com.estebancoloradogonzalez.sonus.core.domain.model.RepeatMode
 import com.estebancoloradogonzalez.sonus.core.domain.model.ToggleAction
+import com.estebancoloradogonzalez.sonus.core.domain.model.next
 import com.estebancoloradogonzalez.sonus.core.domain.model.toToggleAction
 
 /**
  * Facade over the Media3 [Player] (ADR-002) that hosts the runtime side of the Playback Engine
- * (blueprint §3 C-02, [RF-07]). Operates on the [PersistingPlayer] wrapper, so pausing, skipping,
- * seeking or stopping from here behaves exactly like a C3 media button does. Hydrates the persisted session into the
- * player playlist, publishes the state through [NowPlayingPublisher] as the engine transitions, and
- * reports ready, failed and finished tracks to [TrackSkipCoordinator], which enforces **continuity over
- * correctness** (Invariant 6 / [RF-09]). Constructed by [PlaybackService] on the main thread so the
- * player is created with a valid `Looper`.
+ * (blueprint §3 C-02, [RF-07]). Operates on the [PersistingPlayer] wrapper, so pausing, skipping, seeking,
+ * stopping or repeating from here behaves exactly like a C3 media button does. Hydrates the persisted
+ * session into the player playlist, publishes the state through [NowPlayingPublisher] as the engine
+ * transitions, and reports ready, failed and finished tracks to [TrackSkipCoordinator], which enforces
+ * **continuity over correctness** (Invariant 6 / [RF-09]). Constructed by [PlaybackService] on the main
+ * thread so the player is created with a valid `Looper`.
  */
 class SonusPlayer(
     val player: Player,
@@ -31,7 +33,8 @@ class SonusPlayer(
     /**
      * Loads the persisted queue (in `playbackPosition` order) into the player, positioned at
      * `PlaybackState.currentQueueItemId` and `positionMs`, and starts playback sub-second ([RNF-02],
-     * §5.1). A `PODCAST` start resumes from its persisted `positionMs` (Escenario 6).
+     * §5.1). A `PODCAST` start resumes from its persisted `positionMs` (Scenario 6). The Listener's repeat mode
+     * is restored too (US-018 RN-10).
      */
     suspend fun prepareAndPlayCurrentSession() {
         val queue = loadedQueue.persisted()
@@ -43,7 +46,7 @@ class SonusPlayer(
         val startPositionMs = state?.positionMs ?: 0L
         val items = queue.map { MediaItem.fromUri(it.uri) }
         loadedQueue.onLoaded(queue)
-        skips.onSessionLoaded(startIndex)
+        skips.onSessionLoaded(startIndex, state?.repeatMode ?: RepeatMode.OFF)
         player.setMediaItems(items, startIndex, startPositionMs)
         player.prepare()
         player.playWhenReady = true
@@ -80,6 +83,11 @@ class SonusPlayer(
     /** Stops and closes the session (`TRG-PLAY-06`) through the path shared by every surface. */
     fun stop() = player.stop()
 
+    /** Advances the live repeat mode (`TRG-PLAY-07`) through the path shared by every surface. */
+    fun cycleRepeatMode() {
+        player.repeatMode = player.repeatMode.toRepeatMode().next().toMedia3RepeatMode()
+    }
+
     fun release() {
         player.release()
     }
@@ -87,6 +95,19 @@ class SonusPlayer(
     private inner class EngineListener : Player.Listener {
         override fun onPlayerError(error: PlaybackException) {
             skips.onTrackFailed(player.currentMediaItemIndex)
+        }
+
+        /** The engine went on by itself, to another track or repeating the same one. Precedes any error of it. */
+        override fun onMediaItemTransition(
+            mediaItem: MediaItem?,
+            reason: Int,
+        ) {
+            val hasFinishedTrack =
+                reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ||
+                    reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT
+            if (hasFinishedTrack && !skips.isNavigating) {
+                skips.progress.onFinished()
+            }
         }
 
         override fun onPlayWhenReadyChanged(
@@ -129,7 +150,7 @@ class SonusPlayer(
             // Paused at the end by a seek, the last track only finishes once playback is resumed.
             Player.STATE_ENDED ->
                 if (!seeks.isHeldAtEnd) {
-                    skips.onQueueCompleted(player.currentMediaItemIndex)
+                    skips.onTrackCompleted(player.currentMediaItemIndex)
                 }
         }
     }

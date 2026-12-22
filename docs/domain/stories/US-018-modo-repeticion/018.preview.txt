@@ -1,0 +1,72 @@
+╔══════════════════════════════════════════════════════════════╗
+║  ⚠️  PROTOTIPO — PROPUESTA PENDIENTE DE VALIDACIÓN CON DISEÑO  ║
+╚══════════════════════════════════════════════════════════════╝
+
+HU #018: Alternar el modo de repetición
+Plataforma: móvil (390 px)
+
+1. PANTALLA DE REPRODUCCIÓN COMPLETA — Repetición desactivada
+
++------------------------------------------+
+|  ‹   Reproduciendo                       |
++------------------------------------------+
+|  +------------------------------------+  |
+|  |                                    |  |
+|  |            [  Carátula  ]          |  |
+|  |                                    |  |
+|  +------------------------------------+  |
+|                                          |
+|            Lamento Boliviano             |
+|       Enanitos Verdes · Big Bang         |
+|              Reproduciendo               |
+|                                          |
+|  ============(●)-----------------------  |
+|  1:14                              3:42  |
+|                                          |
+|       [ |< ]     [[  ||  ]]     [ >| ]   |
+|                                          |
+|                  [ ■ ]          [ ↻ ]    |
++------------------------------------------+
+
+  [ ■ ]  botón "Detener", centrado
+  [ ↻ ]  botón "Repetición", a su derecha y del mismo tamaño
+  La izquierda de "Detener" queda libre para el aleatorio (US-019)
+
+2. ASPECTOS DEL BOTÓN (cada toque avanza al siguiente)
+
+    Desactivada         Toda la cola          Una pista
+
+      [ ↻ ]      ->       [*↻*]       ->       [*↻1*]     ->  (vuelve a
+                            •                     •            desactivada)
+
+  *x*  resaltado      •  punto debajo      1  una sola pista
+
+  Lector de pantalla: "Repetición, desactivada"
+                      "Repetición, toda la cola"
+                      "Repetición, una pista"
+
+3. CONTROLES CON LA COLA TERMINADA
+
+  [ x ]  habilitado     ( x )  deshabilitado     (vacío)  oculto
+
+  Modo activo      Anterior   Central   Siguiente   Detener   Repetición
+  ---------------  ---------  --------  ----------  --------  ----------
+  Desactivada      [ |< ]               ( >| )      ( ■ )     [ ↻ ]
+  Toda la cola     [ |< ]               [ >| ]      ( ■ )     [*↻*]
+  Una pista        [ |< ]               ( >| )      ( ■ )     [*↻1*]
+
+  En las demás situaciones con sesión, el botón "Repetición" está
+  habilitado y los otros controles no cambian. Sin sesión, está oculto.
+
+4. QUÉ SUENA DESPUÉS (cola de P1 a P5)
+
+  Situación                   Desactivada      Toda la cola   Una pista
+  --------------------------  ---------------  -------------  ---------------
+  Termina P3                  P4               P4             P3
+  Termina P5                  Cola terminada   P1             P5
+  Siguiente en P5             Cola terminada   P1             Cola terminada
+  Anterior en P1, 3 s o menos P1 desde inicio  P5             P1 desde inicio
+
+╔══════════════════════════════════════════════════════════════╗
+║  ⚠️  PROTOTIPO — PROPUESTA PENDIENTE DE VALIDACIÓN CON DISEÑO  ║
+╚══════════════════════════════════════════════════════════════╝

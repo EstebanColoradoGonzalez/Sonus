@@ -67,7 +67,7 @@ class TrackSeekCoordinator(
                 heldAtEnd = current
                 reposition(lastHoldablePositionMs(durationMs), savedPositionMs = durationMs, isAtEnd = true)
             }
-            is SeekResolution.CompleteTrack -> completeTrack()
+            is SeekResolution.CompleteTrack -> skips.onTrackCompleted(engine.currentIndex)
         }
     }
 
@@ -83,16 +83,6 @@ class TrackSeekCoordinator(
         scope.launch { session.persistSeek(index, savedPositionMs, isAtEnd) }
     }
 
-    /** Same outcome as the natural end: the next playable track takes over or the queue ends. */
-    private fun completeTrack() {
-        val index = engine.currentIndex
-        if (index + 1 < engine.itemCount) {
-            engine.cue(index + 1)
-        } else {
-            skips.onQueueCompleted(index)
-        }
-    }
-
     /** The engine can play again from the position it was moved to. */
     fun onEngineReady() {
         repositioned = null
@@ -103,7 +93,7 @@ class TrackSeekCoordinator(
         val finishes = isHeldAtEnd
         heldAtEnd = null
         if (finishes) {
-            completeTrack()
+            skips.onTrackCompleted(engine.currentIndex)
         }
     }
 }

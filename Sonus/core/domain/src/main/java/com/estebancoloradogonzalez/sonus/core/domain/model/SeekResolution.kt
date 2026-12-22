@@ -13,7 +13,7 @@ sealed interface SeekResolution {
 }
 
 /**
- * Resolves a seek to [targetMs] in a track of [durationMs] (US-016 RN-01/RN-03, repeat off). An order out
+ * Resolves a seek to [targetMs] in a track of [durationMs] (US-016 RN-01/RN-03). An order out
  * of range is adjusted to the closest edge. Seeking neither plays nor pauses, except that reaching the end
  * while playing finishes the track.
  */

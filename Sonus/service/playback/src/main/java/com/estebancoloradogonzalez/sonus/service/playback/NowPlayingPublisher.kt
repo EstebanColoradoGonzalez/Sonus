@@ -3,7 +3,6 @@ package com.estebancoloradogonzalez.sonus.service.playback
 import androidx.media3.common.Player
 import com.estebancoloradogonzalez.sonus.core.domain.model.NowPlayingState
 import com.estebancoloradogonzalez.sonus.core.domain.model.PlaybackStatus
-import com.estebancoloradogonzalez.sonus.core.domain.model.RepeatMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -51,6 +50,7 @@ class NowPlayingPublisher(
                 skips.closure.isOpen &&
                 player.isCurrentMediaItemSeekable
         val playthroughId = skips.playthroughId
+        val repeatMode = player.repeatMode.toRepeatMode()
         ticker.setAdvancing(publishedStatus == PlaybackStatus.PLAYING)
         // Only the latest event matters: an older one must not land after it.
         publication?.cancel()
@@ -65,7 +65,7 @@ class NowPlayingPublisher(
                         currentTrack = currentTrack,
                         positionMs = if (isHeldAtEnd) durationMs else point.positionMs,
                         durationMs = durationMs,
-                        repeatMode = RepeatMode.OFF,
+                        repeatMode = repeatMode,
                         shuffleEnabled = false,
                         queueSize = queue.count { it != null },
                         isSeekable = isSeekable,

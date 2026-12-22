@@ -66,15 +66,16 @@ class PlaybackService : MediaSessionService() {
                 .setHandleAudioBecomingNoisy(true)
                 .build()
         // Wrap the engine so every transport order from any surface (C1 or C3 media buttons routed by the
-        // MediaSession) goes through a single point (`TRG-PLAY-02` to `06`, §5.1).
+        // MediaSession) goes through a single point (`TRG-PLAY-02` to `07`, §5.1).
         val loadedQueue = LoadedQueue(activePlaybackDao)
         val session = SessionPersistenceCoordinator(loadedQueue, sessionRepository)
         val engine = Media3SkipEngine(exoPlayer)
         val skips = TrackSkipCoordinator(engine, session, scope)
         val seeks = TrackSeekCoordinator(engine, skips, session, scope)
         val stops = TrackStopCoordinator(engine, skips, session, scope)
+        val repeats = TrackRepeatCoordinator(engine, session, scope)
         val closedSessionPlayer = ClosedSessionPlayer(SkipCommandsPlayer(exoPlayer), skips, stops)
-        val persistingPlayer = PersistingPlayer(closedSessionPlayer, session, skips, seeks, scope)
+        val persistingPlayer = PersistingPlayer(closedSessionPlayer, session, skips, seeks, repeats, scope)
         val publisher =
             NowPlayingPublisher(persistingPlayer, loadedQueue, nowPlayingBus, skips, seeks, scope)
         sonusPlayer = SonusPlayer(persistingPlayer, loadedQueue, playbackStateDao, publisher, skips, seeks)
@@ -96,6 +97,7 @@ class PlaybackService : MediaSessionService() {
             ACTION_SKIP_TO_NEXT -> sonusPlayer?.skipToNext()
             ACTION_SKIP_TO_PREVIOUS -> sonusPlayer?.skipToPrevious()
             ACTION_STOP -> sonusPlayer?.stop()
+            ACTION_CYCLE_REPEAT_MODE -> sonusPlayer?.cycleRepeatMode()
             ACTION_SEEK_TO ->
                 sonusPlayer?.seekTo(
                     positionMs = intent.getLongExtra(EXTRA_POSITION_MS, 0L),
@@ -172,6 +174,8 @@ class PlaybackService : MediaSessionService() {
         const val ACTION_SKIP_TO_PREVIOUS =
             "com.estebancoloradogonzalez.sonus.service.playback.action.SKIP_TO_PREVIOUS"
         const val ACTION_STOP = "com.estebancoloradogonzalez.sonus.service.playback.action.STOP"
+        const val ACTION_CYCLE_REPEAT_MODE =
+            "com.estebancoloradogonzalez.sonus.service.playback.action.CYCLE_REPEAT_MODE"
         const val ACTION_SEEK_TO = "com.estebancoloradogonzalez.sonus.service.playback.action.SEEK_TO"
         const val EXTRA_POSITION_MS = "com.estebancoloradogonzalez.sonus.service.playback.extra.POSITION_MS"
         const val EXTRA_PLAYTHROUGH_ID =

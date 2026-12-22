@@ -1,7 +1,9 @@
 package com.estebancoloradogonzalez.sonus.service.playback
 
+import com.estebancoloradogonzalez.sonus.core.domain.model.RepeatMode
+
 /**
- * What the coordinators of tracks, seeks and stops need from the audio engine. Keeps their
+ * What the coordinators of tracks, seeks, stops and repetition need from the audio engine. Keeps their
  * orchestration independent from Media3 so it can be verified on the JVM (coding-standards §5.3). Main thread only.
  */
 interface SkipEngine {
@@ -22,6 +24,12 @@ interface SkipEngine {
 
     /** Playing, or about to as soon as the engine can. */
     val isPlayRequested: Boolean
+
+    /**
+     * What follows the end of a track. The engine applies it on its own, without a gap; changing it neither
+     * plays, pauses nor moves.
+     */
+    var repeatMode: RepeatMode
 
     /** Stops emitting sound without pausing, so the service keeps its foreground state. */
     fun silence()

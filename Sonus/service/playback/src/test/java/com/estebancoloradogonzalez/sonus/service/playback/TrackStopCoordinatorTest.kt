@@ -2,6 +2,7 @@ package com.estebancoloradogonzalez.sonus.service.playback
 
 import com.estebancoloradogonzalez.sonus.core.domain.model.ContentType.MUSIC
 import com.estebancoloradogonzalez.sonus.core.domain.model.ContentType.PODCAST
+import com.estebancoloradogonzalez.sonus.core.domain.model.RepeatMode
 import com.estebancoloradogonzalez.sonus.core.domain.model.SkipDirection.NEXT
 import com.estebancoloradogonzalez.sonus.core.domain.model.SkipDirection.PREVIOUS
 import com.estebancoloradogonzalez.sonus.service.playback.FakeActivePlaybackDao.Companion.queueItemId
@@ -118,7 +119,7 @@ class TrackStopCoordinatorTest {
             runTest {
                 // Arrange
                 val player = playerUnderTest(albumQueue, index = 4)
-                player.skips.onQueueCompleted(4)
+                player.skips.onTrackCompleted(4)
                 advanceUntilIdle()
                 val writes = player.repository.writeCount
 
@@ -463,7 +464,7 @@ class TrackStopCoordinatorTest {
             runTest {
                 // Arrange
                 val player = playerUnderTest(albumQueue, index = 4)
-                player.skips.onQueueCompleted(4)
+                player.skips.onTrackCompleted(4)
                 player.skips.skip(PREVIOUS)
 
                 // Act
@@ -643,7 +644,7 @@ class TrackStopCoordinatorTest {
                 val player = stoppedAt(albumQueue, index = 2, positionMs = 120_000)
 
                 // Act
-                player.skips.onSessionLoaded(startIndex = 0)
+                player.skips.onSessionLoaded(startIndex = 0, savedRepeatMode = RepeatMode.OFF)
 
                 // Assert
                 assertThat(player.skips.closure.isOpen).isTrue()

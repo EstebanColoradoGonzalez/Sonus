@@ -13,3 +13,11 @@ enum class RepeatMode {
     ONE,
     ALL,
 }
+
+/** Mode that follows when the Listener taps the repeat control: off, whole queue, one track (US-018 Scenario 1). */
+fun RepeatMode.next(): RepeatMode =
+    when (this) {
+        RepeatMode.OFF -> RepeatMode.ALL
+        RepeatMode.ALL -> RepeatMode.ONE
+        RepeatMode.ONE -> RepeatMode.OFF
+    }

@@ -2,6 +2,7 @@ package com.estebancoloradogonzalez.sonus.service.playback
 
 import com.estebancoloradogonzalez.sonus.core.domain.model.ContentType.MUSIC
 import com.estebancoloradogonzalez.sonus.core.domain.model.ContentType.PODCAST
+import com.estebancoloradogonzalez.sonus.core.domain.model.RepeatMode
 import com.estebancoloradogonzalez.sonus.core.domain.model.ResumeStatus
 import com.estebancoloradogonzalez.sonus.core.domain.model.SkipDirection.NEXT
 import com.estebancoloradogonzalez.sonus.core.domain.model.SkipDirection.PREVIOUS
@@ -246,7 +247,7 @@ class TrackSkipCoordinatorTest {
                 val player = playerUnderTest(albumQueue, index = 4, positionMs = 210_000)
 
                 // Act
-                player.skips.onQueueCompleted(4)
+                player.skips.onTrackCompleted(4)
                 advanceUntilIdle()
 
                 // Assert
@@ -286,7 +287,7 @@ class TrackSkipCoordinatorTest {
             runTest {
                 // Arrange
                 val player = playerUnderTest(albumQueue, index = 4)
-                player.skips.onQueueCompleted(4)
+                player.skips.onTrackCompleted(4)
                 runCurrent()
                 val writes = player.repository.writeCount
 
@@ -304,7 +305,7 @@ class TrackSkipCoordinatorTest {
             runTest {
                 // Arrange
                 val player = playerUnderTest(albumQueue, index = 4)
-                player.skips.onQueueCompleted(4)
+                player.skips.onTrackCompleted(4)
                 runCurrent()
 
                 // Act
@@ -490,7 +491,7 @@ class TrackSkipCoordinatorTest {
                 player.skips.skip(NEXT)
 
                 // Act
-                player.skips.onSessionLoaded(startIndex = 0)
+                player.skips.onSessionLoaded(startIndex = 0, savedRepeatMode = RepeatMode.OFF)
                 advanceUntilIdle()
 
                 // Assert

@@ -1,6 +1,7 @@
 package com.estebancoloradogonzalez.sonus.service.playback
 
 import androidx.media3.common.Player
+import com.estebancoloradogonzalez.sonus.core.domain.model.RepeatMode
 
 /**
  * [SkipEngine] over the raw Media3 [Player] (ADR-002). Operates below [PersistingPlayer], so its pauses
@@ -29,6 +30,12 @@ class Media3SkipEngine(
 
     override val isPlayRequested: Boolean
         get() = player.playWhenReady
+
+    override var repeatMode: RepeatMode
+        get() = player.repeatMode.toRepeatMode()
+        set(value) {
+            player.repeatMode = value.toMedia3RepeatMode()
+        }
 
     override fun silence() {
         player.volume = SILENT_VOLUME

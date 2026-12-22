@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -32,14 +33,17 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.estebancoloradogonzalez.sonus.core.domain.model.NowPlayingState
 import com.estebancoloradogonzalez.sonus.core.domain.model.PlaybackStatus
+import com.estebancoloradogonzalez.sonus.core.domain.model.RepeatMode
 import com.estebancoloradogonzalez.sonus.core.domain.model.ToggleAction
 import com.estebancoloradogonzalez.sonus.core.domain.model.toToggleAction
 import com.estebancoloradogonzalez.sonus.feature.player.R
 
+private val SECONDARY_CONTROL_SIZE = 48.dp
+
 /**
  * Full player screen (US-013 Escenario 1). Reached automatically when playback starts; shows the
  * current track's artwork placeholder, title, artist/album, the engine status, the progress bar (US-016) and
- * the transport controls (US-014/US-015/US-017).
+ * the transport controls (US-014/US-015/US-017/US-018).
  */
 @Composable
 fun FullPlayerScreen(
@@ -58,6 +62,7 @@ fun FullPlayerScreen(
                 onSkipToNext = viewModel::onSkipToNext,
                 onSkipToPrevious = viewModel::onSkipToPrevious,
                 onStop = viewModel::onStop,
+                onCycleRepeatMode = viewModel::onCycleRepeatMode,
                 seek =
                     SeekActions(
                         onStart = viewModel::onSeekStart,
@@ -128,8 +133,8 @@ private fun FullPlayerScaffold(
                 color = MaterialTheme.colorScheme.primary,
             )
             seekBar?.let { SeekBar(state = it, actions = actions.seek) }
-            TransportControls(status = state.status, actions = actions)
-            StopButton(status = state.status, onClick = actions.onStop)
+            TransportControls(status = state.status, repeatMode = state.repeatMode, actions = actions)
+            SecondaryControls(status = state.status, repeatMode = state.repeatMode, actions = actions)
         }
     }
 }
@@ -140,6 +145,7 @@ private data class TransportActions(
     val onSkipToNext: () -> Unit,
     val onSkipToPrevious: () -> Unit,
     val onStop: () -> Unit,
+    val onCycleRepeatMode: () -> Unit,
     val seek: SeekActions,
 )
 
@@ -150,9 +156,10 @@ private data class TransportActions(
 @Composable
 private fun TransportControls(
     status: PlaybackStatus,
+    repeatMode: RepeatMode,
     actions: TransportActions,
 ) {
-    val skipControls = status.toSkipControls() ?: return
+    val skipControls = status.toSkipControls(repeatMode) ?: return
     Row(
         horizontalArrangement = Arrangement.spacedBy(24.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -175,22 +182,37 @@ private fun TransportControls(
     }
 }
 
-/** Stop control (US-017), below the transport row and smaller than its buttons; hidden without a session. */
+/**
+ * Row below the transport one, with smaller buttons: stop (US-017) in the center and repeat (US-018) at its right.
+ * The left side is kept free for shuffle (US-019). Hidden without a session.
+ */
 @Composable
-private fun StopButton(
+private fun SecondaryControls(
     status: PlaybackStatus,
-    onClick: () -> Unit,
+    repeatMode: RepeatMode,
+    actions: TransportActions,
 ) {
-    if (status == PlaybackStatus.IDLE) {
+    if (!status.hasSession()) {
         return
     }
-    SecondaryButton(
-        glyph = "■",
-        description = stringResource(R.string.player_action_stop),
-        enabled = status.canStop(),
-        onClick = onClick,
-        size = 48.dp,
-    )
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(40.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Spacer(modifier = Modifier.size(SECONDARY_CONTROL_SIZE))
+        SecondaryButton(
+            glyph = stringResource(R.string.player_glyph_stop),
+            description = stringResource(R.string.player_action_stop),
+            enabled = status.canStop(),
+            onClick = actions.onStop,
+            size = SECONDARY_CONTROL_SIZE,
+        )
+        RepeatButton(
+            mode = repeatMode,
+            onClick = actions.onCycleRepeatMode,
+            modifier = Modifier.size(SECONDARY_CONTROL_SIZE),
+        )
+    }
 }
 
 @Composable

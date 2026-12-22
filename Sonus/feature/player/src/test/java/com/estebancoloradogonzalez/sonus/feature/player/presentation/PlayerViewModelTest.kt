@@ -9,6 +9,7 @@ import com.estebancoloradogonzalez.sonus.core.domain.model.PlaybackStatus
 import com.estebancoloradogonzalez.sonus.core.domain.model.RepeatMode
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackAvailability
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackView
+import com.estebancoloradogonzalez.sonus.core.domain.usecase.CycleRepeatModeUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.ObserveNowPlayingUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.SeekToUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.SkipToNextUseCase
@@ -43,6 +44,7 @@ class PlayerViewModelTest {
     private val skipToPrevious = mockk<SkipToPreviousUseCase>(relaxed = true)
     private val seekTo = mockk<SeekToUseCase>(relaxed = true)
     private val stopPlayback = mockk<StopPlaybackUseCase>(relaxed = true)
+    private val cycleRepeatMode = mockk<CycleRepeatModeUseCase>(relaxed = true)
     private val dispatcher = UnconfinedTestDispatcher()
 
     @BeforeEach
@@ -126,6 +128,20 @@ class PlayerViewModelTest {
 
             // Assert
             coVerify(exactly = 1) { togglePlayPause() }
+        }
+
+    @Test
+    fun `relays every tap when repeat is tapped several times`() =
+        runTest {
+            // Arrange
+            every { observeNowPlaying() } returns emptyFlow()
+            val viewModel = playerViewModel()
+
+            // Act
+            repeat(3) { viewModel.onCycleRepeatMode() }
+
+            // Assert
+            coVerify(exactly = 3) { cycleRepeatMode() }
         }
 
     @Test
@@ -341,5 +357,9 @@ class PlayerViewModelTest {
     }
 
     private fun playerViewModel() =
-        PlayerViewModel(observeNowPlaying, togglePlayPause, skipToNext, skipToPrevious, seekTo, stopPlayback)
+        PlayerViewModel(
+            observeNowPlaying,
+            TransportUseCases(togglePlayPause, skipToNext, skipToPrevious, stopPlayback, cycleRepeatMode),
+            seekTo,
+        )
 }

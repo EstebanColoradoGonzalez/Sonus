@@ -2,6 +2,7 @@ package com.estebancoloradogonzalez.sonus.service.playback
 
 import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.ActivePlaybackItem
 import com.estebancoloradogonzalez.sonus.core.domain.model.ContentType
+import com.estebancoloradogonzalez.sonus.core.domain.model.RepeatMode
 import com.estebancoloradogonzalez.sonus.core.domain.model.ResumeMarker
 import com.estebancoloradogonzalez.sonus.core.domain.model.SkipOrigin
 import com.estebancoloradogonzalez.sonus.core.domain.model.SkipResolution
@@ -12,10 +13,10 @@ import kotlinx.coroutines.sync.withLock
 
 /**
  * Single place where the engine writes the durable session (blueprint §3 C-02, [RF-14]): the cut of a
- * pause, a seek or a stop, the current track after any change and the end of the queue. Every surface (C1
- * and C3) funnels here. Resolves queue positions to their `QueueItem` and whether the track is a `PODCAST`,
- * the only type with a listening point, then delegates the transactional write to the [SessionRepository]
- * port.
+ * pause, a seek or a stop, the current track after any change, the end of the queue and the repeat mode.
+ * Every surface (C1 and C3) funnels here. Resolves queue positions to their `QueueItem` and whether the
+ * track is a `PODCAST`, the only type with a listening point, then delegates the transactional write to the
+ * [SessionRepository] port.
  *
  * Writes are serialized in request order, so a pause issued right after a track change is never
  * overwritten by it.
@@ -131,6 +132,10 @@ class SessionPersistenceCoordinator(
         val item = queue.getOrNull(index) ?: return@withLock
         sessionRepository.persistStopped(item.queueItemId, positionMs, queue.markerFor(cut))
     }
+
+    /** Saves the repeat mode, after any other write already requested. */
+    suspend fun persistRepeatMode(repeatMode: RepeatMode) =
+        writeLock.withLock { sessionRepository.persistRepeatMode(repeatMode) }
 
     private suspend fun List<ActivePlaybackItem?>.markerFor(cut: TrackCut?): ResumeMarker? {
         val trackId = cut?.let { getOrNull(it.index) }?.trackId ?: return null

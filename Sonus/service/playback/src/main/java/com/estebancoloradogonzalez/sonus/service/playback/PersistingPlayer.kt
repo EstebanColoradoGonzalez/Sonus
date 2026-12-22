@@ -22,6 +22,7 @@ import kotlinx.coroutines.launch
  * - **Stopping**, and playing over a closed session, are resolved below by [ClosedSessionPlayer]
  *   (`TRG-PLAY-06`).
  * - **Seeking** within the current track is resolved by [TrackSeekCoordinator] (`TRG-PLAY-05`).
+ * - **Repeat mode** changes are resolved by [TrackRepeatCoordinator] (`TRG-PLAY-07`).
  */
 @OptIn(UnstableApi::class)
 class PersistingPlayer(
@@ -29,6 +30,7 @@ class PersistingPlayer(
     private val session: SessionPersistenceCoordinator,
     private val skips: TrackSkipCoordinator,
     private val seeks: TrackSeekCoordinator,
+    private val repeats: TrackRepeatCoordinator,
     private val scope: CoroutineScope,
 ) : ForwardingPlayer(delegate) {
     override fun pause() {
@@ -51,6 +53,8 @@ class PersistingPlayer(
     override fun seekToPrevious() = skips.skip(SkipDirection.PREVIOUS)
 
     override fun seekToPreviousMediaItem() = skips.skip(SkipDirection.PREVIOUS)
+
+    override fun setRepeatMode(repeatMode: Int) = repeats.changeTo(repeatMode.toRepeatMode())
 
     override fun seekTo(positionMs: Long) = seeks.seek(positionMs)
 

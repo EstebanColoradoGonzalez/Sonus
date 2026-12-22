@@ -6,10 +6,6 @@ import com.estebancoloradogonzalez.sonus.core.domain.command.PlayerCommand
 import com.estebancoloradogonzalez.sonus.core.domain.model.NowPlayingState
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.ObserveNowPlayingUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.SeekToUseCase
-import com.estebancoloradogonzalez.sonus.core.domain.usecase.SkipToNextUseCase
-import com.estebancoloradogonzalez.sonus.core.domain.usecase.SkipToPreviousUseCase
-import com.estebancoloradogonzalez.sonus.core.domain.usecase.StopPlaybackUseCase
-import com.estebancoloradogonzalez.sonus.core.domain.usecase.TogglePlayPauseUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,7 +21,7 @@ import kotlin.math.abs
 
 /**
  * Drives the full player screen (US-013 `TRG-OBS-01` + US-014 `TRG-PLAY-02` + US-015
- * `TRG-PLAY-03`/`04` + US-016 `TRG-PLAY-05` + US-017 `TRG-PLAY-06`). Projects the real-time
+ * `TRG-PLAY-03`/`04` + US-016 `TRG-PLAY-05` + US-017 `TRG-PLAY-06` + US-018 `TRG-PLAY-07`). Projects the real-time
  * [NowPlayingState] from the Playback Engine as immutable state and relays the Listener's transport
  * intentions; holds no business rule nor I/O — both are delegated to use cases (blueprint §3 C-01). The no-op
  * guard and the session persistence live in the engine, not here. The seek in progress is transient UI state:
@@ -36,11 +32,8 @@ class PlayerViewModel
     @Inject
     constructor(
         observeNowPlaying: ObserveNowPlayingUseCase,
-        private val togglePlayPause: TogglePlayPauseUseCase,
-        private val skipToNext: SkipToNextUseCase,
-        private val skipToPrevious: SkipToPreviousUseCase,
+        private val transport: TransportUseCases,
         private val seekTo: SeekToUseCase,
-        private val stopPlayback: StopPlaybackUseCase,
     ) : ViewModel() {
         private val pendingSeek = MutableStateFlow<PendingSeek?>(null)
 
@@ -64,22 +57,27 @@ class PlayerViewModel
 
         /** Relays the Listener's play/pause tap to the engine (`TRG-PLAY-02`, Escenario 1/2). */
         fun onTogglePlayPause() {
-            viewModelScope.launch { togglePlayPause() }
+            viewModelScope.launch { transport.togglePlayPause() }
         }
 
         /** Relays the Listener's "next" tap to the engine (`TRG-PLAY-03`). */
         fun onSkipToNext() {
-            viewModelScope.launch { skipToNext() }
+            viewModelScope.launch { transport.skipToNext() }
         }
 
         /** Relays the Listener's "previous" tap to the engine (`TRG-PLAY-04`). */
         fun onSkipToPrevious() {
-            viewModelScope.launch { skipToPrevious() }
+            viewModelScope.launch { transport.skipToPrevious() }
         }
 
         /** Relays the Listener's "stop" tap to the engine (`TRG-PLAY-06`). */
         fun onStop() {
-            viewModelScope.launch { stopPlayback() }
+            viewModelScope.launch { transport.stopPlayback() }
+        }
+
+        /** Relays the Listener's "repeat" tap to the engine (`TRG-PLAY-07`), which resolves the next mode. */
+        fun onCycleRepeatMode() {
+            viewModelScope.launch { transport.cycleRepeatMode() }
         }
 
         /** The Listener touched the bar at [positionMs]; ignored while it is not available. */

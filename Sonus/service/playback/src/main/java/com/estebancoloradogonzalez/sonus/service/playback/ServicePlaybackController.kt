@@ -40,6 +40,8 @@ class ServicePlaybackController
 
         override suspend fun stop() = send(PlaybackService.ACTION_STOP)
 
+        override suspend fun cycleRepeatMode() = send(PlaybackService.ACTION_CYCLE_REPEAT_MODE)
+
         override suspend fun seekTo(
             positionMs: Long,
             playthroughId: Long,
