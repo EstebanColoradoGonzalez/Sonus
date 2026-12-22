@@ -5,9 +5,9 @@ package com.estebancoloradogonzalez.sonus.core.domain.model
  * transport policy over the [PlaybackStatus] state machine, so the branch (including the safe no-op)
  * is decided here and unit-tested, and the engine only applies it.
  *
- * - [PLAY]: resume the paused session (`PAUSED → PLAYING`).
+ * - [PLAY]: resume the paused or stopped session (`PAUSED/STOPPED → PLAYING`).
  * - [PAUSE]: pause the active session and persist the cut (`PLAYING/PREPARING → PAUSED`).
- * - [NONE]: no session to toggle — a safe no-op (`IDLE`/`STOPPED`/`ERROR`, Escenario 4).
+ * - [NONE]: no session to toggle — a safe no-op (`IDLE`/`QUEUE_ENDED`/`ERROR`, Scenario 4).
  */
 enum class ToggleAction {
     PLAY,
@@ -22,6 +22,6 @@ enum class ToggleAction {
 fun PlaybackStatus.toToggleAction(): ToggleAction =
     when (this) {
         PlaybackStatus.PLAYING, PlaybackStatus.PREPARING -> ToggleAction.PAUSE
-        PlaybackStatus.PAUSED -> ToggleAction.PLAY
-        PlaybackStatus.IDLE, PlaybackStatus.STOPPED, PlaybackStatus.ERROR -> ToggleAction.NONE
+        PlaybackStatus.PAUSED, PlaybackStatus.STOPPED -> ToggleAction.PLAY
+        PlaybackStatus.IDLE, PlaybackStatus.QUEUE_ENDED, PlaybackStatus.ERROR -> ToggleAction.NONE
     }

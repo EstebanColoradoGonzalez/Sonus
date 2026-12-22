@@ -52,13 +52,19 @@ class Media3SkipEngine(
         player.playWhenReady = play
     }
 
+    override fun stop() {
+        player.playWhenReady = false
+        player.stop()
+        restoreSound()
+    }
+
     override fun finish(index: Int) {
         player.playWhenReady = false
         moveTo(index, positionMs = 0L)
         restoreSound()
     }
 
-    /** A failed track leaves the player idle, so it must be prepared again. */
+    /** A failed track or a stop leaves the player idle, so it must be prepared again. */
     private fun moveTo(
         index: Int,
         positionMs: Long,

@@ -75,13 +75,18 @@ class SessionRepositoryImpl
             }
         }
 
-        override suspend fun persistQueueEnd(
+        override suspend fun persistStopped(
             queueItemId: Long,
-            abandonedPodcast: ResumeMarker?,
+            positionMs: Long,
+            podcastMarker: ResumeMarker?,
         ) {
             database.withTransaction {
-                saveMarker(abandonedPodcast)
-                playbackStateDao.markStopped(queueItemId = queueItemId, resumeStatus = ResumeStatus.STOPPED)
+                saveMarker(podcastMarker)
+                playbackStateDao.markStopped(
+                    queueItemId = queueItemId,
+                    positionMs = positionMs,
+                    resumeStatus = ResumeStatus.STOPPED,
+                )
             }
         }
 

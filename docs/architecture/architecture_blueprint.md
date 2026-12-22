@@ -317,7 +317,7 @@ graph TB
   - **Interfaces Expuestas:** `MediaSession` hacia el SO (C3) y hacia `MediaController` de C-01; ciclo de vida de servicio.
   - **Dependencias Internas:** `SonusPlayer`, `MediaSessionCallback`, `AudioFocusManager`, `SessionPersistenceCoordinator`, `RestoreSessionUseCase`.
   - **Estructuras Atómicas Clave (Clases/Tipos):**
-    - `PlaybackService` (`MediaSessionService`): orquesta el arranque en primer plano, la restauración inicial y el retiro/degradado de la notificación al `STOP`.
+    - `PlaybackService` (`MediaSessionService`): orquesta el arranque en primer plano, la restauración inicial y el retiro de la notificación al `STOP`. Se enlaza a sí mismo para que la sesión detenida siga viva mientras la aplicación siga abierta; suelta el enlace al quitarla de recientes.
     - `PlaybackNotificationManager`: construye la notificación de transporte (refleja `NowPlayingState`).
 - **Módulo / Componente:** `Motor de Reproducción (Núcleo Runtime)`
   - **Responsabilidad (SRP):** Ejecutar la máquina de estados `PlaybackStatus` (§5.1): decodificar, emitir PCM (C6), avanzar la cola y absorber fallos de pista (Invariante 6 / [RF-09]).
@@ -330,10 +330,13 @@ graph TB
     - `BecomingNoisyReceiver`: `BroadcastReceiver` de `ACTION_AUDIO_BECOMING_NOISY` → pausa instantánea ([RF-11], `TRG-ENV-02`).
     - `MediaSessionCallback`: traduce `MediaButtonCommand` (C3) a operaciones internas — espejo en segundo plano del canal C1 (`TRG-ENV-03`).
     - `PersistingPlayer`: envoltura del `Player` sobre la que se construye la `MediaSession`. Es el punto común de C1 y C3 para pausa, siguiente, anterior y búsqueda. Se apoya en `SkipCommandsPlayer`, que mantiene "siguiente" disponible en la última pista, donde Media3 lo retira.
+    - `ClosedSessionPlayer`: capa bajo `PersistingPlayer` que da a detener, y a reproducir con la sesión cerrada, el significado de `TRG-PLAY-06`/`02`. Recibe también el descarte de la notificación.
+    - `TrackStopCoordinator`: dueño de detener y retomar la sesión (`TRG-PLAY-06`). `SessionClosure` recuerda si la sesión está detenida, dónde, o si la cola terminó.
     - `TrackSkipCoordinator`: dueño de todo cambio de pista (`TRG-PLAY-03/04`, `TRG-ENV-04`): ráfagas, omisión de pistas no reproducibles, avance automático y fin de cola. Aplica la política pura `resolveSkips` del dominio y opera sobre el puerto interno `SkipEngine` (implementado por `Media3SkipEngine`).
     - `TrackSeekCoordinator`: dueño de toda búsqueda dentro de la pista (`TRG-PLAY-05`). Aplica la política pura `resolveSeek` del dominio, guarda la posición y recuerda la pista que quedó en pausa al final.
     - `NowPlayingPublisher`: proyecta el motor en `NowPlayingState`; mientras suena, `PositionTicker` actualiza la posición cada 500 ms.
-    - `SessionPersistenceCoordinator`: único punto donde el motor escribe la sesión (`PlaybackState`/`PlaybackProgress`), a través de `SessionRepository`. Escribe en serie ante cada pausa, búsqueda, cambio de pista y fin de cola.
+    - `LoadedQueue`: relaciona cada posición del motor con su `QueueItem` por identificador, porque una pista purgada del catálogo corre las posiciones de la cola guardada.
+    - `SessionPersistenceCoordinator`: único punto donde el motor escribe la sesión (`PlaybackState`/`PlaybackProgress`), a través de `SessionRepository`. Escribe en serie ante cada pausa, búsqueda, detención, cambio de pista y fin de cola.
 
 ### Contenedor: `C-04` (Motor de Biblioteca — Operaciones en Segundo Plano)
 
@@ -397,7 +400,7 @@ graph TB
 | **Inv. 3 — Soberanía y privacidad** | Sin motores de recomendación/ML; anti-convención de datos comportamentales; sin cuentas |
 | **Inv. 4 — No invención de datos** | `Id3DataSource` + `CatalogSynchronizer` asignan centinela `id=1`/`NULL`, nunca infieren |
 | **Inv. 5 — Irreversibilidad consciente** | `DeleteFileUseCase` rechaza `confirmed=false` (`ERR_CONFIRMATION_REQUIRED`) |
-| **Inv. 6 — Continuidad como prioridad** | `SonusPlayer` (salto automático ante `DecodeError`/`FileMissing`); solo `STOPPED` si no queda pista |
+| **Inv. 6 — Continuidad como prioridad** | `SonusPlayer` (salto automático ante `DecodeError`/`FileMissing`); solo `QUEUE_ENDED` si no queda pista |
 | **Inv. 7 — Gratuidad total** | Sin componentes de monetización/paywall/anuncios en ningún módulo |
 
 ## 5. Registros de Decisiones Arquitectónicas (ADR)

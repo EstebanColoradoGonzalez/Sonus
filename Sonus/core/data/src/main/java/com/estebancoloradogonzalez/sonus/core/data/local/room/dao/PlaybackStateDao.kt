@@ -34,15 +34,16 @@ interface PlaybackStateDao {
     )
 
     /**
-     * Closes the session at the start of [queueItemId] when the queue is exhausted (US-015 RN-08): sets
-     * [resumeStatus] (`STOPPED`) and position 0, leaving repeat/shuffle untouched.
+     * Closes the session at [positionMs] of [queueItemId], when the Listener stops it (US-017 RN-01) or the
+     * queue is exhausted (US-015 RN-08): sets [resumeStatus] (`STOPPED`), leaving repeat/shuffle untouched.
      */
     @Query(
-        "UPDATE playback_state SET currentQueueItemId = :queueItemId, positionMs = 0, " +
+        "UPDATE playback_state SET currentQueueItemId = :queueItemId, positionMs = :positionMs, " +
             "resumeStatus = :resumeStatus WHERE id = 1",
     )
     suspend fun markStopped(
         queueItemId: Long,
+        positionMs: Long,
         resumeStatus: ResumeStatus,
     )
 }

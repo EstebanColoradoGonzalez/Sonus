@@ -1,0 +1,84 @@
+╔══════════════════════════════════════════════════════════════╗
+║  ⚠️  PROTOTIPO — PROPUESTA PENDIENTE DE VALIDACIÓN CON DISEÑO  ║
+╚══════════════════════════════════════════════════════════════╝
+
+HU #017: Detener la reproducción
+Plataforma: móvil (390 px)
+
+1. PANTALLA DE REPRODUCCIÓN COMPLETA — Reproduciendo
+
++------------------------------------------+
+|  ‹   Reproduciendo                       |
++------------------------------------------+
+|  +------------------------------------+  |
+|  |                                    |  |
+|  |            [  Carátula  ]          |  |
+|  |                                    |  |
+|  +------------------------------------+  |
+|                                          |
+|            Lamento Boliviano             |
+|       Enanitos Verdes · Big Bang         |
+|              Reproduciendo               |
+|                                          |
+|  ============(●)-----------------------  |
+|  1:14                              3:42  |
+|                                          |
+|       [ |< ]     [[  ||  ]]     [ >| ]   |
+|                                          |
+|                  [ ■ ]                   |
++------------------------------------------+
+
+  [ ■ ]  botón "Detener", secundario y más pequeño
+
+2. DESPUÉS DE DETENER — Sesión detenida (misma pantalla)
+
+|            Lamento Boliviano             |
+|       Enanitos Verdes · Big Bang         |
+|                 Detenido                 |
+|                                          |
+|  ············( )·······················  |  deshabilitada,
+|  1:14                              3:42  |  en la posición guardada
+|                                          |
+|       [ |< ]     [[  ▶  ]]     [ >| ]    |
+|                                          |
+|                  ( ■ )                   |  deshabilitado
+
+3. CONTROLES SEGÚN LA SITUACIÓN
+
+  [ x ]  habilitado     ( x )  deshabilitado     (vacío)  oculto
+
+  Situación                Anterior   Central    Siguiente   Detener
+  -----------------------  ---------  ---------  ----------  --------
+  Reproduciendo            [ |< ]     [[ || ]]   [ >| ]      [ ■ ]
+  Preparando               [ |< ]     [[ || ]]   [ >| ]      [ ■ ]
+  En pausa                 [ |< ]     [[ ▶ ]]    [ >| ]      [ ■ ]
+  Error, saltando          [ |< ]                [ >| ]      [ ■ ]
+  Sesión detenida          [ |< ]     [[ ▶ ]]    [ >| ]      ( ■ )
+  Cola terminada           [ |< ]                ( >| )      ( ■ )
+  Sin sesión
+
+4. SESIÓN DETENIDA Y COLA TERMINADA (ambas muestran "Detenido")
+
+  Sesión detenida       ············( )·······················
+                        1:14                              3:42
+
+  Cola terminada        ( )···································
+                        0:00                              3:30
+
+5. NOTIFICACIÓN Y PANTALLA DE BLOQUEO
+
+  Sesión activa         ->  controles de Sonus visibles
+  Descartarla           ->  equivale a "Detener"
+  Sesión detenida       ->  sin controles de Sonus
+  Retomar la sesión     ->  los controles vuelven a aparecer
+
+6. COMPORTAMIENTO CON LA SESIÓN DETENIDA
+
+  Reproducir            ->  suena la misma pista desde 1:14
+  Siguiente             ->  suena la siguiente pista, o cola terminada
+  Anterior, más de 3 s  ->  suena la misma pista desde el inicio
+  Anterior, 3 s o menos ->  suena la pista anterior, si hay
+
+╔══════════════════════════════════════════════════════════════╗
+║  ⚠️  PROTOTIPO — PROPUESTA PENDIENTE DE VALIDACIÓN CON DISEÑO  ║
+╚══════════════════════════════════════════════════════════════╝

@@ -28,9 +28,9 @@ data class SeekBarUiState(
 internal fun NowPlayingState.toSeekBarUiState(targetMs: Long? = null): SeekBarUiState? =
     when (status) {
         PlaybackStatus.IDLE -> null
-        PlaybackStatus.PREPARING -> SeekBarUiState(positionMs, durationMs, isEnabled = false)
+        PlaybackStatus.PREPARING, PlaybackStatus.STOPPED -> SeekBarUiState(positionMs, durationMs, isEnabled = false)
         PlaybackStatus.PLAYING, PlaybackStatus.PAUSED ->
             SeekBarUiState(targetMs ?: positionMs, durationMs, isEnabled = isSeekable && durationMs > 0)
-        PlaybackStatus.ERROR, PlaybackStatus.STOPPED ->
+        PlaybackStatus.ERROR, PlaybackStatus.QUEUE_ENDED ->
             SeekBarUiState(positionMs = 0, durationMs = durationMs, isEnabled = false)
     }

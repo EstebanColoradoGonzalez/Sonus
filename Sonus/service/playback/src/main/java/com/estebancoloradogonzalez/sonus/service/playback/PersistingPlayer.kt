@@ -19,6 +19,8 @@ import kotlinx.coroutines.launch
  *   position/index up front. A pause while already paused is skipped (idempotent — coalescence, contract
  *   §4.1). Resuming (`play`) is a transient transition and is **not** persisted ([RNF-05]).
  * - **Next/previous** are resolved by [TrackSkipCoordinator] (`TRG-PLAY-03`/`04`) instead of Media3.
+ * - **Stopping**, and playing over a closed session, are resolved below by [ClosedSessionPlayer]
+ *   (`TRG-PLAY-06`).
  * - **Seeking** within the current track is resolved by [TrackSeekCoordinator] (`TRG-PLAY-05`).
  */
 @OptIn(UnstableApi::class)
@@ -28,14 +30,14 @@ class PersistingPlayer(
     private val skips: TrackSkipCoordinator,
     private val seeks: TrackSeekCoordinator,
     private val scope: CoroutineScope,
-) : ForwardingPlayer(SkipCommandsPlayer(delegate)) {
+) : ForwardingPlayer(delegate) {
     override fun pause() {
         // During a burst the destination is still unknown: the coordinator persists the pause over it.
         val persists = playWhenReady && !skips.isNavigating
         val positionMs = currentPosition
         val currentIndex = currentMediaItemIndex
         val isAtEnd = isTrackEnd(positionMs, duration)
-        skips.onPauseRequested()
+        skips.onPlayRequestChanged(isRequested = false)
         super.pause()
         if (persists) {
             scope.launch { session.persistPause(positionMs, currentIndex, isAtEnd) }

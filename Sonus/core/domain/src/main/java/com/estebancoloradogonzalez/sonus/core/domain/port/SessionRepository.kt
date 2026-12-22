@@ -54,12 +54,13 @@ interface SessionRepository {
     )
 
     /**
-     * Leaves the session stopped at the start of [queueItemId], the last playable position, once the queue
-     * is exhausted (US-015 RN-08). [abandonedPodcast] saves the listening point of the
-     * `PODCAST` that was left behind.
+     * Leaves the session stopped at [positionMs] of [queueItemId]: where the Listener stopped it (US-017
+     * RN-01), or at the start of the last playable track once the queue is exhausted (US-015 RN-08).
+     * [podcastMarker] saves, in the same transaction, the listening point of the `PODCAST` that was left.
      */
-    suspend fun persistQueueEnd(
+    suspend fun persistStopped(
         queueItemId: Long,
-        abandonedPodcast: ResumeMarker? = null,
+        positionMs: Long,
+        podcastMarker: ResumeMarker? = null,
     )
 }

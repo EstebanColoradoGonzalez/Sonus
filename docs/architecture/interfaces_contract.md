@@ -377,14 +377,15 @@ sealed interface PlaybackSource {
 #### `TRG-PLAY-02`: Alternar Play / Pausa
 
 - **Tipo de Trigger (Entrada):** Comando C1 o C3 `PlayerCommand.TogglePlayPause` (equivale a `MediaButton` PLAY/PAUSE desde notificación/lockscreen, [RF-13]).
-- **Descripción:** Conmuta entre `PLAYING` y `PAUSED`. Al pausar persiste `resumeStatus=PAUSED`, `positionMs` y, si es PODCAST, `PlaybackProgress` (§5.1).
+- **Descripción:** Conmuta entre `PLAYING` y `PAUSED`, y retoma la sesión detenida (`STOPPED`). Al pausar persiste `resumeStatus=PAUSED`, `positionMs` y, si es PODCAST, `PlaybackProgress` (§5.1).
 
 **Payload / Parámetros (Input):** `object TogglePlayPause` *(sin parámetros; opera sobre la pista actual)*
 
 **Respuesta / Salida (Output Esperado):**
 
 - **Estado / Efecto:** transición de estado reflejada en C2/C3 (mini-reproductor y notificación) y persistida en `PlaybackState`.
-- **Evento emitido:** ninguno (fire-and-forget); *no-op* seguro si el estado es `IDLE`/`STOPPED`.
+- **Sesión detenida:** continúa la misma pista desde `positionMs`. Si se detuvo en su final exacto, ocurre lo mismo que en su fin natural. Si ya no se puede reproducir o se eliminó del catálogo, suena la siguiente pista reproducible desde 0; si no queda ninguna, cola terminada.
+- **Evento emitido:** ninguno (fire-and-forget); *no-op* seguro si el estado es `IDLE` o `QUEUE_ENDED`, desde cualquier superficie.
 
 #### `TRG-PLAY-03` / `TRG-PLAY-04`: Siguiente / Anterior
 
@@ -396,11 +397,12 @@ sealed interface PlaybackSource {
   | Situación | Comando | Resultado |
   | --- | --- | --- |
   | Sin pista reproducible anterior | `Previous` | Reinicia la pista actual |
-  | Sin pista reproducible posterior | `Next` | Cola terminada: `STOPPED` |
+  | Sin pista reproducible posterior | `Next` | Cola terminada: `QUEUE_ENDED` |
   | Cola terminada | `Previous` | La última pista reproducible suena desde 0, aunque sea `PODCAST` con marcador |
   | Cola terminada, o sin cola | `Next` | *No-op* seguro |
   | Sin cola | `Previous` | *No-op* seguro |
 
+- **Sesión detenida:** se aplican las mismas reglas sobre la pista y la posición guardadas. Si la cola termina, la notificación sigue retirada.
 - **Punto de escucha (`PODCAST`):** se guarda al abandonar la pista. Reiniciar con `Previous` conserva la posición previa al reinicio hasta que la pista se abandone tras más de 3 s, se pause o se busque una posición (`TRG-PLAY-05`). El final exacto de la pista nunca se guarda como punto de escucha.
 
 **Payload / Parámetros (Input):** `object Next` / `object Previous`
@@ -422,7 +424,7 @@ sealed interface PlaybackSource {
   | `PLAYING` | Equivale al fin natural: siguiente pista reproducible o cola terminada |
   | `PAUSED` | Sigue en `PAUSED` al final. Al reproducir, ocurre lo de la fila anterior |
 
-- **No admitido (*no-op* seguro):** sin sesión, cola terminada, pista en preparación, duración desconocida, archivo que no permite saltar, o `playthroughId` distinto del actual.
+- **No admitido (*no-op* seguro):** sin sesión, sesión detenida, cola terminada, pista en preparación, duración desconocida, archivo que no permite saltar, o `playthroughId` distinto del actual.
 
 **Payload / Parámetros (Input):**
 
@@ -441,13 +443,17 @@ data class SeekTo(
 #### `TRG-PLAY-06`: Detener
 
 - **Tipo de Trigger (Entrada):** Comando C1/C3 `PlayerCommand.Stop`.
-- **Descripción:** Cierra la sesión activa: `→ STOPPED`, persiste `resumeStatus=STOPPED` y libera el foco de audio ([RF-07]). El Foreground Service puede finalizar si no hay sesión pausada pendiente.
+- **Descripción:** Cierra la sesión activa: `→ STOPPED`, persiste `resumeStatus=STOPPED`, la pista y `positionMs`, conserva la cola y libera el foco de audio ([RF-07]). La sesión se puede retomar con `TRG-PLAY-02` a `04`. El servicio deja de estar en primer plano, pero sigue vivo mientras la aplicación siga abierta.
+- **Prevalece** sobre una pista en preparación, un salto automático y las pulsaciones pendientes de `Next`/`Previous`: estas se descartan y la sesión queda en la pista y la posición de partida.
+- **Punto de escucha (`PODCAST`):** se guarda la posición, salvo que la pista no haya empezado a sonar, esté en su final exacto o siga vigente la excepción del reinicio (`TRG-PLAY-04`). La excepción se mantiene con la sesión detenida y al retomarla.
+- **Origen C3:** descartar la notificación equivale a detener.
+- ***No-op* seguro:** sin sesión, sesión ya detenida o cola terminada.
 
 **Payload / Parámetros (Input):** `object Stop`
 
 **Respuesta / Salida (Output Esperado):**
 
-- **Estado / Efecto:** motor en `STOPPED`; notificación retirada o degradada.
+- **Estado / Efecto:** motor en `STOPPED`; notificación siempre retirada. No reaparece hasta que una pista vaya a sonar.
 - **Evento emitido:** ninguno.
 
 #### `TRG-PLAY-07`: Fijar Modo de Repetición
@@ -605,7 +611,7 @@ sealed interface MediaButtonCommand {
 #### `TRG-ENV-04`: Fin o Fallo de Pista *(evento interno del motor)*
 
 - **Tipo de Trigger (Entrada):** Evento interno del Motor de Reproducción (callback del reproductor de medios): pista completada, error de decodificación o archivo ausente.
-- **Descripción:** Núcleo de la **Invariante 6** y [RF-09]. Ante fin normal avanza según `RepeatMode`; ante error marca el `Track` (`UNSUPPORTED`/`MISSING`) y **salta automáticamente a la siguiente pista `AVAILABLE`**, sin interrumpir la sesión. Si la pista falla **antes de empezar a sonar** tras un `Previous`, el salto continúa hacia atrás (`TRG-PLAY-04`); si ya estaba sonando, salta a la siguiente. Solo cae a `STOPPED` si no queda ninguna pista válida. Todo cambio de pista, también el automático, actualiza `currentQueueItemId`.
+- **Descripción:** Núcleo de la **Invariante 6** y [RF-09]. Ante fin normal avanza según `RepeatMode`; ante error marca el `Track` (`UNSUPPORTED`/`MISSING`) y **salta automáticamente a la siguiente pista `AVAILABLE`**, sin interrumpir la sesión. Si la pista falla **antes de empezar a sonar** tras un `Previous`, el salto continúa hacia atrás (`TRG-PLAY-04`); si ya estaba sonando, salta a la siguiente. Solo cae a `QUEUE_ENDED` si no queda ninguna pista válida. Todo cambio de pista, también el automático, actualiza `currentQueueItemId`.
 
 **Payload / Parámetros (Input):**
 
@@ -619,7 +625,7 @@ sealed interface TrackEndEvent {
 
 **Respuesta / Salida (Output Esperado):**
 
-- **Estado / Efecto:** transición `PLAYING/PREPARING → ERROR → PREPARING(siguiente)` o `→ STOPPED` (§5.1); el `Track` afectado cambia de disponibilidad (§5.2).
+- **Estado / Efecto:** transición `PLAYING/PREPARING → ERROR → PREPARING(siguiente)` o `→ QUEUE_ENDED` (§5.1); el `Track` afectado cambia de disponibilidad (§5.2).
 - **Evento emitido:** aviso *one-shot* no bloqueante al Oyente (p. ej. "pista omitida"), sin detener el flujo de escucha.
 
 #### `TRG-ENV-05`: Terminación Forzada y Restauración de Sesión
@@ -678,7 +684,7 @@ enum class TrackSort { TITLE_ASC, TITLE_DESC, ALBUM_ASC, ARTIST_ASC, DATE_ADDED_
 
 ```kotlin
 data class NowPlayingState(
-    val status: PlaybackStatus,      // IDLE|PREPARING|PLAYING|PAUSED|STOPPED|ERROR (runtime, §4/§5.1). NO se persiste.
+    val status: PlaybackStatus,      // IDLE|PREPARING|PLAYING|PAUSED|STOPPED|QUEUE_ENDED|ERROR (runtime, §4/§5.1). NO se persiste.
     val currentTrack: TrackView?,    // Pista actual proyectada; NULL si IDLE/cola vacía.
     val positionMs: Long,            // Posición actual (ms).
     val durationMs: Long,            // Duración de la pista actual (ms). 0 si se desconoce.

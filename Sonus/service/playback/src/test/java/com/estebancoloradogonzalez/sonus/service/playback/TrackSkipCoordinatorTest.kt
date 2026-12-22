@@ -95,7 +95,7 @@ class TrackSkipCoordinatorTest {
 
                 // Act
                 player.skips.skip(NEXT)
-                player.skips.onPauseRequested()
+                player.skips.onPlayRequestChanged(isRequested = false)
                 advanceUntilIdle()
 
                 // Assert
@@ -137,7 +137,7 @@ class TrackSkipCoordinatorTest {
                 // Assert
                 assertThat(player.engine.isSilent).isTrue()
                 assertThat(player.skips.isNavigating).isTrue()
-                assertThat(player.skips.displayedIndex).isEqualTo(0)
+                assertThat(player.skips.displayedPoint.index).isEqualTo(0)
             }
 
         @Test
@@ -300,7 +300,7 @@ class TrackSkipCoordinatorTest {
             }
 
         @Test
-        fun `leaves the ended state when playback is resumed from any surface`() =
+        fun `stays ended when play is requested`() =
             runTest {
                 // Arrange
                 val player = playerUnderTest(albumQueue, index = 4)
@@ -308,10 +308,12 @@ class TrackSkipCoordinatorTest {
                 runCurrent()
 
                 // Act
-                player.skips.onPlaybackResumed()
+                player.stops.resume()
+                advanceUntilIdle()
 
                 // Assert
-                assertThat(player.skips.isQueueEnded).isFalse()
+                player.assertStoppedAt(4)
+                assertThat(player.engine.started).isEmpty()
             }
 
         @Test
@@ -329,7 +331,7 @@ class TrackSkipCoordinatorTest {
                 // Assert
                 assertThat(player.engine.started).containsExactly(3 to 0L)
                 assertThat(player.repository.markers).containsExactly(trackId(3), 1_200_000L)
-                assertThat(player.skips.isQueueEnded).isFalse()
+                assertThat(player.skips.closure.isQueueEnded).isFalse()
             }
     }
 
@@ -431,7 +433,7 @@ class TrackSkipCoordinatorTest {
                 // Arrange
                 val player = restartedPodcast()
                 player.engine.currentPositionMs = 2_000
-                player.skips.onPauseRequested()
+                player.skips.onPlayRequestChanged(isRequested = false)
 
                 // Act
                 player.skips.skip(NEXT)

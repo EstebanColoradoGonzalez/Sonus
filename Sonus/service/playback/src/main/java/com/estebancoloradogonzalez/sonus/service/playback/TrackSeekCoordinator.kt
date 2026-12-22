@@ -33,12 +33,13 @@ class TrackSeekCoordinator(
         get() =
             heldAtEnd == current &&
                 !skips.isNavigating &&
+                skips.closure.isOpen &&
                 engine.currentPositionMs >= lastHoldablePositionMs(engine.durationMs)
 
     private val canSeek: Boolean
         get() =
             !skips.isNavigating &&
-                !skips.isQueueEnded &&
+                skips.closure.isOpen &&
                 engine.isSeekable &&
                 engine.durationMs > 0 &&
                 (engine.isReady || isRepositioning || isHeldAtEnd)
@@ -105,9 +106,4 @@ class TrackSeekCoordinator(
             completeTrack()
         }
     }
-
-    private data class Playthrough(
-        val id: Long,
-        val index: Int,
-    )
 }

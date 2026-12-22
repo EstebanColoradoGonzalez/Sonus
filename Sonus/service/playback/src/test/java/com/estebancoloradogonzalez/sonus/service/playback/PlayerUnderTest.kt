@@ -14,18 +14,36 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 class PlayerUnderTest(
     val skips: TrackSkipCoordinator,
     val seeks: TrackSeekCoordinator,
+    val stops: TrackStopCoordinator,
     val engine: FakeSkipEngine,
     val repository: FakeSessionRepository,
 ) {
     /** Resumes like the Media3 listener does. */
     fun resume() {
         engine.isPlaying = true
-        skips.onPlaybackResumed()
+        skips.onPlayRequestChanged(isRequested = true)
         seeks.onPlaybackResumed()
     }
 
+    /** The current track starts to be heard, like the Media3 listener reports it. */
+    fun sound() = skips.protection.onSounding(Playthrough(skips.playthroughId, engine.currentIndex))
+
+    /** The Listener stopped the session at [positionMs] of [index] and nothing sounds. */
+    fun assertSessionStoppedAt(
+        index: Int,
+        positionMs: Long,
+    ) {
+        assertThat(skips.closure.stoppedAt?.index).isEqualTo(index)
+        assertThat(skips.closure.stoppedAt?.positionMs).isEqualTo(positionMs)
+        assertThat(engine.isPlaying).isFalse()
+        assertThat(repository.currentQueueItemId).isEqualTo(queueItemId(index))
+        assertThat(repository.positionMs).isEqualTo(positionMs)
+        assertThat(repository.resumeStatus).isEqualTo(ResumeStatus.STOPPED)
+    }
+
+    /** The queue ended at [index]. */
     fun assertStoppedAt(index: Int) {
-        assertThat(skips.isQueueEnded).isTrue()
+        assertThat(skips.closure.isQueueEnded).isTrue()
         assertThat(engine.currentIndex).isEqualTo(index)
         assertThat(repository.currentQueueItemId).isEqualTo(queueItemId(index))
         assertThat(repository.positionMs).isEqualTo(0L)
@@ -37,7 +55,7 @@ class PlayerUnderTest(
     }
 }
 
-/** A session already playing [index]; [damaged] tracks fail when prepared, unknown to the catalog. */
+/** A session already sounding at [index]; [damaged] tracks fail when prepared, unknown to the catalog. */
 @OptIn(ExperimentalCoroutinesApi::class)
 fun TestScope.playerUnderTest(
     queue: FakeActivePlaybackDao,
@@ -49,7 +67,8 @@ fun TestScope.playerUnderTest(
     val scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
     val engine = FakeSkipEngine(queue.size)
     val repository = FakeSessionRepository(markers)
-    val session = SessionPersistenceCoordinator(queue, repository)
+    val loadedQueue = LoadedQueue(queue)
+    val session = SessionPersistenceCoordinator(loadedQueue, repository)
     val skips = TrackSkipCoordinator(engine, session, scope)
     engine.onCued = { cued ->
         scope.launch {
@@ -61,9 +80,12 @@ fun TestScope.playerUnderTest(
             }
         }
     }
+    scope.launch { loadedQueue.onLoaded(loadedQueue.persisted()) }
     skips.onSessionLoaded(index)
     skips.onTrackReady(index)
     engine.currentIndex = index
     engine.currentPositionMs = positionMs
-    return PlayerUnderTest(skips, TrackSeekCoordinator(engine, skips, session, scope), engine, repository)
+    val seeks = TrackSeekCoordinator(engine, skips, session, scope)
+    val stops = TrackStopCoordinator(engine, skips, session, scope)
+    return PlayerUnderTest(skips, seeks, stops, engine, repository).apply { sound() }
 }

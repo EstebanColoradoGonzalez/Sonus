@@ -53,6 +53,69 @@ class SkipResolutionTest {
     }
 
     @Nested
+    inner class Resuming {
+        private fun resume(
+            index: Int,
+            isAtEnd: Boolean = false,
+            unplayable: Set<Int> = emptySet(),
+        ) = resolveResume(index, isAtEnd, playability = List(QUEUE_SIZE) { it !in unplayable })
+
+        @Test
+        fun `continues the same track when it can still be played`() {
+            // Act
+            val resolution = resume(index = 2)
+
+            // Assert
+            assertThat(resolution).isEqualTo(SkipResolution.ContinueTrack(2))
+        }
+
+        @Test
+        fun `asks for a check when the playability of the track is unknown`() {
+            // Act
+            val resolution = resolveResume(index = 2, isAtEnd = false, playability = List(QUEUE_SIZE) { null })
+
+            // Assert
+            assertThat(resolution).isEqualTo(SkipResolution.NeedsCheck(2))
+        }
+
+        @Test
+        fun `enters the next playable track when the stopped one is gone`() {
+            // Act
+            val resolution = resume(index = 2, unplayable = setOf(2, 3))
+
+            // Assert
+            assertThat(resolution).isEqualTo(SkipResolution.EnterTrack(4))
+        }
+
+        @Test
+        fun `ends the queue at the last playable track when the last one is gone`() {
+            // Act
+            val resolution = resume(index = 4, unplayable = setOf(4))
+
+            // Assert
+            assertThat(resolution).isEqualTo(SkipResolution.EndQueue(3))
+        }
+
+        @Test
+        fun `enters the next track when it was stopped at its end`() {
+            // Act
+            val resolution = resume(index = 1, isAtEnd = true)
+
+            // Assert
+            assertThat(resolution).isEqualTo(SkipResolution.EnterTrack(2))
+        }
+
+        @Test
+        fun `ends the queue when the last track was stopped at its end`() {
+            // Act
+            val resolution = resume(index = 4, isAtEnd = true)
+
+            // Assert
+            assertThat(resolution).isEqualTo(SkipResolution.EndQueue(4))
+        }
+    }
+
+    @Nested
     inner class SingleSkip {
         @Test
         fun `moves to the following track when next is requested`() = assertPlays(index = 1, from = at(0), NEXT)

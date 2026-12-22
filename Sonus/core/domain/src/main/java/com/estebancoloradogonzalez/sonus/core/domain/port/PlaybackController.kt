@@ -6,7 +6,7 @@ import kotlinx.coroutines.flow.Flow
 /**
  * Port toward the Playback Engine (C-02) — the domain's only handle on transport (blueprint §3,
  * [RF-07]/[RF-13]). Implemented in `:app`/`:service:playback` over Media3 (ADR-002). Only the
- * operations required so far are declared; stop… arrive in later stories.
+ * operations required so far are declared.
  */
 interface PlaybackController {
     /**
@@ -22,9 +22,9 @@ interface PlaybackController {
      * Toggles the engine between `PLAYING` and `PAUSED` over the current track (`TRG-PLAY-02`, §5.1).
      * A pure switch: pausing stops emission immediately and persists the exact cut
      * (`resumeStatus=PAUSED`, `positionMs`, plus `PlaybackProgress` for `PODCAST`); resuming restarts
-     * from the persisted `positionMs` sub-second ([RNF-02]). A safe no-op when there is no active
-     * session (`IDLE`/`STOPPED`, Escenario 4). Reflected in real time on every surface (C1/C3) through
-     * [observeNowPlaying].
+     * from the persisted `positionMs` sub-second ([RNF-02]). A stopped session is resumed too (US-017
+     * RN-04). A safe no-op without a session or once the queue has ended. Reflected in real time on every
+     * surface (C1/C3) through [observeNowPlaying].
      */
     suspend fun togglePlayPause()
 
@@ -51,6 +51,13 @@ interface PlaybackController {
         positionMs: Long,
         playthroughId: Long,
     )
+
+    /**
+     * Stops playback and closes the session (`TRG-PLAY-06`, §5.1), keeping its track, position and queue so
+     * it can be resumed. Releases the audio and withdraws the system controls. Prevails over a track being
+     * prepared and over pending skips. A safe no-op when there is nothing to stop.
+     */
+    suspend fun stop()
 
     /** Real-time engine projection (`TRG-OBS-01`, §2.5). */
     fun observeNowPlaying(): Flow<NowPlayingState>

@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -28,16 +27,19 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.estebancoloradogonzalez.sonus.core.domain.model.NowPlayingState
 import com.estebancoloradogonzalez.sonus.core.domain.model.PlaybackStatus
+import com.estebancoloradogonzalez.sonus.core.domain.model.ToggleAction
+import com.estebancoloradogonzalez.sonus.core.domain.model.toToggleAction
 import com.estebancoloradogonzalez.sonus.feature.player.R
 
 /**
  * Full player screen (US-013 Escenario 1). Reached automatically when playback starts; shows the
  * current track's artwork placeholder, title, artist/album, the engine status, the progress bar (US-016) and
- * the transport controls (US-014/US-015).
+ * the transport controls (US-014/US-015/US-017).
  */
 @Composable
 fun FullPlayerScreen(
@@ -55,6 +57,7 @@ fun FullPlayerScreen(
                 onTogglePlayPause = viewModel::onTogglePlayPause,
                 onSkipToNext = viewModel::onSkipToNext,
                 onSkipToPrevious = viewModel::onSkipToPrevious,
+                onStop = viewModel::onStop,
                 seek =
                     SeekActions(
                         onStart = viewModel::onSeekStart,
@@ -104,7 +107,11 @@ private fun FullPlayerScaffold(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            ArtworkPlaceholder(title = state.currentTrack?.title)
+            // Takes the height left by the controls, so they fit on short screens.
+            ArtworkPlaceholder(
+                title = state.currentTrack?.title,
+                modifier = Modifier.weight(1f, fill = false),
+            )
             Text(
                 text = state.currentTrack?.title ?: stringResource(R.string.player_no_title),
                 style = MaterialTheme.typography.titleLarge,
@@ -122,6 +129,7 @@ private fun FullPlayerScaffold(
             )
             seekBar?.let { SeekBar(state = it, actions = actions.seek) }
             TransportControls(status = state.status, actions = actions)
+            StopButton(status = state.status, onClick = actions.onStop)
         }
     }
 }
@@ -131,6 +139,7 @@ private data class TransportActions(
     val onTogglePlayPause: () -> Unit,
     val onSkipToNext: () -> Unit,
     val onSkipToPrevious: () -> Unit,
+    val onStop: () -> Unit,
     val seek: SeekActions,
 )
 
@@ -148,7 +157,7 @@ private fun TransportControls(
         horizontalArrangement = Arrangement.spacedBy(24.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        SkipButton(
+        SecondaryButton(
             glyph = "⏮",
             description = stringResource(R.string.player_action_previous),
             enabled = skipControls.isPreviousEnabled,
@@ -157,7 +166,7 @@ private fun TransportControls(
         Box(modifier = Modifier.size(72.dp)) {
             PlayPauseButton(status = status, onClick = actions.onTogglePlayPause)
         }
-        SkipButton(
+        SecondaryButton(
             glyph = "⏭",
             description = stringResource(R.string.player_action_next),
             enabled = skipControls.isNextEnabled,
@@ -166,19 +175,38 @@ private fun TransportControls(
     }
 }
 
+/** Stop control (US-017), below the transport row and smaller than its buttons; hidden without a session. */
 @Composable
-private fun SkipButton(
+private fun StopButton(
+    status: PlaybackStatus,
+    onClick: () -> Unit,
+) {
+    if (status == PlaybackStatus.IDLE) {
+        return
+    }
+    SecondaryButton(
+        glyph = "■",
+        description = stringResource(R.string.player_action_stop),
+        enabled = status.canStop(),
+        onClick = onClick,
+        size = 48.dp,
+    )
+}
+
+@Composable
+private fun SecondaryButton(
     glyph: String,
     description: String,
     enabled: Boolean,
     onClick: () -> Unit,
+    size: Dp = 56.dp,
 ) {
     IconButton(
         onClick = onClick,
         enabled = enabled,
         modifier =
             Modifier
-                .size(56.dp)
+                .size(size)
                 .semantics { contentDescription = description },
     ) {
         Text(text = glyph, style = MaterialTheme.typography.headlineSmall)
@@ -187,16 +215,20 @@ private fun SkipButton(
 
 /**
  * Central play/pause control (US-014, `TRG-PLAY-02`). The glyph mirrors the observable
- * [PlaybackStatus]: `⏸` while playing/preparing, `▶` while paused. Shown only when there is an active
- * session — in `IDLE`/`STOPPED`/`ERROR` there is nothing to toggle (Escenario 4), so it is hidden.
+ * [PlaybackStatus]: `⏸` while playing/preparing, `▶` while paused or stopped. Hidden when there is nothing to
+ * toggle (Scenario 4), as resolved by [toToggleAction].
  */
 @Composable
 private fun PlayPauseButton(
     status: PlaybackStatus,
     onClick: () -> Unit,
 ) {
-    val glyph = playPauseGlyph(status) ?: return
-    val description = stringResource(playPauseDescription(status))
+    val (glyph, description) =
+        when (status.toToggleAction()) {
+            ToggleAction.PAUSE -> "⏸" to stringResource(R.string.player_action_pause)
+            ToggleAction.PLAY -> "▶" to stringResource(R.string.player_action_play)
+            ToggleAction.NONE -> return
+        }
     FilledIconButton(
         onClick = onClick,
         modifier =
@@ -208,26 +240,13 @@ private fun PlayPauseButton(
     }
 }
 
-private fun playPauseGlyph(status: PlaybackStatus): String? =
-    when (status) {
-        PlaybackStatus.PLAYING, PlaybackStatus.PREPARING -> "⏸"
-        PlaybackStatus.PAUSED -> "▶"
-        PlaybackStatus.IDLE, PlaybackStatus.STOPPED, PlaybackStatus.ERROR -> null
-    }
-
-private fun playPauseDescription(status: PlaybackStatus): Int =
-    when (status) {
-        PlaybackStatus.PLAYING, PlaybackStatus.PREPARING -> R.string.player_action_pause
-        else -> R.string.player_action_play
-    }
-
 @Composable
-private fun ArtworkPlaceholder(title: String?) {
+private fun ArtworkPlaceholder(
+    title: String?,
+    modifier: Modifier = Modifier,
+) {
     Surface(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .aspectRatio(1f),
+        modifier = modifier.aspectRatio(1f),
         shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surfaceVariant,
     ) {
@@ -254,6 +273,6 @@ private fun statusLabel(status: PlaybackStatus): Int =
         PlaybackStatus.PREPARING -> R.string.player_status_preparing
         PlaybackStatus.PLAYING -> R.string.player_status_playing
         PlaybackStatus.PAUSED -> R.string.player_status_paused
-        PlaybackStatus.STOPPED -> R.string.player_status_stopped
+        PlaybackStatus.STOPPED, PlaybackStatus.QUEUE_ENDED -> R.string.player_status_stopped
         PlaybackStatus.ERROR -> R.string.player_status_error
     }

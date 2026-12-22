@@ -13,8 +13,11 @@ class FakeActivePlaybackDao(
 ) : ActivePlaybackDao {
     val size: Int = contentTypes.size
 
+    /** Positions whose track was purged from the catalog, so it left the persisted queue. */
+    var purged: Set<Int> = emptySet()
+
     override suspend fun activeQueue(): List<ActivePlaybackItem> =
-        contentTypes.indices.map { index ->
+        contentTypes.indices.filter { it !in purged }.map { index ->
             ActivePlaybackItem(
                 queueItemId = queueItemId(index),
                 trackId = trackId(index),

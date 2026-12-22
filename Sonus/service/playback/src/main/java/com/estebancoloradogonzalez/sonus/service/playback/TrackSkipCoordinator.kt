@@ -3,15 +3,15 @@ package com.estebancoloradogonzalez.sonus.service.playback
 import com.estebancoloradogonzalez.sonus.core.domain.model.SkipDirection
 import com.estebancoloradogonzalez.sonus.core.domain.model.SkipOrigin
 import com.estebancoloradogonzalez.sonus.core.domain.model.SkipResolution
-import com.estebancoloradogonzalez.sonus.core.domain.model.isTrackEnd
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
  * Owns every change of track of the active session (US-015, [RF-07]/[RF-09]): skips requested by the
- * Listener from any surface, natural advance, failures and the end of the queue. Applies the pure
- * `resolveSkips` policy over a [SkipEngine] and keeps the durable session pointing at the current track
+ * Listener from any surface, natural advance, failures and the end of the queue. Also finds the track that
+ * plays when a stopped session is resumed (US-017). Applies the pure `resolveSkips` and `resolveResume`
+ * policies over a [SkipEngine] and keeps the durable session pointing at the current track
  * through [SessionPersistenceCoordinator].
  *
  * During a burst nothing sounds: candidates are prepared in silence and only the final track starts.
@@ -31,26 +31,25 @@ class TrackSkipCoordinator(
     /** Last queue position that proved to be playable. */
     private var lastReadyIndex: Int? = null
 
-    /** Keeps the earlier listening point of a track restarted by "previous" (US-015 RN-06). */
+    /** Whether leaving the current track keeps the listening point it already had. */
     val protection = ListeningPointProtection()
 
     /** Identifies the current run of a track: changes when the track changes or restarts, not on a seek. */
     var playthroughId = 0L
         private set
 
-    /** The queue was exhausted and the session is stopped at its last playable track. */
-    var isQueueEnded = false
-        private set
+    /** Whether the session is stopped or its queue has ended. */
+    val closure = SessionClosure()
 
     val isNavigating: Boolean
         get() = burst != null
 
-    /** Track the surfaces must show: the original one until the burst settles. */
-    val displayedIndex: Int
-        get() = burst?.origin?.index ?: engine.currentIndex
-
-    val displayedPositionMs: Long
-        get() = burst?.origin?.positionMs ?: engine.currentPositionMs
+    /** What the surfaces must show: the original track until the burst settles, or where it was stopped. */
+    val displayedPoint: PlaybackPoint
+        get() =
+            burst?.point
+                ?: closure.stoppedAt
+                ?: PlaybackPoint(engine.currentIndex, engine.currentPositionMs, engine.durationMs)
 
     /** Applies one skip; a no-op without a queue, or forward once the queue has ended. */
     fun skip(direction: SkipDirection) {
@@ -58,20 +57,22 @@ class TrackSkipCoordinator(
         when {
             engine.itemCount == 0 -> Unit
             active != null -> active.add(direction)
-            isQueueEnded && direction == SkipDirection.NEXT -> Unit
+            closure.isQueueEnded && direction == SkipDirection.NEXT -> Unit
             else -> startBurst(direction)
         }
     }
 
-    private fun startBurst(direction: SkipDirection) {
-        val origin = SkipOrigin(engine.currentIndex, engine.currentPositionMs, isQueueEnded)
-        val isReady = lastReadyIndex == origin.index
-        val isAtEnd = isTrackEnd(origin.positionMs, engine.durationMs)
+    /** Starts a burst with [direction], or resumes the stopped session when it is `null`. */
+    internal fun startBurst(direction: SkipDirection?) {
+        val point = displayedPoint
+        val origin = SkipOrigin(point.index, point.positionMs, closure.isQueueEnded)
+        // The file may have disappeared since the session was stopped, so it is checked again.
+        val isReady = lastReadyIndex == origin.index && closure.stoppedAt == null
         val cut =
             TrackCut(origin.index, origin.positionMs)
-                .takeIf { isReady && !isQueueEnded && !isAtEnd && !protection.covers(it) }
-        val started = SkipBurst(origin, cut, isOriginPlayable = isReady, engine, scope)
-        started.add(direction)
+                .takeIf { isReady && closure.isOpen && !point.isAtEnd && !protection.covers(it) }
+        val started = SkipBurst(origin, point, cut, isOriginPlayable = isReady, engine, scope)
+        direction?.let(started::add)
         // Set before touching the engine: the event it raises publishes the navigating state.
         burst = started
         engine.silence()
@@ -82,28 +83,26 @@ class TrackSkipCoordinator(
         val known = session.knownPlayability()
         val playability = List(engine.itemCount) { known.getOrNull(it) }
         var resolution: SkipResolution.Settled
-        var startPositionMs = 0L
+        var startPositionMs: Long
         do {
             resolution = active.awaitResolution(playability)
-            when (resolution) {
-                is SkipResolution.PlayTrack ->
-                    startPositionMs = session.persistSkip(resolution.index, resolution.fromStart, active.cut)
-                is SkipResolution.EndQueue -> session.persistQueueEnd(resolution.lastPlayableIndex, active.cut)
-            }
+            startPositionMs = session.persistDestination(resolution, active.origin, active.cut)
         } while (active.hasNewSkips)
         burst = null
         when (resolution) {
-            is SkipResolution.PlayTrack -> {
+            is SkipResolution.Playable -> {
                 val index = resolution.index
                 val play = active.playWhenSettled
                 registeredIndex = index
                 lastReadyIndex = index
-                playthroughId++
-                protection.release()
-                if (resolution.fromStart && play) {
+                if (resolution !is SkipResolution.ContinueTrack) {
+                    playthroughId++
+                    protection.release()
+                }
+                if (resolution is SkipResolution.PlayTrack && resolution.fromStart && play) {
                     protection.protect(index)
                 }
-                isQueueEnded = false
+                closure.reopen()
                 engine.start(index, startPositionMs, play)
                 if (!play) {
                     session.persistPause(startPositionMs, index)
@@ -117,8 +116,16 @@ class TrackSkipCoordinator(
         registeredIndex = index
         playthroughId++
         protection.release()
-        isQueueEnded = true
+        closure.endQueue()
         engine.finish(index)
+    }
+
+    /** Drops the burst in progress, if any, and returns the point it started from. */
+    internal fun abandonBurst(): PlaybackPoint? {
+        val abandoned = burst ?: return null
+        navigation?.cancel()
+        burst = null
+        return abandoned.point
     }
 
     /** The track at [index] is prepared and can be played. */
@@ -126,6 +133,9 @@ class TrackSkipCoordinator(
         val active = burst
         if (active != null) {
             active.completeCheck(index, isPlayable = true)
+            return
+        }
+        if (closure.stoppedAt != null) {
             return
         }
         lastReadyIndex = index
@@ -145,7 +155,7 @@ class TrackSkipCoordinator(
         val active = burst
         when {
             active != null -> active.completeCheck(index, isPlayable = false)
-            isQueueEnded -> Unit
+            !closure.isOpen -> Unit
             index + 1 < engine.itemCount -> engine.cue(index + 1)
             else -> onQueueCompleted(lastReadyIndex ?: index)
         }
@@ -156,23 +166,22 @@ class TrackSkipCoordinator(
         val active = burst
         when {
             active != null -> active.completeCheck(index, isPlayable = true)
-            !isQueueEnded -> {
+            closure.isOpen -> {
                 finishQueue(index)
-                scope.launch { session.persistQueueEnd(index, cut = null) }
+                scope.launch { session.persistStop(index, positionMs = 0L, cut = null) }
             }
         }
     }
 
-    /** Playback was resumed from any surface: the queue is no longer ended and a held burst will sound. */
-    fun onPlaybackResumed() {
-        isQueueEnded = false
-        burst?.playWhenSettled = true
-    }
-
-    /** A pause during a burst holds its destination; otherwise it takes over the protected listening point. */
-    fun onPauseRequested() {
-        burst?.playWhenSettled = false
-        protection.release()
+    /**
+     * Playing or pausing was requested from any surface. During a burst it decides whether its destination
+     * sounds. A pause takes over the protected listening point, unless the session is stopped.
+     */
+    fun onPlayRequestChanged(isRequested: Boolean) {
+        burst?.playWhenSettled = isRequested
+        if (!isRequested && (burst != null || closure.stoppedAt == null)) {
+            protection.release()
+        }
     }
 
     /** A new queue replaces the active one, starting at [startIndex]. */
@@ -183,7 +192,7 @@ class TrackSkipCoordinator(
         lastReadyIndex = null
         playthroughId++
         protection.release()
-        isQueueEnded = false
+        closure.reopen()
         engine.restoreSound()
     }
 }

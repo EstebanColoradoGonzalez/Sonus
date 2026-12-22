@@ -3,15 +3,14 @@ package com.estebancoloradogonzalez.sonus.service.playback
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
-import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.ActivePlaybackDao
 import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.PlaybackStateDao
 import com.estebancoloradogonzalez.sonus.core.domain.model.ToggleAction
 import com.estebancoloradogonzalez.sonus.core.domain.model.toToggleAction
 
 /**
  * Facade over the Media3 [Player] (ADR-002) that hosts the runtime side of the Playback Engine
- * (blueprint §3 C-02, [RF-07]). Operates on the [PersistingPlayer] wrapper, so pausing, skipping or
- * seeking from here behaves exactly like a C3 media button does. Hydrates the persisted session into the
+ * (blueprint §3 C-02, [RF-07]). Operates on the [PersistingPlayer] wrapper, so pausing, skipping,
+ * seeking or stopping from here behaves exactly like a C3 media button does. Hydrates the persisted session into the
  * player playlist, publishes the state through [NowPlayingPublisher] as the engine transitions, and
  * reports ready, failed and finished tracks to [TrackSkipCoordinator], which enforces **continuity over
  * correctness** (Invariant 6 / [RF-09]). Constructed by [PlaybackService] on the main thread so the
@@ -19,7 +18,7 @@ import com.estebancoloradogonzalez.sonus.core.domain.model.toToggleAction
  */
 class SonusPlayer(
     val player: Player,
-    private val activePlaybackDao: ActivePlaybackDao,
+    private val loadedQueue: LoadedQueue,
     private val playbackStateDao: PlaybackStateDao,
     private val publisher: NowPlayingPublisher,
     private val skips: TrackSkipCoordinator,
@@ -35,7 +34,7 @@ class SonusPlayer(
      * §5.1). A `PODCAST` start resumes from its persisted `positionMs` (Escenario 6).
      */
     suspend fun prepareAndPlayCurrentSession() {
-        val queue = activePlaybackDao.activeQueue()
+        val queue = loadedQueue.persisted()
         if (queue.isEmpty()) {
             return
         }
@@ -43,6 +42,7 @@ class SonusPlayer(
         val startIndex = queue.indexOfFirst { it.queueItemId == state?.currentQueueItemId }.coerceAtLeast(0)
         val startPositionMs = state?.positionMs ?: 0L
         val items = queue.map { MediaItem.fromUri(it.uri) }
+        loadedQueue.onLoaded(queue)
         skips.onSessionLoaded(startIndex)
         player.setMediaItems(items, startIndex, startPositionMs)
         player.prepare()
@@ -52,9 +52,10 @@ class SonusPlayer(
     /**
      * Toggles the engine between `PLAYING` and `PAUSED` over the current session (`TRG-PLAY-02`,
      * §5.1). The branch is resolved by the pure [toToggleAction] policy from the live status:
-     * pausing persists the cut through [PersistingPlayer.pause]; resuming just plays; with no active
-     * session it is a safe no-op (Escenario 4). Idempotent over the live state, so bursts converge to
-     * the final state without queueing intermediate transitions (coalescence, contract §4.1).
+     * pausing persists the cut through [PersistingPlayer.pause]; resuming just plays, also a stopped
+     * session (US-017 RN-04); with no session to resume it is a safe no-op (Scenario 4). Idempotent over
+     * the live state, so bursts converge to the final state without queueing intermediate transitions
+     * (coalescence, contract §4.1).
      */
     fun togglePlayPause() {
         when (publisher.status.toToggleAction()) {
@@ -76,6 +77,9 @@ class SonusPlayer(
         playthroughId: Long,
     ) = seeks.seek(positionMs, playthroughId)
 
+    /** Stops and closes the session (`TRG-PLAY-06`) through the path shared by every surface. */
+    fun stop() = player.stop()
+
     fun release() {
         player.release()
     }
@@ -95,10 +99,10 @@ class SonusPlayer(
                     reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS
             when {
                 playWhenReady -> {
-                    skips.onPlaybackResumed()
+                    skips.onPlayRequestChanged(isRequested = true)
                     seeks.onPlaybackResumed()
                 }
-                isInterruption && skips.isNavigating -> skips.onPauseRequested()
+                isInterruption && skips.isNavigating -> skips.onPlayRequestChanged(isRequested = false)
             }
         }
 
@@ -108,6 +112,9 @@ class SonusPlayer(
         ) {
             if (events.containsAny(Player.EVENT_PLAYBACK_STATE_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION)) {
                 reportTrackProgress()
+            }
+            if (player.isPlaying && !skips.isNavigating) {
+                skips.protection.onSounding(Playthrough(skips.playthroughId, player.currentMediaItemIndex))
             }
             publisher.publish()
         }

@@ -53,8 +53,8 @@ Las épicas siguen el orden cronológico de la relación del Oyente con su bibli
 - **[US-013]** Reproducir un contexto y construir la cola -> `./US-013_reproducir_contexto/historia.md` | **Estado:** `Lista para Revisión`
 - **[US-014]** Alternar reproducción / pausa -> `./US-014-play-pausa/historia.md` | **Estado:** `Lista para Revisión`
 - **[US-015]** Avanzar y retroceder de pista (siguiente / anterior) -> `./US-015-siguiente-anterior/historia.md` | **Estado:** `Lista para Revisión`
-- **[US-016]** Buscar posición dentro de la pista (seek) -> `./US-016_seek.md` | **Estado:** `Todo`
-- **[US-017]** Detener la reproducción -> `./US-017_detener.md` | **Estado:** `Todo`
+- **[US-016]** Buscar posición dentro de la pista (seek) -> `./US-016-buscar-posicion-pista/historia.md` | **Estado:** `Lista para Revisión`
+- **[US-017]** Detener la reproducción -> `./US-017-detener-reproduccion/historia.md` | **Estado:** `Borrador (PO)`
 - **[US-018]** Alternar el modo de repetición (OFF / ONE / ALL) -> `./US-018_modo_repeticion.md` | **Estado:** `Todo`
 - **[US-019]** Alternar el modo aleatorio reversible (shuffle) -> `./US-019_shuffle_reversible.md` | **Estado:** `Todo`
 - **[US-020]** Encolar pistas (reproducir a continuación / añadir al final) -> `./US-020_encolar_pistas.md` | **Estado:** `Todo`

@@ -6,10 +6,16 @@ import org.junit.jupiter.api.Test
 
 class SkipControlsTest {
     @Test
-    fun `enables both controls when there is a session in progress`() {
+    fun `enables both controls when there is a session in progress or stopped`() {
         // Arrange
         val inProgress =
-            listOf(PlaybackStatus.PLAYING, PlaybackStatus.PAUSED, PlaybackStatus.PREPARING, PlaybackStatus.ERROR)
+            listOf(
+                PlaybackStatus.PLAYING,
+                PlaybackStatus.PAUSED,
+                PlaybackStatus.PREPARING,
+                PlaybackStatus.ERROR,
+                PlaybackStatus.STOPPED,
+            )
 
         // Act
         val controls = inProgress.map { it.toSkipControls() }.distinct()
@@ -21,7 +27,7 @@ class SkipControlsTest {
     @Test
     fun `disables next when the queue has ended`() {
         // Act
-        val controls = PlaybackStatus.STOPPED.toSkipControls()
+        val controls = PlaybackStatus.QUEUE_ENDED.toSkipControls()
 
         // Assert
         assertThat(controls).isEqualTo(SkipControls(isPreviousEnabled = true, isNextEnabled = false))

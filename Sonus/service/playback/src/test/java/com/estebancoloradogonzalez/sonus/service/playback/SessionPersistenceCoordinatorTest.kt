@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test
 class SessionPersistenceCoordinatorTest {
     private val queue = listOf(ContentType.MUSIC, ContentType.PODCAST)
     private val repository = FakeSessionRepository()
-    private val session = SessionPersistenceCoordinator(FakeActivePlaybackDao(queue), repository)
+    private val session = SessionPersistenceCoordinator(LoadedQueue(FakeActivePlaybackDao(queue)), repository)
 
     @Test
     fun `keeps the paused position when the pause follows a track change`() =
@@ -85,7 +85,7 @@ class SessionPersistenceCoordinatorTest {
             val dao = FakeActivePlaybackDao(queue, unsupported = setOf(0))
 
             // Act
-            val playability = SessionPersistenceCoordinator(dao, repository).knownPlayability()
+            val playability = SessionPersistenceCoordinator(LoadedQueue(dao), repository).knownPlayability()
 
             // Assert
             assertThat(playability).containsExactly(false, null).inOrder()

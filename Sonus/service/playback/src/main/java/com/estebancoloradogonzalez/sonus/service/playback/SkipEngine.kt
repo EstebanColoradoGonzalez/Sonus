@@ -1,7 +1,7 @@
 package com.estebancoloradogonzalez.sonus.service.playback
 
 /**
- * What [TrackSkipCoordinator] and [TrackSeekCoordinator] need from the audio engine. Keeps their
+ * What the coordinators of tracks, seeks and stops need from the audio engine. Keeps their
  * orchestration independent from Media3 so it can be verified on the JVM (coding-standards §5.3). Main thread only.
  */
 interface SkipEngine {
@@ -41,6 +41,12 @@ interface SkipEngine {
         positionMs: Long,
         play: Boolean,
     )
+
+    /**
+     * Stops with sound restored, releasing the audio output and everything loaded but the queue. The engine
+     * stays idle until it is moved to a track.
+     */
+    fun stop()
 
     /** Stops playback with sound restored, leaving the engine at the start of [index]. */
     fun finish(index: Int)

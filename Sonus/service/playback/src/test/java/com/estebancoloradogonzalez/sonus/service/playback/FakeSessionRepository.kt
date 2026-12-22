@@ -43,13 +43,14 @@ class FakeSessionRepository(
         this.positionMs = positionMs
     }
 
-    override suspend fun persistQueueEnd(
+    override suspend fun persistStopped(
         queueItemId: Long,
-        abandonedPodcast: ResumeMarker?,
+        positionMs: Long,
+        podcastMarker: ResumeMarker?,
     ) {
-        save(abandonedPodcast)
+        save(podcastMarker)
         currentQueueItemId = queueItemId
-        positionMs = 0
+        this.positionMs = positionMs
         resumeStatus = ResumeStatus.STOPPED
     }
 

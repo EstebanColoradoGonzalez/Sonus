@@ -8,6 +8,7 @@ import com.estebancoloradogonzalez.sonus.core.domain.usecase.ObserveNowPlayingUs
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.SeekToUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.SkipToNextUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.SkipToPreviousUseCase
+import com.estebancoloradogonzalez.sonus.core.domain.usecase.StopPlaybackUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.TogglePlayPauseUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.delay
@@ -24,11 +25,11 @@ import kotlin.math.abs
 
 /**
  * Drives the full player screen (US-013 `TRG-OBS-01` + US-014 `TRG-PLAY-02` + US-015
- * `TRG-PLAY-03`/`04` + US-016 `TRG-PLAY-05`). Projects the real-time [NowPlayingState] from the Playback
- * Engine as immutable state and relays the Listener's transport intentions; holds no business rule nor
- * I/O — both are delegated to use cases (blueprint §3 C-01). The no-op guard and the session persistence
- * live in the engine, not here. The seek in progress is transient UI state: the engine only hears about it
- * when the Listener releases the bar.
+ * `TRG-PLAY-03`/`04` + US-016 `TRG-PLAY-05` + US-017 `TRG-PLAY-06`). Projects the real-time
+ * [NowPlayingState] from the Playback Engine as immutable state and relays the Listener's transport
+ * intentions; holds no business rule nor I/O — both are delegated to use cases (blueprint §3 C-01). The no-op
+ * guard and the session persistence live in the engine, not here. The seek in progress is transient UI state:
+ * the engine only hears about it when the Listener releases the bar.
  */
 @HiltViewModel
 class PlayerViewModel
@@ -39,6 +40,7 @@ class PlayerViewModel
         private val skipToNext: SkipToNextUseCase,
         private val skipToPrevious: SkipToPreviousUseCase,
         private val seekTo: SeekToUseCase,
+        private val stopPlayback: StopPlaybackUseCase,
     ) : ViewModel() {
         private val pendingSeek = MutableStateFlow<PendingSeek?>(null)
 
@@ -73,6 +75,11 @@ class PlayerViewModel
         /** Relays the Listener's "previous" tap to the engine (`TRG-PLAY-04`). */
         fun onSkipToPrevious() {
             viewModelScope.launch { skipToPrevious() }
+        }
+
+        /** Relays the Listener's "stop" tap to the engine (`TRG-PLAY-06`). */
+        fun onStop() {
+            viewModelScope.launch { stopPlayback() }
         }
 
         /** The Listener touched the bar at [positionMs]; ignored while it is not available. */

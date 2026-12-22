@@ -9,7 +9,8 @@ package com.estebancoloradogonzalez.sonus.core.domain.model
  * - [PREPARING]: decoding/initializing the stream before sound is emitted ([RNF-02]).
  * - [PLAYING]: emitting the audio stream to the hardware.
  * - [PAUSED]: paused by the Listener, focus loss, or peripheral disconnect.
- * - [STOPPED]: explicitly stopped by the Listener; session closed.
+ * - [STOPPED]: explicitly stopped by the Listener; session closed, but it can be resumed (US-017).
+ * - [QUEUE_ENDED]: no track is left to play; the session stays at the start of the last one (US-015).
  * - [ERROR]: unrecoverable failure of the current track; triggers auto-skip ([RF-09]).
  */
 enum class PlaybackStatus {
@@ -18,5 +19,6 @@ enum class PlaybackStatus {
     PLAYING,
     PAUSED,
     STOPPED,
+    QUEUE_ENDED,
     ERROR,
 }

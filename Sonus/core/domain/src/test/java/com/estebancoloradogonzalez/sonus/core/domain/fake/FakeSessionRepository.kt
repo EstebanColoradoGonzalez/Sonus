@@ -22,7 +22,7 @@ class FakeSessionRepository(
     var pausedPodcastTrackId: Long? = null
 
     var currentQueueItemId: Long? = null
-    var endedQueueItemId: Long? = null
+    var stoppedQueueItemId: Long? = null
 
     override suspend fun resumePositionMsFor(trackId: Long): Long = resumeMarkers[trackId] ?: 0L
 
@@ -54,10 +54,11 @@ class FakeSessionRepository(
         currentQueueItemId = queueItemId
     }
 
-    override suspend fun persistQueueEnd(
+    override suspend fun persistStopped(
         queueItemId: Long,
-        abandonedPodcast: ResumeMarker?,
+        positionMs: Long,
+        podcastMarker: ResumeMarker?,
     ) {
-        endedQueueItemId = queueItemId
+        stoppedQueueItemId = queueItemId
     }
 }

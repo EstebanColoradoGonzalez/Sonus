@@ -13,6 +13,7 @@ import com.estebancoloradogonzalez.sonus.core.domain.usecase.ObserveNowPlayingUs
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.SeekToUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.SkipToNextUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.SkipToPreviousUseCase
+import com.estebancoloradogonzalez.sonus.core.domain.usecase.StopPlaybackUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.TogglePlayPauseUseCase
 import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
@@ -41,6 +42,7 @@ class PlayerViewModelTest {
     private val skipToNext = mockk<SkipToNextUseCase>(relaxed = true)
     private val skipToPrevious = mockk<SkipToPreviousUseCase>(relaxed = true)
     private val seekTo = mockk<SeekToUseCase>(relaxed = true)
+    private val stopPlayback = mockk<StopPlaybackUseCase>(relaxed = true)
     private val dispatcher = UnconfinedTestDispatcher()
 
     @BeforeEach
@@ -152,6 +154,20 @@ class PlayerViewModelTest {
 
             // Assert
             coVerify(exactly = 1) { skipToPrevious() }
+        }
+
+    @Test
+    fun `stops the engine when stop is tapped`() =
+        runTest {
+            // Arrange
+            every { observeNowPlaying() } returns emptyFlow()
+            val viewModel = playerViewModel()
+
+            // Act
+            viewModel.onStop()
+
+            // Assert
+            coVerify(exactly = 1) { stopPlayback() }
         }
 
     @Nested
@@ -270,6 +286,22 @@ class PlayerViewModelTest {
             }
 
         @Test
+        fun `moves nothing when playback is stopped during the drag`() =
+            whileObserved { viewModel ->
+                // Arrange
+                viewModel.onSeekStart(80_000)
+                viewModel.onSeekMove(148_000)
+
+                // Act
+                engine.value = playing.copy(status = PlaybackStatus.STOPPED, isSeekable = false)
+                viewModel.onSeekRelease()
+
+                // Assert
+                assertThat(expectMostRecentItem()).isEqualTo(SeekBarUiState(74_000, 222_000, isEnabled = false))
+                coVerify(exactly = 0) { seekTo(any()) }
+            }
+
+        @Test
         fun `moves nothing when the gesture is interrupted`() =
             whileObserved { viewModel ->
                 // Arrange
@@ -309,5 +341,5 @@ class PlayerViewModelTest {
     }
 
     private fun playerViewModel() =
-        PlayerViewModel(observeNowPlaying, togglePlayPause, skipToNext, skipToPrevious, seekTo)
+        PlayerViewModel(observeNowPlaying, togglePlayPause, skipToNext, skipToPrevious, seekTo, stopPlayback)
 }

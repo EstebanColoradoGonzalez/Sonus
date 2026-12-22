@@ -38,6 +38,8 @@ class ServicePlaybackController
 
         override suspend fun skipToPrevious() = send(PlaybackService.ACTION_SKIP_TO_PREVIOUS)
 
+        override suspend fun stop() = send(PlaybackService.ACTION_STOP)
+
         override suspend fun seekTo(
             positionMs: Long,
             playthroughId: Long,

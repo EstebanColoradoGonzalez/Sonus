@@ -48,9 +48,19 @@ class SeekBarUiStateTest {
     }
 
     @Test
+    fun `is disabled at the saved position when the session is stopped`() {
+        // Act
+        val bar = playing.copy(status = PlaybackStatus.STOPPED, isSeekable = false).toSeekBarUiState()
+
+        // Assert
+        assertThat(bar).isEqualTo(SeekBarUiState(74_000, 222_000, isEnabled = false))
+        assertThat(bar?.fraction).isGreaterThan(0f)
+    }
+
+    @Test
     fun `is disabled at the start when the queue ended or the track failed`() {
         // Arrange
-        val statuses = listOf(PlaybackStatus.STOPPED, PlaybackStatus.ERROR)
+        val statuses = listOf(PlaybackStatus.QUEUE_ENDED, PlaybackStatus.ERROR)
 
         // Act
         val bars = statuses.map { playing.copy(status = it).toSeekBarUiState() }

@@ -3,6 +3,7 @@ package com.estebancoloradogonzalez.sonus.service.playback
 import com.estebancoloradogonzalez.sonus.core.domain.model.SkipDirection
 import com.estebancoloradogonzalez.sonus.core.domain.model.SkipOrigin
 import com.estebancoloradogonzalez.sonus.core.domain.model.SkipResolution
+import com.estebancoloradogonzalez.sonus.core.domain.model.resolveResume
 import com.estebancoloradogonzalez.sonus.core.domain.model.resolveSkips
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -12,12 +13,14 @@ import kotlinx.coroutines.launch
 
 /**
  * One burst of consecutive skips (US-015 RN-05, contract §4.1), from the first tap until its destination
- * starts. Accumulates the taps and finds out where they lead, checking in silence the tracks whose
- * playability is unknown. [cut] is the point where the original track was left, when it must be kept as
- * its listening point.
+ * starts; without any skip, it resumes the session stopped at [point] (US-017 RN-04). Accumulates the taps and
+ * finds out where they lead, checking in silence the tracks whose playability is unknown. [cut] is the point
+ * where the original track was left, when it must be kept as its listening point. [point] is what the surfaces
+ * show meanwhile.
  */
 internal class SkipBurst(
     val origin: SkipOrigin,
+    val point: PlaybackPoint,
     val cut: TrackCut?,
     isOriginPlayable: Boolean,
     private val engine: SkipEngine,
@@ -56,7 +59,7 @@ internal class SkipBurst(
         while (true) {
             resolvedSkips = skips.size
             val playability = known.mapIndexed { index, isPlayable -> checks[index] ?: isPlayable }
-            when (val resolution = resolveSkips(origin, skips, playability)) {
+            when (val resolution = resolve(playability)) {
                 is SkipResolution.NeedsCheck -> checks[resolution.index] = check(resolution.index)
                 is SkipResolution.Settled -> {
                     quietWindow?.join()
@@ -67,6 +70,13 @@ internal class SkipBurst(
             }
         }
     }
+
+    private fun resolve(playability: List<Boolean?>): SkipResolution =
+        if (skips.isEmpty()) {
+            resolveResume(origin.index, point.isAtEnd, playability)
+        } else {
+            resolveSkips(origin, skips, playability)
+        }
 
     private suspend fun check(index: Int): Boolean {
         val check = PendingCheck(index)

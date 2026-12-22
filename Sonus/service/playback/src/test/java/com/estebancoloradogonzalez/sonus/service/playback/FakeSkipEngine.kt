@@ -13,6 +13,10 @@ class FakeSkipEngine(
         get() = isPlaying
     var isSilent: Boolean = false
     var isPlaying: Boolean = true
+
+    /** Nothing is loaded but the queue, as after a stop. */
+    var isIdle: Boolean = false
+        private set
     var onCued: (Int) -> Unit = {}
 
     /** Every start with sound, as `index to positionMs`. */
@@ -55,6 +59,13 @@ class FakeSkipEngine(
         started += index to positionMs
     }
 
+    override fun stop() {
+        isIdle = true
+        isReady = false
+        isSilent = false
+        isPlaying = false
+    }
+
     override fun finish(index: Int) {
         moveTo(index, positionMs = 0)
         isSilent = false
@@ -65,6 +76,7 @@ class FakeSkipEngine(
         index: Int,
         positionMs: Long,
     ) {
+        isIdle = false
         currentIndex = index
         currentPositionMs = positionMs
     }
