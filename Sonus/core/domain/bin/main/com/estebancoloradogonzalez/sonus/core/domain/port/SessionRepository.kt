@@ -1,0 +1,42 @@
+package com.estebancoloradogonzalez.sonus.core.domain.port
+
+import com.estebancoloradogonzalez.sonus.core.domain.model.QueueEntry
+import com.estebancoloradogonzalez.sonus.core.domain.model.TrackId
+
+/**
+ * Durable session state port (`PlaybackState`/`QueueItem`/`PlaybackProgress`, [RF-14]/[RNF-05]).
+ * Keeps the Playback Engine from touching DAOs directly (blueprint §3). Implemented in `:core:data`
+ * over Room.
+ */
+interface SessionRepository {
+    /**
+     * Resume marker for a track, or `0` if there is none. Only `PODCAST` tracks ever have one
+     * (US-013 Escenario 6, `PlaybackProgress`).
+     */
+    suspend fun resumePositionMsFor(trackId: TrackId): Long
+
+    /**
+     * Replaces the active queue with [entries] in a **single transaction** (Escenario 7): purges the
+     * previous `QueueItem` rows and inserts the new ones preserving the double order (`[F-3]`/`[F-8]`),
+     * then points `PlaybackState.currentQueueItemId` at the inserted item whose `playbackPosition` is
+     * [startPlaybackPosition] (`[F-2]`) and sets `positionMs` to [startPositionMs]. `resumeStatus`
+     * is left untouched (no autoplay decision is taken here, [RNF-05]).
+     */
+    suspend fun replaceActiveQueue(
+        entries: List<QueueEntry>,
+        startPlaybackPosition: Int,
+        startPositionMs: Long,
+    )
+
+    /**
+     * Persists the exact cut when the Listener pauses (`TRG-PLAY-02`, §5.1, Escenario 5): sets
+     * `PlaybackState.resumeStatus = PAUSED` and `positionMs` = [positionMs], leaving the queue pointer
+     * and repeat/shuffle untouched. When [podcastTrackId] is non-null (the current track is `PODCAST`)
+     * it also upserts that track's `PlaybackProgress` marker to [positionMs]. Both writes happen in a
+     * single transaction so the resumable state is always consistent ([RNF-05]).
+     */
+    suspend fun persistPause(
+        positionMs: Long,
+        podcastTrackId: TrackId?,
+    )
+}

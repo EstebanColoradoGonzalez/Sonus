@@ -8,6 +8,7 @@ import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.ActivePlaybackDao
 import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.PlaybackStateDao
+import com.estebancoloradogonzalez.sonus.core.domain.port.SessionRepository
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -34,6 +35,9 @@ class PlaybackService : MediaSessionService() {
     @Inject
     lateinit var nowPlayingBus: NowPlayingBus
 
+    @Inject
+    lateinit var sessionRepository: SessionRepository
+
     private val scope = CoroutineScope(Dispatchers.Main.immediate + SupervisorJob())
     private var mediaSession: MediaSession? = null
     private var sonusPlayer: SonusPlayer? = null
@@ -51,8 +55,12 @@ class PlaybackService : MediaSessionService() {
                 .setAudioAttributes(audioAttributes, true)
                 .setHandleAudioBecomingNoisy(true)
                 .build()
-        sonusPlayer = SonusPlayer(exoPlayer, activePlaybackDao, playbackStateDao, nowPlayingBus, scope)
-        mediaSession = MediaSession.Builder(this, exoPlayer).build()
+        // Wrap the engine so a pause from any surface (C1 toggle or C3 media button routed by the
+        // MediaSession) persists the exact cut through a single point (`TRG-PLAY-02`, §5.1).
+        val persister = PauseStatePersister(activePlaybackDao, sessionRepository)
+        val persistingPlayer = PersistingPlayer(exoPlayer, persister, scope)
+        sonusPlayer = SonusPlayer(persistingPlayer, activePlaybackDao, playbackStateDao, nowPlayingBus, scope)
+        mediaSession = MediaSession.Builder(this, persistingPlayer).build()
     }
 
     override fun onStartCommand(
@@ -60,8 +68,9 @@ class PlaybackService : MediaSessionService() {
         flags: Int,
         startId: Int,
     ): Int {
-        if (intent?.action == ACTION_PLAY_CURRENT) {
-            scope.launch { sonusPlayer?.prepareAndPlayCurrentSession() }
+        when (intent?.action) {
+            ACTION_PLAY_CURRENT -> scope.launch { sonusPlayer?.prepareAndPlayCurrentSession() }
+            ACTION_TOGGLE_PLAY_PAUSE -> sonusPlayer?.togglePlayPause()
         }
         return super.onStartCommand(intent, flags, startId)
     }
@@ -79,5 +88,7 @@ class PlaybackService : MediaSessionService() {
 
     companion object {
         const val ACTION_PLAY_CURRENT = "com.estebancoloradogonzalez.sonus.service.playback.action.PLAY_CURRENT"
+        const val ACTION_TOGGLE_PLAY_PAUSE =
+            "com.estebancoloradogonzalez.sonus.service.playback.action.TOGGLE_PLAY_PAUSE"
     }
 }

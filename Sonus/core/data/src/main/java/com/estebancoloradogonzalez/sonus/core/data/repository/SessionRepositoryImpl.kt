@@ -5,8 +5,10 @@ import com.estebancoloradogonzalez.sonus.core.data.local.room.SonusDatabase
 import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.PlaybackProgressDao
 import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.PlaybackStateDao
 import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.QueueDao
+import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.PlaybackProgress
 import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.QueueItem
 import com.estebancoloradogonzalez.sonus.core.domain.model.QueueEntry
+import com.estebancoloradogonzalez.sonus.core.domain.model.ResumeStatus
 import com.estebancoloradogonzalez.sonus.core.domain.port.SessionRepository
 import javax.inject.Inject
 
@@ -46,6 +48,18 @@ class SessionRepositoryImpl
                 val startIndex = entries.indexOfFirst { it.playbackPosition == startPlaybackPosition }
                 val startQueueItemId = insertedIds.getOrNull(startIndex)
                 playbackStateDao.updatePointer(queueItemId = startQueueItemId, positionMs = startPositionMs)
+            }
+        }
+
+        override suspend fun persistPause(
+            positionMs: Long,
+            podcastTrackId: Long?,
+        ) {
+            database.withTransaction {
+                playbackStateDao.markPaused(resumeStatus = ResumeStatus.PAUSED, positionMs = positionMs)
+                podcastTrackId?.let { trackId ->
+                    playbackProgressDao.upsert(PlaybackProgress(trackId = trackId, positionMs = positionMs))
+                }
             }
         }
     }

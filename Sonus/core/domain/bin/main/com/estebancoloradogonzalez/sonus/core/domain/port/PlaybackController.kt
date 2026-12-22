@@ -1,0 +1,33 @@
+package com.estebancoloradogonzalez.sonus.core.domain.port
+
+import com.estebancoloradogonzalez.sonus.core.domain.model.NowPlayingState
+import kotlinx.coroutines.flow.Flow
+
+/**
+ * Port toward the Playback Engine (C-02) — the domain's only handle on transport (blueprint §3,
+ * [RF-07]/[RF-13]). Implemented in `:app`/`:service:playback` over Media3 (ADR-002). Only the
+ * operations required so far are declared; play/pause, next/prev, seek, stop… arrive in US-014+.
+ */
+interface PlaybackController {
+    /**
+     * Prepares and starts playback of the current session (the queue and pointer already persisted by
+     * [SessionRepository]). Transition `IDLE/STOPPED → PREPARING → PLAYING`, sub-second ([RNF-02],
+     * §5.1). When the current track is `PODCAST` with a resume marker, playback starts from the
+     * persisted `positionMs` (Escenario 6); tracks that turn out non-`AVAILABLE` are auto-skipped
+     * ([RF-09], Escenario 10).
+     */
+    suspend fun prepareAndPlay()
+
+    /**
+     * Toggles the engine between `PLAYING` and `PAUSED` over the current track (`TRG-PLAY-02`, §5.1).
+     * A pure switch: pausing stops emission immediately and persists the exact cut
+     * (`resumeStatus=PAUSED`, `positionMs`, plus `PlaybackProgress` for `PODCAST`); resuming restarts
+     * from the persisted `positionMs` sub-second ([RNF-02]). A safe no-op when there is no active
+     * session (`IDLE`/`STOPPED`, Escenario 4). Reflected in real time on every surface (C1/C3) through
+     * [observeNowPlaying].
+     */
+    suspend fun togglePlayPause()
+
+    /** Real-time engine projection (`TRG-OBS-01`, §2.5). */
+    fun observeNowPlaying(): Flow<NowPlayingState>
+}

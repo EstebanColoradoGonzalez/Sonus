@@ -7,7 +7,10 @@ import com.estebancoloradogonzalez.sonus.core.domain.model.RepeatMode
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackAvailability
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackView
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.ObserveNowPlayingUseCase
+import com.estebancoloradogonzalez.sonus.core.domain.usecase.TogglePlayPauseUseCase
 import com.google.common.truth.Truth.assertThat
+import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
@@ -26,6 +29,7 @@ import org.junit.jupiter.api.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class PlayerViewModelTest {
     private val observeNowPlaying = mockk<ObserveNowPlayingUseCase>()
+    private val togglePlayPause = mockk<TogglePlayPauseUseCase>(relaxed = true)
     private val dispatcher = UnconfinedTestDispatcher()
 
     @BeforeEach
@@ -71,7 +75,7 @@ class PlayerViewModelTest {
                     queueSize = 3,
                 )
             every { observeNowPlaying() } returns flowOf(state)
-            val viewModel = PlayerViewModel(observeNowPlaying)
+            val viewModel = PlayerViewModel(observeNowPlaying, togglePlayPause)
 
             // Act — a subscriber activates the WhileSubscribed stream
             backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
@@ -87,9 +91,24 @@ class PlayerViewModelTest {
             every { observeNowPlaying() } returns emptyFlow()
 
             // Act
-            val viewModel = PlayerViewModel(observeNowPlaying)
+            val viewModel = PlayerViewModel(observeNowPlaying, togglePlayPause)
 
             // Assert
             assertThat(viewModel.uiState.value).isEqualTo(NowPlayingState.IDLE)
+        }
+
+    @Test
+    fun `relays the play pause tap to the engine`() =
+        runTest {
+            // Arrange
+            every { observeNowPlaying() } returns emptyFlow()
+            coEvery { togglePlayPause() } returns Unit
+            val viewModel = PlayerViewModel(observeNowPlaying, togglePlayPause)
+
+            // Act
+            viewModel.onTogglePlayPause()
+
+            // Assert
+            coVerify(exactly = 1) { togglePlayPause() }
         }
 }

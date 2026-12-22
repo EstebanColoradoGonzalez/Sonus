@@ -16,6 +16,10 @@ class FakeSessionRepository(
     var replacedStartPlaybackPosition: Int? = null
     var replacedStartPositionMs: Long? = null
 
+    var persistPauseCallCount: Int = 0
+    var pausedPositionMs: Long? = null
+    var pausedPodcastTrackId: Long? = null
+
     override suspend fun resumePositionMsFor(trackId: Long): Long = resumeMarkers[trackId] ?: 0L
 
     override suspend fun replaceActiveQueue(
@@ -27,5 +31,14 @@ class FakeSessionRepository(
         replacedEntries = entries
         replacedStartPlaybackPosition = startPlaybackPosition
         replacedStartPositionMs = startPositionMs
+    }
+
+    override suspend fun persistPause(
+        positionMs: Long,
+        podcastTrackId: Long?,
+    ) {
+        persistPauseCallCount++
+        pausedPositionMs = positionMs
+        pausedPodcastTrackId = podcastTrackId
     }
 }

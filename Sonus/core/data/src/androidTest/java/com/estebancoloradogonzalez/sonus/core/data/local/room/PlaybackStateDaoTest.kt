@@ -71,4 +71,19 @@ class PlaybackStateDaoTest {
             assertThat(state.repeatMode).isEqualTo(RepeatMode.OFF)
             assertThat(state.resumeStatus).isEqualTo(ResumeStatus.STOPPED)
         }
+
+    @Test
+    fun markPausedPersistsResumeStateAndPositionKeepingPointerAndMode() =
+        runTest {
+            dao.updatePointer(queueItemId = 7, positionMs = 10_000)
+
+            dao.markPaused(resumeStatus = ResumeStatus.PAUSED, positionMs = 88_000)
+
+            val state = dao.get()!!
+            assertThat(state.resumeStatus).isEqualTo(ResumeStatus.PAUSED)
+            assertThat(state.positionMs).isEqualTo(88_000L)
+            assertThat(state.currentQueueItemId).isEqualTo(7L)
+            assertThat(state.repeatMode).isEqualTo(RepeatMode.OFF)
+            assertThat(state.shuffleEnabled).isFalse()
+        }
 }

@@ -7,6 +7,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.PlaybackProgressDao
+import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.PlaybackProgress
 import com.estebancoloradogonzalez.sonus.core.data.local.room.migration.CATALOG_SENTINEL_SEED
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.test.runTest
@@ -56,6 +57,22 @@ class PlaybackProgressDaoTest {
     fun returnsNullForTrackWithoutMarker() =
         runTest {
             assertThat(dao.positionMsFor(trackId = 2)).isNull()
+        }
+
+    @Test
+    fun upsertInsertsMarkerForTrackWithoutOne() =
+        runTest {
+            dao.upsert(PlaybackProgress(trackId = 2, positionMs = 15_000))
+
+            assertThat(dao.positionMsFor(trackId = 2)).isEqualTo(15_000L)
+        }
+
+    @Test
+    fun upsertReplacesTheExistingMarker() =
+        runTest {
+            dao.upsert(PlaybackProgress(trackId = 1, positionMs = 99_000))
+
+            assertThat(dao.positionMsFor(trackId = 1)).isEqualTo(99_000L)
         }
 
     private companion object {

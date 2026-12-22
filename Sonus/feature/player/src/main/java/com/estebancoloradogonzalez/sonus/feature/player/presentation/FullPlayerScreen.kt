@@ -8,8 +8,10 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -21,6 +23,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -40,13 +44,19 @@ fun FullPlayerScreen(
     viewModel: PlayerViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsState()
-    FullPlayerScaffold(state = state, modifier = modifier, onNavigateBack = onNavigateBack)
+    FullPlayerScaffold(
+        state = state,
+        onTogglePlayPause = viewModel::onTogglePlayPause,
+        modifier = modifier,
+        onNavigateBack = onNavigateBack,
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun FullPlayerScaffold(
     state: NowPlayingState,
+    onTogglePlayPause: () -> Unit,
     onNavigateBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -93,9 +103,46 @@ private fun FullPlayerScaffold(
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.primary,
             )
+            PlayPauseButton(status = state.status, onClick = onTogglePlayPause)
         }
     }
 }
+
+/**
+ * Central play/pause control (US-014, `TRG-PLAY-02`). The glyph mirrors the observable
+ * [PlaybackStatus]: `⏸` while playing/preparing, `▶` while paused. Shown only when there is an active
+ * session — in `IDLE`/`STOPPED`/`ERROR` there is nothing to toggle (Escenario 4), so it is hidden.
+ */
+@Composable
+private fun PlayPauseButton(
+    status: PlaybackStatus,
+    onClick: () -> Unit,
+) {
+    val glyph = playPauseGlyph(status) ?: return
+    val description = stringResource(playPauseDescription(status))
+    FilledIconButton(
+        onClick = onClick,
+        modifier =
+            Modifier
+                .size(72.dp)
+                .semantics { contentDescription = description },
+    ) {
+        Text(text = glyph, style = MaterialTheme.typography.headlineMedium)
+    }
+}
+
+private fun playPauseGlyph(status: PlaybackStatus): String? =
+    when (status) {
+        PlaybackStatus.PLAYING, PlaybackStatus.PREPARING -> "⏸"
+        PlaybackStatus.PAUSED -> "▶"
+        PlaybackStatus.IDLE, PlaybackStatus.STOPPED, PlaybackStatus.ERROR -> null
+    }
+
+private fun playPauseDescription(status: PlaybackStatus): Int =
+    when (status) {
+        PlaybackStatus.PLAYING, PlaybackStatus.PREPARING -> R.string.player_action_pause
+        else -> R.string.player_action_play
+    }
 
 @Composable
 private fun ArtworkPlaceholder(title: String?) {

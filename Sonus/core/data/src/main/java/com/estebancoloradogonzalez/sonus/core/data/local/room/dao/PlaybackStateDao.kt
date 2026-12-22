@@ -3,6 +3,7 @@ package com.estebancoloradogonzalez.sonus.core.data.local.room.dao
 import androidx.room.Dao
 import androidx.room.Query
 import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.PlaybackState
+import com.estebancoloradogonzalez.sonus.core.domain.model.ResumeStatus
 
 /** DAO for the `playback_state` singleton (blueprint §3 C-03; `TRG-PLAY-01`). Always row `id = 1`. */
 @Dao
@@ -18,6 +19,17 @@ interface PlaybackStateDao {
     @Query("UPDATE playback_state SET currentQueueItemId = :queueItemId, positionMs = :positionMs WHERE id = 1")
     suspend fun updatePointer(
         queueItemId: Long?,
+        positionMs: Long,
+    )
+
+    /**
+     * Persists the resumable cut when the Listener pauses (`TRG-PLAY-02`, §5.1): sets [resumeStatus]
+     * (`PAUSED`) and the exact [positionMs], leaving the queue pointer and repeat/shuffle untouched.
+     * The transient `PLAYING`/`PREPARING` states are never persisted ([RNF-05]).
+     */
+    @Query("UPDATE playback_state SET resumeStatus = :resumeStatus, positionMs = :positionMs WHERE id = 1")
+    suspend fun markPaused(
+        resumeStatus: ResumeStatus,
         positionMs: Long,
     )
 }

@@ -11,9 +11,14 @@ import kotlinx.coroutines.flow.flowOf
  */
 class FakePlaybackController : PlaybackController {
     var prepareAndPlayCallCount: Int = 0
+    var togglePlayPauseCallCount: Int = 0
 
     override suspend fun prepareAndPlay() {
         prepareAndPlayCallCount++
+    }
+
+    override suspend fun togglePlayPause() {
+        togglePlayPauseCallCount++
     }
 
     override fun observeNowPlaying(): Flow<NowPlayingState> = flowOf(NowPlayingState.IDLE)

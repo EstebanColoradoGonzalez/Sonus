@@ -20,4 +20,12 @@ sealed interface PlayerCommand {
         val startTrackId: TrackId?,
         val startShuffled: Boolean = false,
     ) : PlayerCommand
+
+    /**
+     * Toggles the engine between `PLAYING` and `PAUSED` over the current track (`TRG-PLAY-02`, §2.3).
+     * No parameters — a pure switch that operates on the active session. A no-op when the engine has no
+     * session (`IDLE`/`STOPPED`, Escenario 4). Pausing persists the exact cut (`resumeStatus=PAUSED`,
+     * `positionMs`, plus `PlaybackProgress` for `PODCAST`, §5.1).
+     */
+    data object TogglePlayPause : PlayerCommand
 }

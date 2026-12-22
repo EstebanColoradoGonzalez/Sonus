@@ -18,6 +18,16 @@ interface PlaybackController {
      */
     suspend fun prepareAndPlay()
 
+    /**
+     * Toggles the engine between `PLAYING` and `PAUSED` over the current track (`TRG-PLAY-02`, §5.1).
+     * A pure switch: pausing stops emission immediately and persists the exact cut
+     * (`resumeStatus=PAUSED`, `positionMs`, plus `PlaybackProgress` for `PODCAST`); resuming restarts
+     * from the persisted `positionMs` sub-second ([RNF-02]). A safe no-op when there is no active
+     * session (`IDLE`/`STOPPED`, Escenario 4). Reflected in real time on every surface (C1/C3) through
+     * [observeNowPlaying].
+     */
+    suspend fun togglePlayPause()
+
     /** Real-time engine projection (`TRG-OBS-01`, §2.5). */
     fun observeNowPlaying(): Flow<NowPlayingState>
 }

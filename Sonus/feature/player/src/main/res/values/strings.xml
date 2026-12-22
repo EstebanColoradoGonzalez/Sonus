@@ -10,4 +10,6 @@
     <string name="player_status_paused">En pausa</string>
     <string name="player_status_stopped">Detenido</string>
     <string name="player_status_error">Error de reproducción</string>
+    <string name="player_action_play">Reproducir</string>
+    <string name="player_action_pause">Pausar</string>
 </resources>

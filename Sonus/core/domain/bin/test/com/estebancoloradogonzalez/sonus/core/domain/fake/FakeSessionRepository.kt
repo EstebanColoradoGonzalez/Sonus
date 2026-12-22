@@ -1,0 +1,44 @@
+package com.estebancoloradogonzalez.sonus.core.domain.fake
+
+import com.estebancoloradogonzalez.sonus.core.domain.model.QueueEntry
+import com.estebancoloradogonzalez.sonus.core.domain.port.SessionRepository
+
+/**
+ * In-memory [SessionRepository] that records the last `replaceActiveQueue` call and exposes fixed
+ * resume markers (fakes over mocks for ports — coding-standards §5.3). Inspectable state only, no
+ * business rule.
+ */
+class FakeSessionRepository(
+    private val resumeMarkers: Map<Long, Long> = emptyMap(),
+) : SessionRepository {
+    var replaceCallCount: Int = 0
+    var replacedEntries: List<QueueEntry>? = null
+    var replacedStartPlaybackPosition: Int? = null
+    var replacedStartPositionMs: Long? = null
+
+    var persistPauseCallCount: Int = 0
+    var pausedPositionMs: Long? = null
+    var pausedPodcastTrackId: Long? = null
+
+    override suspend fun resumePositionMsFor(trackId: Long): Long = resumeMarkers[trackId] ?: 0L
+
+    override suspend fun replaceActiveQueue(
+        entries: List<QueueEntry>,
+        startPlaybackPosition: Int,
+        startPositionMs: Long,
+    ) {
+        replaceCallCount++
+        replacedEntries = entries
+        replacedStartPlaybackPosition = startPlaybackPosition
+        replacedStartPositionMs = startPositionMs
+    }
+
+    override suspend fun persistPause(
+        positionMs: Long,
+        podcastTrackId: Long?,
+    ) {
+        persistPauseCallCount++
+        pausedPositionMs = positionMs
+        pausedPodcastTrackId = podcastTrackId
+    }
+}

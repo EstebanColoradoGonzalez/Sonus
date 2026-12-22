@@ -32,5 +32,13 @@ class ServicePlaybackController
             ContextCompat.startForegroundService(context, intent)
         }
 
+        override suspend fun togglePlayPause() {
+            val intent =
+                Intent(context, PlaybackService::class.java).apply {
+                    action = PlaybackService.ACTION_TOGGLE_PLAY_PAUSE
+                }
+            ContextCompat.startForegroundService(context, intent)
+        }
+
         override fun observeNowPlaying(): Flow<NowPlayingState> = nowPlayingBus.state
     }

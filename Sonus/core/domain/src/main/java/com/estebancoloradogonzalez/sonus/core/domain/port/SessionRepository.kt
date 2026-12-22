@@ -27,4 +27,16 @@ interface SessionRepository {
         startPlaybackPosition: Int,
         startPositionMs: Long,
     )
+
+    /**
+     * Persists the exact cut when the Listener pauses (`TRG-PLAY-02`, §5.1, Escenario 5): sets
+     * `PlaybackState.resumeStatus = PAUSED` and `positionMs` = [positionMs], leaving the queue pointer
+     * and repeat/shuffle untouched. When [podcastTrackId] is non-null (the current track is `PODCAST`)
+     * it also upserts that track's `PlaybackProgress` marker to [positionMs]. Both writes happen in a
+     * single transaction so the resumable state is always consistent ([RNF-05]).
+     */
+    suspend fun persistPause(
+        positionMs: Long,
+        podcastTrackId: TrackId?,
+    )
 }
