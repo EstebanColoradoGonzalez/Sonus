@@ -320,12 +320,16 @@ Es el ciclo de vida **crítico** del sistema: gobierna el **Equilibrio de Contin
 | `PLAYING` | Pérdida transitoria de foco (notificación) | `PLAYING` *(ducking)* | Atenúa volumen sin cambiar de estado ([RF-10]). |
 | `PLAYING` | Pérdida prolongada de foco (llamada, otra app de audio) | `PAUSED` | El audio nunca se superpone a una app con prioridad ([RF-10] / Perturbación 6). |
 | `PLAYING` | Desconexión de salida (`ACTION_AUDIO_BECOMING_NOISY`) | `PAUSED` | Pausa instantánea; requiere reanudación **manual** ([RF-11] / Perturbación 7). |
-| `PLAYING` | Fin de pista y hay siguiente en cola | `PREPARING` | Avanza según `RepeatMode`/`shuffle` usando `playbackPosition`. Se persiste `positionMs = 0` y nuevo `currentQueueItemId`. |
-| `PLAYING` | Fin de pista sin siguiente y `RepeatMode = OFF` | `STOPPED` | Cierre del Ciclo de Reproducción (SDD §1.3). Se persiste el estado. |
-| `PLAYING` / `PREPARING` | Error de la pista actual | `ERROR` → `PREPARING` | **Invariante 6 / [RF-09]:** salta automáticamente a la siguiente pista `AVAILABLE`; solo cae a `STOPPED` si no queda ninguna. |
+| `PLAYING` | Fin de pista y hay siguiente en cola | `PREPARING` | Avanza según `RepeatMode`/`shuffle` usando `playbackPosition`. Se persiste `positionMs = 0` y nuevo `currentQueueItemId`. El puntero se actualiza ante **cualquier** cambio de pista, manual o automático. |
+| `PLAYING` | Fin de pista sin siguiente y `RepeatMode = OFF` | `STOPPED` | Cierre del Ciclo de Reproducción (SDD §1.3): **cola terminada**. Se persiste `resumeStatus=STOPPED`, `positionMs = 0` y el puntero en la última pista reproducible. |
+| `PLAYING` / `PREPARING` | Error de la pista actual | `ERROR` → `PREPARING` | **Invariante 6 / [RF-09]:** salta automáticamente a la siguiente pista `AVAILABLE`; solo cae a `STOPPED` si no queda ninguna. Si falla antes de sonar tras un "Anterior", el salto continúa hacia atrás. |
 | `PAUSED` | Oyente pulsa "Reproducir" / retorno de foco reanudable | `PLAYING` | Reanuda desde `positionMs` persistido. |
 | `PAUSED` / `PLAYING` | Oyente pulsa "Detener" | `STOPPED` | Persiste `resumeStatus=STOPPED`. |
-| `STOPPED` / `PAUSED` / `PLAYING` | Oyente selecciona "Siguiente" / "Anterior" / "Seek" | `PREPARING` / *(mismo)* | "Seek" actualiza `positionMs` sin salir de `PLAYING`/`PAUSED`. |
+| `PAUSED` / `PLAYING` | Oyente selecciona "Siguiente" o "Anterior" | `PREPARING` | Termina en `PLAYING`, también desde `PAUSED`. Si la pista que se abandona es `PODCAST`, persiste su `PlaybackProgress`; si lo es la de destino, inicia en su marcador. Reglas en `interfaces_contract` `TRG-PLAY-03/04`. |
+| `PAUSED` / `PLAYING` | Oyente selecciona "Siguiente" sin pista reproducible posterior y `RepeatMode = OFF` | `STOPPED` | Cola terminada, con la misma persistencia que el fin de la última pista. |
+| `STOPPED` *(cola terminada)* | Oyente selecciona "Anterior" | `PREPARING` | Reproduce la última pista reproducible desde 0. |
+| `STOPPED` *(cola terminada)* | Oyente selecciona "Siguiente" | `STOPPED` | Sin efecto. |
+| `PAUSED` / `PLAYING` | Oyente usa "Seek" | *(mismo)* | Actualiza `positionMs` sin salir de `PLAYING`/`PAUSED`. |
 | *(cualquiera)* | **Terminación forzada del SO (OOM kill)** | `IDLE` → restauración | Al reiniciar, se relee `PlaybackState` + `QueueItem` (por `playbackPosition`) y se reposiciona con `currentQueueItemId`, restaurando pista, `positionMs`, cola y modo en **< 2s** ([RNF-05] / Perturbación 3). **Sin autoplay:** se restaura según `resumeStatus` (`PAUSED`/`STOPPED`), nunca en `PLAYING`. |
 
 ### 5.2. Ciclo de Vida de: `Track` (Disponibilidad frente al Sistema de Archivos)

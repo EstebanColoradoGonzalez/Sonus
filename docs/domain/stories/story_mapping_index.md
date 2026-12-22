@@ -29,30 +29,30 @@ Las épicas siguen el orden cronológico de la relación del Oyente con su bibli
 
 ### [EPIC-01] Fundación Soberana (Primera Ejecución)
 
-- **[US-001]** Conceder los permisos del sistema -> `./US-001_conceder_permisos.md` | **Estado:** `Todo`
-- **[US-002]** Selección guiada de Carpetas Fuente iniciales -> `./US-002_carpetas_fuente_iniciales.md` | **Estado:** `Todo`
-- **[US-003]** Escaneo fundacional y transición a la biblioteca -> `./US-003_escaneo_fundacional.md` | **Estado:** `Todo`
-- **[US-004]** Marcar el onboarding como completado -> `./US-004_completar_onboarding.md` | **Estado:** `Todo`
+- **[US-001]** Conceder los permisos del sistema -> `./US-001-conceder-permisos-sistema/historia.md` | **Estado:** `Lista para Revisión`
+- **[US-002]** Selección guiada de Carpetas Fuente iniciales -> `./US-002-seleccion-carpetas-fuente-iniciales/historia.md` | **Estado:** `Lista para Revisión`
+- **[US-003]** Escaneo fundacional y transición a la biblioteca -> `./US-003-escaneo-fundacional/historia.md` | **Estado:** `Lista para Revisión`
+- **[US-004]** Marcar el onboarding como completado -> `./US-004-completar-onboarding/historia.md` | **Estado:** `Lista para Revisión`
 
 ### [EPIC-02] Orden de la Biblioteca (Indexación y Catálogo)
 
-- **[US-005]** Agregar una Carpeta Fuente -> `./US-005_agregar_carpeta_fuente.md` | **Estado:** `Todo`
-- **[US-006]** Remover una Carpeta Fuente (con purga en cascada) -> `./US-006_remover_carpeta_fuente.md` | **Estado:** `Todo`
-- **[US-007]** Ejecutar escaneo / re-escaneo de la biblioteca -> `./US-007_reescaneo_biblioteca.md` | **Estado:** `Todo`
-- **[US-008]** Sincronización determinista del Catálogo (altas, ausentes, purga de huérfanos) -> `./US-008_sincronizacion_catalogo.md` | **Estado:** `Todo`
-- **[US-009]** Observar el estado y progreso del escaneo -> `./US-009_progreso_escaneo.md` | **Estado:** `Todo`
+- **[US-005]** Agregar una Carpeta Fuente -> `./US-005-agregar-carpeta-fuente/historia.md` | **Estado:** `Lista para Revisión`
+- **[US-006]** Remover una Carpeta Fuente (con purga en cascada) -> `./US-006-remover-carpeta-fuente/historia.md` | **Estado:** `Lista para Revisión`
+- **[US-007]** Ejecutar escaneo / re-escaneo de la biblioteca -> `./US-007_reescaneo_biblioteca/historia.md` | **Estado:** `Lista para Revisión`
+- **[US-008]** Sincronización determinista del Catálogo (altas, ausentes, purga de huérfanos) -> `./US-008_sincronizacion_catalogo/historia.md` | **Estado:** `Lista para Revisión`
+- **[US-009]** Observar el estado y progreso del escaneo -> `./US-009_progreso_escaneo/historia.md` | **Estado:** `Lista para Revisión`
 
 ### [EPIC-03] Exploración del Catálogo (Navegación y Descubrimiento)
 
-- **[US-010]** Explorar y filtrar el catálogo por dimensiones taxonómicas -> `./US-010_navegacion_taxonomica.md` | **Estado:** `Todo`
-- **[US-011]** Buscar mediante filtro textual local -> `./US-011_filtro_textual.md` | **Estado:** `Todo`
-- **[US-012]** Ordenar la vista del catálogo -> `./US-012_ordenamiento_catalogo.md` | **Estado:** `Todo`
+- **[US-010]** Explorar y filtrar el catálogo por dimensiones taxonómicas -> `./US-010_navegacion_taxonomica/historia.md` | **Estado:** `Lista para Revisión`
+- **[US-011]** Buscar mediante filtro textual local -> `./US-011_filtro_textual/historia.md` | **Estado:** `Lista para Revisión`
+- **[US-012]** Ordenar la vista del catálogo -> `./US-012_ordenamiento_catalogo/historia.md` | **Estado:** `Lista para Revisión`
 
 ### [EPIC-04] Continuidad del Sonido (Motor de Reproducción)
 
-- **[US-013]** Reproducir un contexto y construir la cola -> `./US-013_reproducir_contexto.md` | **Estado:** `Todo`
-- **[US-014]** Alternar reproducción / pausa -> `./US-014_play_pausa.md` | **Estado:** `Todo`
-- **[US-015]** Avanzar y retroceder de pista (siguiente / anterior) -> `./US-015_siguiente_anterior.md` | **Estado:** `Todo`
+- **[US-013]** Reproducir un contexto y construir la cola -> `./US-013_reproducir_contexto/historia.md` | **Estado:** `Lista para Revisión`
+- **[US-014]** Alternar reproducción / pausa -> `./US-014-play-pausa/historia.md` | **Estado:** `Lista para Revisión`
+- **[US-015]** Avanzar y retroceder de pista (siguiente / anterior) -> `./US-015-siguiente-anterior/historia.md` | **Estado:** `Lista para Revisión`
 - **[US-016]** Buscar posición dentro de la pista (seek) -> `./US-016_seek.md` | **Estado:** `Todo`
 - **[US-017]** Detener la reproducción -> `./US-017_detener.md` | **Estado:** `Todo`
 - **[US-018]** Alternar el modo de repetición (OFF / ONE / ALL) -> `./US-018_modo_repeticion.md` | **Estado:** `Todo`

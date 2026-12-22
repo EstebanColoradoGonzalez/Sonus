@@ -1,0 +1,62 @@
+package com.estebancoloradogonzalez.sonus.service.playback
+
+import androidx.media3.common.Player
+
+/**
+ * [SkipEngine] over the raw Media3 [Player] (ADR-002). Operates below [PersistingPlayer], so its pauses
+ * and seeks are internal moves and not intentions of the Listener.
+ */
+class Media3SkipEngine(
+    private val player: Player,
+) : SkipEngine {
+    override val currentIndex: Int
+        get() = player.currentMediaItemIndex
+
+    override val currentPositionMs: Long
+        get() = player.currentPosition
+
+    override val itemCount: Int
+        get() = player.mediaItemCount
+
+    override fun silence() {
+        player.volume = SILENT_VOLUME
+    }
+
+    override fun restoreSound() {
+        player.volume = FULL_VOLUME
+    }
+
+    override fun cue(index: Int) = moveTo(index, positionMs = 0L)
+
+    override fun start(
+        index: Int,
+        positionMs: Long,
+        play: Boolean,
+    ) {
+        moveTo(index, positionMs)
+        restoreSound()
+        player.playWhenReady = play
+    }
+
+    override fun finish(index: Int) {
+        player.playWhenReady = false
+        moveTo(index, positionMs = 0L)
+        restoreSound()
+    }
+
+    /** A failed track leaves the player idle, so it must be prepared again. */
+    private fun moveTo(
+        index: Int,
+        positionMs: Long,
+    ) {
+        player.seekTo(index, positionMs)
+        if (player.playbackState == Player.STATE_IDLE) {
+            player.prepare()
+        }
+    }
+
+    private companion object {
+        const val SILENT_VOLUME = 0f
+        const val FULL_VOLUME = 1f
+    }
+}

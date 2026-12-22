@@ -345,7 +345,7 @@ data class DeleteFile(
 
 ### 2.3. Módulo: Ejecución Acústica (Motor de Reproducción)
 
-*Canal C1/C3 (comandos de transporte) → efecto sobre `PlaybackState` (singleton persistido) y la máquina de estados runtime `PlaybackStatus` (§5.1). Gobierna el **Equilibrio de Continuidad** e **Invariante 6**. Al abandonar una pista `PODCAST` (pausa, detención o salto), se persiste su marcador `PlaybackProgress` (§2 modelo de dominio).*
+*Canal C1/C3 (comandos de transporte) → efecto sobre `PlaybackState` (singleton persistido) y la máquina de estados runtime `PlaybackStatus` (§5.1). Gobierna el **Equilibrio de Continuidad** e **Invariante 6**. Al abandonar una pista `PODCAST` (pausa, detención o salto), se persiste su marcador `PlaybackProgress` (§2 modelo de dominio), salvo la excepción del reinicio descrita en `TRG-PLAY-04`.*
 
 #### `TRG-PLAY-01`: Reproducir Contexto (Construir Cola)
 
@@ -389,13 +389,26 @@ sealed interface PlaybackSource {
 #### `TRG-PLAY-03` / `TRG-PLAY-04`: Siguiente / Anterior
 
 - **Tipo de Trigger (Entrada):** Comandos C1/C3 `PlayerCommand.Next` / `PlayerCommand.Previous`.
-- **Descripción:** Avanza/retrocede según `playbackPosition` respetando `RepeatMode`/`shuffle` ([RF-08]). `Previous` reinicia la pista actual si `positionMs` supera un umbral (p. ej. 3 s), si no salta a la anterior. Transición `→ PREPARING` (§5.1).
+- **Descripción:** Avanza/retrocede según `playbackPosition` respetando `RepeatMode`/`shuffle` ([RF-08]). `Previous` reinicia la pista actual si `positionMs > 3000`; con 3 s o menos salta a la anterior. Transición `→ PREPARING` (§5.1). Todo salto o reinicio termina en reproducción, aunque se partiera de `PAUSED`, salvo que agote la cola.
+- **Pistas no reproducibles:** se omiten **en el sentido del movimiento** y no consumen una pulsación. `Previous` nunca lleva hacia adelante.
+- **Bordes de la cola (`RepeatMode.OFF`):**
+
+  | Situación | Comando | Resultado |
+  | --- | --- | --- |
+  | Sin pista reproducible anterior | `Previous` | Reinicia la pista actual |
+  | Sin pista reproducible posterior | `Next` | Cola terminada: `STOPPED` |
+  | Cola terminada | `Previous` | La última pista reproducible suena desde 0, aunque sea `PODCAST` con marcador |
+  | Cola terminada, o sin cola | `Next` | *No-op* seguro |
+  | Sin cola | `Previous` | *No-op* seguro |
+
+- **Punto de escucha (`PODCAST`):** se guarda al abandonar la pista. Reiniciar con `Previous` conserva la posición previa al reinicio hasta que la pista se abandone tras más de 3 s o se pause.
 
 **Payload / Parámetros (Input):** `object Next` / `object Previous`
 
 **Respuesta / Salida (Output Esperado):**
 
-- **Estado / Efecto:** nuevo `currentQueueItemId`, `positionMs=0`, nueva emisión de audio. En `RepeatMode.OFF` sin siguiente ⇒ `STOPPED`.
+- **Estado / Efecto:** nuevo `currentQueueItemId` y nueva emisión de audio. `positionMs=0`, salvo al **llegar** a un `PODCAST` con marcador, que inicia en `PlaybackProgress.positionMs`.
+- **Cola terminada:** `resumeStatus=STOPPED`, `positionMs=0` y `currentQueueItemId` en la última pista reproducible. Igual si la cola se agota por `Next` o por el fin natural de la última pista.
 - **Evento emitido:** ninguno; salto automático de pistas no `AVAILABLE` conforme a [RF-09].
 
 #### `TRG-PLAY-05`: Buscar Posición (Seek)
@@ -583,7 +596,7 @@ sealed interface MediaButtonCommand {
 #### `TRG-ENV-04`: Fin o Fallo de Pista *(evento interno del motor)*
 
 - **Tipo de Trigger (Entrada):** Evento interno del Motor de Reproducción (callback del reproductor de medios): pista completada, error de decodificación o archivo ausente.
-- **Descripción:** Núcleo de la **Invariante 6** y [RF-09]. Ante fin normal avanza según `RepeatMode`; ante error marca el `Track` (`UNSUPPORTED`/`MISSING`) y **salta automáticamente a la siguiente pista `AVAILABLE`**, sin interrumpir la sesión. Solo cae a `STOPPED` si no queda ninguna pista válida.
+- **Descripción:** Núcleo de la **Invariante 6** y [RF-09]. Ante fin normal avanza según `RepeatMode`; ante error marca el `Track` (`UNSUPPORTED`/`MISSING`) y **salta automáticamente a la siguiente pista `AVAILABLE`**, sin interrumpir la sesión. Si la pista falla **antes de empezar a sonar** tras un `Previous`, el salto continúa hacia atrás (`TRG-PLAY-04`); si ya estaba sonando, salta a la siguiente. Solo cae a `STOPPED` si no queda ninguna pista válida. Todo cambio de pista, también el automático, actualiza `currentQueueItemId`.
 
 **Payload / Parámetros (Input):**
 
@@ -802,7 +815,8 @@ enum class IoCauseCode { NOT_FOUND, ACCESS_DENIED, WRITE_FAILED, DECODE_FAILED, 
 | --- | --- | --- | --- |
 | **Filtro textual / búsqueda** (`TRG-NAV-01`) | *Debounce* de la consulta observable | ~250–300 ms de inactividad antes de consultar | Evita re-ejecutar la consulta por cada pulsación; garantiza [RNF-01] sobre catálogos grandes ([Restricción 4]). |
 | **Seek / arrastre de barra de progreso** (`TRG-PLAY-05`) | *Throttle* + *seek* final al soltar | Emisión intermedia ≤ ~60 ms; commit al liberar | Reposicionar el decodificador en cada píxel saturaría el motor; se aplica el valor final. |
-| **Play/Pause, Next, Previous** (`TRG-PLAY-02/03/04`) | Coalescencia idempotente del último estado | Colapsar ráfagas < ~300 ms | Pulsaciones repetidas rápidas convergen al estado final sin encolar transiciones intermedias. |
+| **Play/Pause** (`TRG-PLAY-02`) | Coalescencia idempotente del último estado | Colapsar ráfagas < ~300 ms | Pulsaciones repetidas rápidas convergen al estado final sin encolar transiciones intermedias. |
+| **Next, Previous** (`TRG-PLAY-03/04`) | Acumulación: cada pulsación cuenta y se aplica en orden, también si se mezclan ambos sentidos | La pista final suena tras 300 ms sin pulsaciones; presupuesto total < 1 s desde la última | Las pistas intermedias no suenan ni modifican su punto de escucha. El umbral de 3 s se evalúa solo en la primera pulsación. |
 | **Reordenar playlist / cola** (`TRG-PLST-05` / `TRG-QUEUE-03`) | *Batching* en una sola transacción | 1 transacción Room por gesto completo | Contigüidad y unicidad de posiciones se garantizan atómicamente ([F-8]). |
 | **Escaneo** (`TRG-LIB-03`) | *Single-flight*: un escaneo activo a la vez | Re-solicitudes se ignoran o encolan como uno solo | Evita escaneos concurrentes sobre las mismas carpetas; el ciclo `SCANNING` es exclusivo (§5.3). |
 

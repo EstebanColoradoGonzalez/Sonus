@@ -2,7 +2,7 @@
 
 > Reproductor de audio **100 % local, soberano y sin red** (*air-gapped*) para Android. Sonus gobierna la relación entre una persona y su colección de audio almacenada en el dispositivo, manteniéndola en orden, con reproducción continua y bajo control absoluto del usuario.
 
-> **Estado:** en definición / pre-implementación. El repositorio contiene la documentación de negocio y arquitectura, el mapa de historias y la primera historia de usuario. El proyecto de código Android está inicializado pero **aún no tiene lógica implementada**.
+> **Estado:** en desarrollo. Hay 15 de 39 historias implementadas (US-001 a US-015), todas en `Lista para Revisión`: primera ejecución, gestión y escaneo de Carpetas Fuente, exploración del catálogo y reproducción básica. La reproducción real y los controles del sistema **aún no se han validado en un dispositivo**.
 
 ## Qué hace
 
@@ -18,6 +18,20 @@ Capacidades previstas (ver `docs/domain/definition/requirements_specification.md
 
 Principios inquebrantables: **sin conexión a red ni telemetría**, **sin datos de comportamiento del usuario**, **sin publicidad ni monetización**, y **nunca se inventan metadatos**.
 
+### Avance por épica
+
+| Épica | Implementadas | Pendientes |
+|---|---|---|
+| EPIC-01 Primera ejecución | US-001 a US-004 | — |
+| EPIC-02 Indexación y catálogo | US-005 a US-009 | — |
+| EPIC-03 Exploración | US-010 a US-012 | — |
+| EPIC-04 Reproducción | US-013 a US-015 | US-016 a US-024 |
+| EPIC-05 Segundo plano y resiliencia | — | US-025 a US-030 |
+| EPIC-06 Curación de la biblioteca | — | US-031 a US-038 |
+| EPIC-07 Preferencias | — | US-039 |
+
+Algunas historias implementadas dejaron parte de su alcance para después. Por ejemplo, hoy solo se puede iniciar la reproducción desde la vista de álbum. El detalle está en el `dev-record.md` de cada historia.
+
 ## Stack tecnológico
 
 Stack objetivo definido en los ADR de `docs/architecture/architecture_blueprint.md`:
@@ -31,13 +45,13 @@ Stack objetivo definido en los ADR de `docs/architecture/architecture_blueprint.
 - **Otros:** WorkManager para el escaneo en segundo plano (ADR-006), Hilt para inyección de dependencias (ADR-008), Coil con caché solo en memoria para carátulas (ADR-009).
 - **Autarquía verificable:** sin `android.permission.INTERNET` ni SDKs de red/analítica (ADR-010).
 
-> El scaffold actual incluye únicamente las dependencias base de Compose/Material 3; el resto del stack se irá incorporando conforme avance la implementación de las historias.
+> Ya están en uso Compose, Navigation, Room, Media3, WorkManager y Hilt. Faltan Coil (las carátulas aún no se muestran) y la librería de metadatos ID3: por ahora las etiquetas se leen con `MediaMetadataRetriever`, de Android.
 
 Build: Gradle con Kotlin DSL y catálogo de versiones (`gradle/libs.versions.toml`).
 
 ## Requisitos previos
 
-- **JDK 11** o superior.
+- **JDK 17** o superior para ejecutar Gradle (lo exige Android Gradle Plugin 8.9); el código se compila para Java 11.
 - **Android Studio** (versión reciente) con el **Android SDK API 35**.
 - Un **dispositivo o emulador con Android 8.0 (API 26) o superior**.
 - **Git** para el control de versiones.
@@ -62,6 +76,7 @@ cd Sonus/Sonus
 
 # 5. Ejecutar pruebas
 ./gradlew test                    # pruebas unitarias (JVM)
+./gradlew check                   # pruebas unitarias, lint, detekt, ktlint y arquitectura
 ./gradlew connectedAndroidTest    # pruebas instrumentadas (requiere dispositivo)
 ```
 
@@ -78,6 +93,9 @@ Sonus/
 │   └── architecture/             # Blueprint, modelo de dominio/estado, contrato de interfaces, estándares
 ├── Sonus/                        # Proyecto Android (Gradle)
 │   ├── app/                      # Módulo de aplicación (:app)
+│   ├── core/                     # :core:domain (reglas y puertos) y :core:data (Room, SAF, metadatos)
+│   ├── feature/                  # :feature:library, :player, :settings y :playlists (aún sin código)
+│   ├── service/                  # :service:playback (Media3) y :service:indexer (escaneo)
 │   ├── gradle/                   # Wrapper y catálogo de versiones (libs.versions.toml)
 │   └── settings.gradle.kts
 ├── .ceiba-metodo/                # Activos del Método Ceiba (agentes y flujos de trabajo)

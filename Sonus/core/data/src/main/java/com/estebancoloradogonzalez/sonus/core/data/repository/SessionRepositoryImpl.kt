@@ -8,6 +8,7 @@ import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.QueueDao
 import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.PlaybackProgress
 import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.QueueItem
 import com.estebancoloradogonzalez.sonus.core.domain.model.QueueEntry
+import com.estebancoloradogonzalez.sonus.core.domain.model.ResumeMarker
 import com.estebancoloradogonzalez.sonus.core.domain.model.ResumeStatus
 import com.estebancoloradogonzalez.sonus.core.domain.port.SessionRepository
 import javax.inject.Inject
@@ -61,5 +62,30 @@ class SessionRepositoryImpl
                     playbackProgressDao.upsert(PlaybackProgress(trackId = trackId, positionMs = positionMs))
                 }
             }
+        }
+
+        override suspend fun persistCurrentTrack(
+            queueItemId: Long,
+            positionMs: Long,
+            abandonedPodcast: ResumeMarker?,
+        ) {
+            database.withTransaction {
+                saveMarker(abandonedPodcast)
+                playbackStateDao.updatePointer(queueItemId = queueItemId, positionMs = positionMs)
+            }
+        }
+
+        override suspend fun persistQueueEnd(
+            queueItemId: Long,
+            abandonedPodcast: ResumeMarker?,
+        ) {
+            database.withTransaction {
+                saveMarker(abandonedPodcast)
+                playbackStateDao.markStopped(queueItemId = queueItemId, resumeStatus = ResumeStatus.STOPPED)
+            }
+        }
+
+        private suspend fun saveMarker(marker: ResumeMarker?) {
+            marker?.let { playbackProgressDao.upsert(PlaybackProgress(it.trackId, it.positionMs)) }
         }
     }

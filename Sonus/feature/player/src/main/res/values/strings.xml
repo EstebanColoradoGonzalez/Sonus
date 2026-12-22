@@ -12,4 +12,6 @@
     <string name="player_status_error">Error de reproducción</string>
     <string name="player_action_play">Reproducir</string>
     <string name="player_action_pause">Pausar</string>
+    <string name="player_action_previous">Pista anterior</string>
+    <string name="player_action_next">Pista siguiente</string>
 </resources>

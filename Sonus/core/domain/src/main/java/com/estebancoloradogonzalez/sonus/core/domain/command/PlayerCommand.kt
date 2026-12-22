@@ -28,4 +28,16 @@ sealed interface PlayerCommand {
      * `positionMs`, plus `PlaybackProgress` for `PODCAST`, §5.1).
      */
     data object TogglePlayPause : PlayerCommand
+
+    /**
+     * Skips to the next playable track in the effective queue order (`TRG-PLAY-03`, §2.3). Past the last
+     * one the queue ends; a no-op without a session or once the queue has ended.
+     */
+    data object Next : PlayerCommand
+
+    /**
+     * Restarts the current track when it is past the restart threshold; otherwise goes back to the
+     * previous playable one (`TRG-PLAY-04`, §2.3). A no-op without a session.
+     */
+    data object Previous : PlayerCommand
 }

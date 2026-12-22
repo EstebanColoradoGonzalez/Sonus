@@ -15,18 +15,19 @@ import kotlinx.coroutines.launch
 
 /**
  * Facade over the Media3 [Player] (ADR-002) that hosts the runtime side of the Playback Engine
- * (blueprint §3 C-02, [RF-07]). Operates on the [PersistingPlayer] wrapper, so pausing through the
- * toggle persists the cut exactly like a C3 media button does. Hydrates the persisted session into the
- * player playlist, keeps [NowPlayingBus] in sync as the engine transitions, and enforces **continuity
- * over correctness**: a track that fails to decode is auto-skipped to the next one without stopping the
- * session (Invariant 6 / [RF-09], Escenario 10). Constructed by [PlaybackService] on the main thread so
- * the player is created with a valid `Looper`.
+ * (blueprint §3 C-02, [RF-07]). Operates on the [PersistingPlayer] wrapper, so pausing or skipping from
+ * here behaves exactly like a C3 media button does. Hydrates the persisted session into the player
+ * playlist, keeps [NowPlayingBus] in sync as the engine transitions, and reports ready, failed and
+ * finished tracks to [TrackSkipCoordinator], which enforces **continuity over correctness** (Invariant 6
+ * / [RF-09]). Constructed by [PlaybackService] on the main thread so the player is created with a valid
+ * `Looper`.
  */
 class SonusPlayer(
     val player: Player,
     private val activePlaybackDao: ActivePlaybackDao,
     private val playbackStateDao: PlaybackStateDao,
     private val nowPlayingBus: NowPlayingBus,
+    private val skips: TrackSkipCoordinator,
     private val scope: CoroutineScope,
 ) {
     init {
@@ -47,6 +48,7 @@ class SonusPlayer(
         val startIndex = queue.indexOfFirst { it.queueItemId == state?.currentQueueItemId }.coerceAtLeast(0)
         val startPositionMs = state?.positionMs ?: 0L
         val items = queue.map { MediaItem.fromUri(it.uri) }
+        skips.onSessionLoaded(startIndex)
         player.setMediaItems(items, startIndex, startPositionMs)
         player.prepare()
         player.playWhenReady = true
@@ -67,18 +69,32 @@ class SonusPlayer(
         }
     }
 
+    /** Skips forward (`TRG-PLAY-03`) through the path shared by every surface. */
+    fun skipToNext() = player.seekToNext()
+
+    /** Restarts or skips back (`TRG-PLAY-04`) through the path shared by every surface. */
+    fun skipToPrevious() = player.seekToPrevious()
+
     fun release() {
         player.release()
     }
 
     private inner class EngineListener : Player.Listener {
         override fun onPlayerError(error: PlaybackException) {
-            // Continuity over correctness ([RF-09]): skip the failing track, or stop if it was the last.
-            if (player.hasNextMediaItem()) {
-                player.seekToNextMediaItem()
-                player.prepare()
-            } else {
-                player.stop()
+            skips.onTrackFailed(player.currentMediaItemIndex)
+        }
+
+        override fun onPlayWhenReadyChanged(
+            playWhenReady: Boolean,
+            reason: Int,
+        ) {
+            // Losing the audio output or focus mid-burst must not end up sounding when it settles.
+            val isInterruption =
+                reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY ||
+                    reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS
+            when {
+                playWhenReady -> skips.onPlaybackResumed()
+                isInterruption && skips.isNavigating -> skips.onPauseRequested()
             }
         }
 
@@ -86,16 +102,26 @@ class SonusPlayer(
             player: Player,
             events: Player.Events,
         ) {
+            if (events.containsAny(Player.EVENT_PLAYBACK_STATE_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION)) {
+                reportTrackProgress()
+            }
             publishState()
+        }
+    }
+
+    private fun reportTrackProgress() {
+        when (player.playbackState) {
+            Player.STATE_READY -> skips.onTrackReady(player.currentMediaItemIndex)
+            Player.STATE_ENDED -> skips.onQueueCompleted(player.currentMediaItemIndex)
         }
     }
 
     private fun publishState() {
         val status = currentStatus()
-        val positionMs = player.currentPosition
+        val positionMs = skips.displayedPositionMs
         val rawDuration = player.duration
         val durationMs = if (rawDuration > 0) rawDuration else 0L
-        val currentIndex = player.currentMediaItemIndex
+        val currentIndex = skips.displayedIndex
         scope.launch {
             val queue = activePlaybackDao.activeQueue()
             val currentTrack = queue.getOrNull(currentIndex)?.let { activePlaybackDao.trackViewById(it.trackId) }
@@ -115,6 +141,8 @@ class SonusPlayer(
 
     private fun currentStatus(): PlaybackStatus =
         when {
+            skips.isNavigating -> PlaybackStatus.PREPARING
+            skips.isQueueEnded -> PlaybackStatus.STOPPED
             player.playbackState == Player.STATE_IDLE -> PlaybackStatus.IDLE
             player.playbackState == Player.STATE_BUFFERING -> PlaybackStatus.PREPARING
             player.playbackState == Player.STATE_ENDED -> PlaybackStatus.STOPPED

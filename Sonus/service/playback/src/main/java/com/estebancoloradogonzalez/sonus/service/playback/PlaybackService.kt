@@ -55,11 +55,12 @@ class PlaybackService : MediaSessionService() {
                 .setAudioAttributes(audioAttributes, true)
                 .setHandleAudioBecomingNoisy(true)
                 .build()
-        // Wrap the engine so a pause from any surface (C1 toggle or C3 media button routed by the
-        // MediaSession) persists the exact cut through a single point (`TRG-PLAY-02`, §5.1).
-        val persister = PauseStatePersister(activePlaybackDao, sessionRepository)
-        val persistingPlayer = PersistingPlayer(exoPlayer, persister, scope)
-        sonusPlayer = SonusPlayer(persistingPlayer, activePlaybackDao, playbackStateDao, nowPlayingBus, scope)
+        // Wrap the engine so pausing or skipping from any surface (C1 or C3 media buttons routed by the
+        // MediaSession) goes through a single point (`TRG-PLAY-02`/`03`/`04`, §5.1).
+        val session = SessionPersistenceCoordinator(activePlaybackDao, sessionRepository)
+        val skips = TrackSkipCoordinator(Media3SkipEngine(exoPlayer), session, scope)
+        val persistingPlayer = PersistingPlayer(exoPlayer, session, skips, scope)
+        sonusPlayer = SonusPlayer(persistingPlayer, activePlaybackDao, playbackStateDao, nowPlayingBus, skips, scope)
         mediaSession = MediaSession.Builder(this, persistingPlayer).build()
     }
 
@@ -71,6 +72,8 @@ class PlaybackService : MediaSessionService() {
         when (intent?.action) {
             ACTION_PLAY_CURRENT -> scope.launch { sonusPlayer?.prepareAndPlayCurrentSession() }
             ACTION_TOGGLE_PLAY_PAUSE -> sonusPlayer?.togglePlayPause()
+            ACTION_SKIP_TO_NEXT -> sonusPlayer?.skipToNext()
+            ACTION_SKIP_TO_PREVIOUS -> sonusPlayer?.skipToPrevious()
         }
         return super.onStartCommand(intent, flags, startId)
     }
@@ -90,5 +93,8 @@ class PlaybackService : MediaSessionService() {
         const val ACTION_PLAY_CURRENT = "com.estebancoloradogonzalez.sonus.service.playback.action.PLAY_CURRENT"
         const val ACTION_TOGGLE_PLAY_PAUSE =
             "com.estebancoloradogonzalez.sonus.service.playback.action.TOGGLE_PLAY_PAUSE"
+        const val ACTION_SKIP_TO_NEXT = "com.estebancoloradogonzalez.sonus.service.playback.action.SKIP_TO_NEXT"
+        const val ACTION_SKIP_TO_PREVIOUS =
+            "com.estebancoloradogonzalez.sonus.service.playback.action.SKIP_TO_PREVIOUS"
     }
 }

@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -34,8 +36,8 @@ import com.estebancoloradogonzalez.sonus.feature.player.R
 
 /**
  * Full player screen (US-013 Escenario 1). Reached automatically when playback starts; shows the
- * current track's artwork placeholder, title, artist/album and the engine status. Transport controls
- * arrive in US-014+; Slice A is observe-only (`TRG-OBS-01`).
+ * current track's artwork placeholder, title, artist/album, the engine status and the transport controls
+ * (US-014/US-015).
  */
 @Composable
 fun FullPlayerScreen(
@@ -46,7 +48,12 @@ fun FullPlayerScreen(
     val state by viewModel.uiState.collectAsState()
     FullPlayerScaffold(
         state = state,
-        onTogglePlayPause = viewModel::onTogglePlayPause,
+        actions =
+            TransportActions(
+                onTogglePlayPause = viewModel::onTogglePlayPause,
+                onSkipToNext = viewModel::onSkipToNext,
+                onSkipToPrevious = viewModel::onSkipToPrevious,
+            ),
         modifier = modifier,
         onNavigateBack = onNavigateBack,
     )
@@ -56,7 +63,7 @@ fun FullPlayerScreen(
 @Composable
 private fun FullPlayerScaffold(
     state: NowPlayingState,
-    onTogglePlayPause: () -> Unit,
+    actions: TransportActions,
     onNavigateBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -103,8 +110,66 @@ private fun FullPlayerScaffold(
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.primary,
             )
-            PlayPauseButton(status = state.status, onClick = onTogglePlayPause)
+            TransportControls(status = state.status, actions = actions)
         }
+    }
+}
+
+/** What the transport controls relay to the engine. */
+private data class TransportActions(
+    val onTogglePlayPause: () -> Unit,
+    val onSkipToNext: () -> Unit,
+    val onSkipToPrevious: () -> Unit,
+)
+
+/**
+ * Transport row (US-014/US-015): previous, play/pause and next. The skip buttons keep the row balanced
+ * around the central control, whose space is kept when it is hidden.
+ */
+@Composable
+private fun TransportControls(
+    status: PlaybackStatus,
+    actions: TransportActions,
+) {
+    val skipControls = status.toSkipControls() ?: return
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(24.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        SkipButton(
+            glyph = "⏮",
+            description = stringResource(R.string.player_action_previous),
+            enabled = skipControls.isPreviousEnabled,
+            onClick = actions.onSkipToPrevious,
+        )
+        Box(modifier = Modifier.size(72.dp)) {
+            PlayPauseButton(status = status, onClick = actions.onTogglePlayPause)
+        }
+        SkipButton(
+            glyph = "⏭",
+            description = stringResource(R.string.player_action_next),
+            enabled = skipControls.isNextEnabled,
+            onClick = actions.onSkipToNext,
+        )
+    }
+}
+
+@Composable
+private fun SkipButton(
+    glyph: String,
+    description: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    IconButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier =
+            Modifier
+                .size(56.dp)
+                .semantics { contentDescription = description },
+    ) {
+        Text(text = glyph, style = MaterialTheme.typography.headlineSmall)
     }
 }
 

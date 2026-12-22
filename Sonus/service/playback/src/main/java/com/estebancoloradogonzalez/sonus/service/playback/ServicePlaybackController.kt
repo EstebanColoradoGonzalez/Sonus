@@ -40,5 +40,18 @@ class ServicePlaybackController
             ContextCompat.startForegroundService(context, intent)
         }
 
+        override suspend fun skipToNext() = sendSkip(PlaybackService.ACTION_SKIP_TO_NEXT)
+
+        override suspend fun skipToPrevious() = sendSkip(PlaybackService.ACTION_SKIP_TO_PREVIOUS)
+
+        /**
+         * Uses a plain start: a skip may end the queue or do nothing, and then the service never becomes
+         * foreground, which `startForegroundService` would punish by crashing the app. It is allowed because
+         * the order only comes from the visible player screen; Media3 promotes the service when it plays.
+         */
+        private fun sendSkip(skipAction: String) {
+            context.startService(Intent(context, PlaybackService::class.java).apply { action = skipAction })
+        }
+
         override fun observeNowPlaying(): Flow<NowPlayingState> = nowPlayingBus.state
     }

@@ -1,6 +1,7 @@
 package com.estebancoloradogonzalez.sonus.core.domain.port
 
 import com.estebancoloradogonzalez.sonus.core.domain.model.QueueEntry
+import com.estebancoloradogonzalez.sonus.core.domain.model.ResumeMarker
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackId
 
 /**
@@ -38,5 +39,26 @@ interface SessionRepository {
     suspend fun persistPause(
         positionMs: Long,
         podcastTrackId: TrackId?,
+    )
+
+    /**
+     * Points the session at the queue position that just became current (US-015 RN-07): sets
+     * `currentQueueItemId` = [queueItemId] and `positionMs` = [positionMs], leaving `resumeStatus` and
+     * repeat/shuffle untouched. When a `PODCAST` was left behind, [abandonedPodcast] saves its listening
+     * point in the same transaction.
+     */
+    suspend fun persistCurrentTrack(
+        queueItemId: Long,
+        positionMs: Long,
+        abandonedPodcast: ResumeMarker? = null,
+    )
+
+    /**
+     * Leaves the session stopped at the start of [queueItemId], the last playable position, once the queue
+     * is exhausted (US-015 RN-08). [abandonedPodcast] behaves as in [persistCurrentTrack].
+     */
+    suspend fun persistQueueEnd(
+        queueItemId: Long,
+        abandonedPodcast: ResumeMarker? = null,
     )
 }

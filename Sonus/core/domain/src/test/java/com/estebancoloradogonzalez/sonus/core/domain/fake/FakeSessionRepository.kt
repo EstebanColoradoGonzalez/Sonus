@@ -1,6 +1,7 @@
 package com.estebancoloradogonzalez.sonus.core.domain.fake
 
 import com.estebancoloradogonzalez.sonus.core.domain.model.QueueEntry
+import com.estebancoloradogonzalez.sonus.core.domain.model.ResumeMarker
 import com.estebancoloradogonzalez.sonus.core.domain.port.SessionRepository
 
 /**
@@ -19,6 +20,9 @@ class FakeSessionRepository(
     var persistPauseCallCount: Int = 0
     var pausedPositionMs: Long? = null
     var pausedPodcastTrackId: Long? = null
+
+    var currentQueueItemId: Long? = null
+    var endedQueueItemId: Long? = null
 
     override suspend fun resumePositionMsFor(trackId: Long): Long = resumeMarkers[trackId] ?: 0L
 
@@ -40,5 +44,20 @@ class FakeSessionRepository(
         persistPauseCallCount++
         pausedPositionMs = positionMs
         pausedPodcastTrackId = podcastTrackId
+    }
+
+    override suspend fun persistCurrentTrack(
+        queueItemId: Long,
+        positionMs: Long,
+        abandonedPodcast: ResumeMarker?,
+    ) {
+        currentQueueItemId = queueItemId
+    }
+
+    override suspend fun persistQueueEnd(
+        queueItemId: Long,
+        abandonedPodcast: ResumeMarker?,
+    ) {
+        endedQueueItemId = queueItemId
     }
 }

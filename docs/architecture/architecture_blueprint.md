@@ -329,7 +329,9 @@ graph TB
     - `AudioFocusManager`: encapsula `AudioFocusRequest`; mapea `AudioFocusEvent` a *ducking*/pausa ([RF-10], `TRG-ENV-01`).
     - `BecomingNoisyReceiver`: `BroadcastReceiver` de `ACTION_AUDIO_BECOMING_NOISY` → pausa instantánea ([RF-11], `TRG-ENV-02`).
     - `MediaSessionCallback`: traduce `MediaButtonCommand` (C3) a operaciones internas — espejo en segundo plano del canal C1 (`TRG-ENV-03`).
-    - `SessionPersistenceCoordinator`: escribe periódicamente el snapshot de sesión (`PlaybackState`/`QueueItem`/`PlaybackProgress`) a través de `SessionRepository`.
+    - `PersistingPlayer`: envoltura del `Player` sobre la que se construye la `MediaSession`. Es el punto común de C1 y C3 para pausa, siguiente y anterior; mantiene "siguiente" disponible en la última pista, donde Media3 lo retira.
+    - `TrackSkipCoordinator`: dueño de todo cambio de pista (`TRG-PLAY-03/04`, `TRG-ENV-04`): ráfagas, omisión de pistas no reproducibles, avance automático y fin de cola. Aplica la política pura `resolveSkips` del dominio y opera sobre el puerto interno `SkipEngine` (implementado por `Media3SkipEngine`).
+    - `SessionPersistenceCoordinator`: único punto donde el motor escribe la sesión (`PlaybackState`/`PlaybackProgress`), a través de `SessionRepository`. Escribe en serie ante cada pausa, cambio de pista y fin de cola.
 
 ### Contenedor: `C-04` (Motor de Biblioteca — Operaciones en Segundo Plano)
 
@@ -360,9 +362,9 @@ graph TB
 | **[RF-04]** Edición directa de metadatos | `TRG-META-01` | `EditTrackTagsUseCase` → `MetadataEditor` → `MetadataEditorImpl` → `Id3DataSource` | Dominio / Datos / C-04 |
 | **[RF-05]** Gestión de Playlists | `TRG-PLST-01…06` | `Create/Rename/AddTracks/RemoveTrack/Reorder/DeletePlaylistUseCase` → `PlaylistRepository` → `PlaylistDao` | Dominio / C-03 |
 | **[RF-06]** Eliminación física con confirmación | `TRG-FILE-01` | `DeleteFileUseCase` (guardia Invariante 5) → `FileSystemGateway`/`SafDataSource` + purga en cascada (Room) | Dominio / C-04 / C-03 |
-| **[RF-07]** Decodificación y emisión continua | `TRG-PLAY-01/02/05/06` | `SonusPlayer` (ExoPlayer) hospedado en `PlaybackService` | C-02 |
+| **[RF-07]** Decodificación y emisión continua | `TRG-PLAY-01/02/03/04/05/06` | `SonusPlayer` (ExoPlayer) y `TrackSkipCoordinator`, hospedados en `PlaybackService` | C-02 |
 | **[RF-08]** Cola multimodal (seq/shuffle/repeat) | `TRG-PLAY-07/08`, `TRG-QUEUE-01/02/03` | `QueueManager` (doble orden [F-3], contigüidad [F-8]) + `SessionRepository` | C-02 / C-03 |
-| **[RF-09]** Tolerancia a fallos de pista | `TRG-ENV-04` | `SonusPlayer` (mapeo `TrackEndEvent` → salto automático; actualiza `Track.availability`) | C-02 |
+| **[RF-09]** Tolerancia a fallos de pista | `TRG-ENV-04` | `SonusPlayer` + `TrackSkipCoordinator` (mapeo `TrackEndEvent` → salto automático; actualiza `Track.availability`) | C-02 |
 | **[RF-10]** Gestión activa del foco de audio | `TRG-ENV-01` | `AudioFocusManager` (`AudioFocusRequest` → *ducking*/pausa) | C-02 |
 | **[RF-11]** Corte de seguridad periférica | `TRG-ENV-02` | `BecomingNoisyReceiver` (pausa instantánea, reanudación manual) | C-02 |
 | **[RF-12]** Navegación taxonómica multicapa | `TRG-NAV-01` | `LibraryViewModel` → `BrowseCatalogUseCase` → `CatalogRepositoryImpl` → `TrackDao` (índices) | C-01 / Datos / C-03 |

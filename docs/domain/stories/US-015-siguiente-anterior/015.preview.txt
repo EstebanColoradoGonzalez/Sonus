@@ -1,0 +1,60 @@
+╔══════════════════════════════════════════════════════════════╗
+║  ⚠️  PROTOTIPO — PROPUESTA PENDIENTE DE VALIDACIÓN CON DISEÑO  ║
+╚══════════════════════════════════════════════════════════════╝
+
+HU #015: Avanzar y retroceder de pista (siguiente / anterior)
+Plataforma: móvil (390 px)
+
+1. PANTALLA DE REPRODUCCIÓN COMPLETA — Reproduciendo
+
++------------------------------------------+
+|  ‹   Reproduciendo                       |
++------------------------------------------+
+|  +------------------------------------+  |
+|  |                                    |  |
+|  |            [  Carátula  ]          |  |
+|  |                                    |  |
+|  +------------------------------------+  |
+|                                          |
+|            Lamento Boliviano             |
+|       Enanitos Verdes · Big Bang         |
+|              Reproduciendo               |
+|                                          |
+|       [ |< ]     [[  ||  ]]     [ >| ]   |
+|      Anterior      Pausar     Siguiente  |
++------------------------------------------+
+
+  Los textos bajo los botones son la descripción accesible;
+  en pantalla solo se ven los iconos.
+
+2. ESTADOS DE LOS CONTROLES
+
+  Reproduciendo      [ |< ]   [[  ||  ]]   [ >| ]
+  Preparando…        [ |< ]   [[  ||  ]]   [ >| ]
+  En pausa           [ |< ]   [[  >   ]]   [ >| ]
+  Cola terminada     [ |< ]                ( >| )   deshabilitado
+  Sin sesión         (sin controles)
+
+  [ ] habilitado    ( ) deshabilitado    [[ ]] control principal
+
+3. NOTIFICACIÓN Y PANTALLA DE BLOQUEO (las dibuja Android)
+
++------------------------------------------+
+|  Sonus                                   |
+|  Lamento Boliviano                       |
+|  Enanitos Verdes                         |
+|          [ |< ]   [ || ]   [ >| ]        |
++------------------------------------------+
+
+4. COMPORTAMIENTO
+
+  [ >| ]  hay pista disponible después  ->  suena la siguiente
+  [ >| ]  última pista                  ->  se detiene, cola terminada
+  [ |< ]  más de 3 s                    ->  reinicia la pista actual
+  [ |< ]  3 s o menos                   ->  suena la anterior
+  [ |< ]  primera pista                 ->  reinicia la pista actual
+  [ |< ]  cola terminada                ->  suena la última desde el inicio
+
+╔══════════════════════════════════════════════════════════════╗
+║  ⚠️  PROTOTIPO — PROPUESTA PENDIENTE DE VALIDACIÓN CON DISEÑO  ║
+╚══════════════════════════════════════════════════════════════╝

@@ -1,0 +1,57 @@
+package com.estebancoloradogonzalez.sonus.service.playback
+
+/** In-memory [SkipEngine]. [onCued] lets the test answer whether each cued track can be played. */
+class FakeSkipEngine(
+    override var itemCount: Int,
+) : SkipEngine {
+    override var currentIndex: Int = 0
+    override var currentPositionMs: Long = 0
+    var isSilent: Boolean = false
+    var isPlaying: Boolean = true
+    var onCued: (Int) -> Unit = {}
+
+    /** Every start with sound, as `index to positionMs`. */
+    var started: List<Pair<Int, Long>> = emptyList()
+        private set
+    var cued: List<Int> = emptyList()
+        private set
+
+    override fun silence() {
+        isSilent = true
+    }
+
+    override fun restoreSound() {
+        isSilent = false
+    }
+
+    override fun cue(index: Int) {
+        moveTo(index, positionMs = 0)
+        cued += index
+        onCued(index)
+    }
+
+    override fun start(
+        index: Int,
+        positionMs: Long,
+        play: Boolean,
+    ) {
+        moveTo(index, positionMs)
+        isSilent = false
+        isPlaying = play
+        started += index to positionMs
+    }
+
+    override fun finish(index: Int) {
+        moveTo(index, positionMs = 0)
+        isSilent = false
+        isPlaying = false
+    }
+
+    private fun moveTo(
+        index: Int,
+        positionMs: Long,
+    ) {
+        currentIndex = index
+        currentPositionMs = positionMs
+    }
+}

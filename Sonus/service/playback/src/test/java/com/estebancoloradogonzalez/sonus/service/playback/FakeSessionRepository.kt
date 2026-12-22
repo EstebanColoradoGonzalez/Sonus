@@ -1,0 +1,60 @@
+package com.estebancoloradogonzalez.sonus.service.playback
+
+import com.estebancoloradogonzalez.sonus.core.domain.model.QueueEntry
+import com.estebancoloradogonzalez.sonus.core.domain.model.ResumeMarker
+import com.estebancoloradogonzalez.sonus.core.domain.model.ResumeStatus
+import com.estebancoloradogonzalez.sonus.core.domain.port.SessionRepository
+
+/** In-memory [SessionRepository] exposing the durable session and the listening points by track. */
+class FakeSessionRepository(
+    markers: Map<Long, Long> = emptyMap(),
+) : SessionRepository {
+    var markers: Map<Long, Long> = markers
+        private set
+    var currentQueueItemId: Long? = null
+    var positionMs: Long = 0
+    var resumeStatus: ResumeStatus? = null
+    var writeCount: Int = 0
+
+    override suspend fun resumePositionMsFor(trackId: Long): Long = markers[trackId] ?: 0L
+
+    override suspend fun replaceActiveQueue(
+        entries: List<QueueEntry>,
+        startPlaybackPosition: Int,
+        startPositionMs: Long,
+    ) = Unit
+
+    override suspend fun persistPause(
+        positionMs: Long,
+        podcastTrackId: Long?,
+    ) {
+        save(podcastTrackId?.let { ResumeMarker(it, positionMs) })
+        this.positionMs = positionMs
+        resumeStatus = ResumeStatus.PAUSED
+    }
+
+    override suspend fun persistCurrentTrack(
+        queueItemId: Long,
+        positionMs: Long,
+        abandonedPodcast: ResumeMarker?,
+    ) {
+        save(abandonedPodcast)
+        currentQueueItemId = queueItemId
+        this.positionMs = positionMs
+    }
+
+    override suspend fun persistQueueEnd(
+        queueItemId: Long,
+        abandonedPodcast: ResumeMarker?,
+    ) {
+        save(abandonedPodcast)
+        currentQueueItemId = queueItemId
+        positionMs = 0
+        resumeStatus = ResumeStatus.STOPPED
+    }
+
+    private fun save(marker: ResumeMarker?) {
+        writeCount++
+        marker?.let { markers = markers + (it.trackId to it.positionMs) }
+    }
+}

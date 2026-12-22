@@ -7,6 +7,8 @@ import com.estebancoloradogonzalez.sonus.core.domain.model.RepeatMode
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackAvailability
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackView
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.ObserveNowPlayingUseCase
+import com.estebancoloradogonzalez.sonus.core.domain.usecase.SkipToNextUseCase
+import com.estebancoloradogonzalez.sonus.core.domain.usecase.SkipToPreviousUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.TogglePlayPauseUseCase
 import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
@@ -30,6 +32,8 @@ import org.junit.jupiter.api.Test
 class PlayerViewModelTest {
     private val observeNowPlaying = mockk<ObserveNowPlayingUseCase>()
     private val togglePlayPause = mockk<TogglePlayPauseUseCase>(relaxed = true)
+    private val skipToNext = mockk<SkipToNextUseCase>(relaxed = true)
+    private val skipToPrevious = mockk<SkipToPreviousUseCase>(relaxed = true)
     private val dispatcher = UnconfinedTestDispatcher()
 
     @BeforeEach
@@ -75,7 +79,7 @@ class PlayerViewModelTest {
                     queueSize = 3,
                 )
             every { observeNowPlaying() } returns flowOf(state)
-            val viewModel = PlayerViewModel(observeNowPlaying, togglePlayPause)
+            val viewModel = playerViewModel()
 
             // Act — a subscriber activates the WhileSubscribed stream
             backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
@@ -91,7 +95,7 @@ class PlayerViewModelTest {
             every { observeNowPlaying() } returns emptyFlow()
 
             // Act
-            val viewModel = PlayerViewModel(observeNowPlaying, togglePlayPause)
+            val viewModel = playerViewModel()
 
             // Assert
             assertThat(viewModel.uiState.value).isEqualTo(NowPlayingState.IDLE)
@@ -103,7 +107,7 @@ class PlayerViewModelTest {
             // Arrange
             every { observeNowPlaying() } returns emptyFlow()
             coEvery { togglePlayPause() } returns Unit
-            val viewModel = PlayerViewModel(observeNowPlaying, togglePlayPause)
+            val viewModel = playerViewModel()
 
             // Act
             viewModel.onTogglePlayPause()
@@ -111,4 +115,34 @@ class PlayerViewModelTest {
             // Assert
             coVerify(exactly = 1) { togglePlayPause() }
         }
+
+    @Test
+    fun `skips to the next track when next is tapped`() =
+        runTest {
+            // Arrange
+            every { observeNowPlaying() } returns emptyFlow()
+            val viewModel = playerViewModel()
+
+            // Act
+            viewModel.onSkipToNext()
+
+            // Assert
+            coVerify(exactly = 1) { skipToNext() }
+        }
+
+    @Test
+    fun `skips to the previous track when previous is tapped`() =
+        runTest {
+            // Arrange
+            every { observeNowPlaying() } returns emptyFlow()
+            val viewModel = playerViewModel()
+
+            // Act
+            viewModel.onSkipToPrevious()
+
+            // Assert
+            coVerify(exactly = 1) { skipToPrevious() }
+        }
+
+    private fun playerViewModel() = PlayerViewModel(observeNowPlaying, togglePlayPause, skipToNext, skipToPrevious)
 }
