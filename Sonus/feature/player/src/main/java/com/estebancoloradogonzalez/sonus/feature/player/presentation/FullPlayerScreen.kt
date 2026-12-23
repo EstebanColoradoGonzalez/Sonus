@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -25,15 +23,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.estebancoloradogonzalez.sonus.core.domain.model.NowPlayingState
 import com.estebancoloradogonzalez.sonus.core.domain.model.PlaybackStatus
-import com.estebancoloradogonzalez.sonus.core.domain.model.ToggleAction
 import com.estebancoloradogonzalez.sonus.core.domain.model.toToggleAction
 import com.estebancoloradogonzalez.sonus.feature.player.R
 
@@ -192,11 +186,13 @@ private fun TransportControls(
             enabled = skipControls.isPreviousEnabled,
             onClick = actions.onSkipToPrevious,
         )
-        Box(modifier = Modifier.size(72.dp)) {
-            PlayPauseButton(status = state.status, onClick = actions.onTogglePlayPause)
-        }
+        PlayPauseButton(
+            action = state.status.toToggleAction(),
+            onClick = actions.onTogglePlayPause,
+            size = 72.dp,
+        )
         SecondaryButton(
-            glyph = "⏭",
+            glyph = stringResource(R.string.player_glyph_next),
             description = stringResource(R.string.player_action_next),
             enabled = skipControls.isNextEnabled,
             onClick = actions.onSkipToNext,
@@ -241,53 +237,6 @@ private fun SecondaryControls(
 }
 
 @Composable
-private fun SecondaryButton(
-    glyph: String,
-    description: String,
-    enabled: Boolean,
-    onClick: () -> Unit,
-    size: Dp = 56.dp,
-) {
-    IconButton(
-        onClick = onClick,
-        enabled = enabled,
-        modifier =
-            Modifier
-                .size(size)
-                .semantics { contentDescription = description },
-    ) {
-        Text(text = glyph, style = MaterialTheme.typography.headlineSmall)
-    }
-}
-
-/**
- * Central play/pause control (US-014, `TRG-PLAY-02`). The glyph mirrors the observable
- * [PlaybackStatus]: `⏸` while playing/preparing, `▶` while paused or stopped. Hidden when there is nothing to
- * toggle (Scenario 4), as resolved by [toToggleAction].
- */
-@Composable
-private fun PlayPauseButton(
-    status: PlaybackStatus,
-    onClick: () -> Unit,
-) {
-    val (glyph, description) =
-        when (status.toToggleAction()) {
-            ToggleAction.PAUSE -> "⏸" to stringResource(R.string.player_action_pause)
-            ToggleAction.PLAY -> "▶" to stringResource(R.string.player_action_play)
-            ToggleAction.NONE -> return
-        }
-    FilledIconButton(
-        onClick = onClick,
-        modifier =
-            Modifier
-                .size(72.dp)
-                .semantics { contentDescription = description },
-    ) {
-        Text(text = glyph, style = MaterialTheme.typography.headlineMedium)
-    }
-}
-
-@Composable
 private fun ArtworkPlaceholder(
     title: String?,
     modifier: Modifier = Modifier,
@@ -299,7 +248,7 @@ private fun ArtworkPlaceholder(
     ) {
         Box(contentAlignment = Alignment.Center) {
             Text(
-                text = (title?.take(1) ?: "♪").uppercase(),
+                text = title.toTrackInitial(),
                 style = MaterialTheme.typography.displayMedium,
             )
         }

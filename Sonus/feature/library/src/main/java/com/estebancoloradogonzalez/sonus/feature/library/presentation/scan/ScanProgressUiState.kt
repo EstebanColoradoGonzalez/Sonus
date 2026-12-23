@@ -17,7 +17,10 @@ data class ScanProgressUiState(
     val total: Int? = null,
     val summary: ScanResultUi? = null,
     val abortCode: String? = null,
-)
+) {
+    /** Whether the overlay covers the screen, so nothing under it must respond. */
+    val isVisible: Boolean get() = phase != ScanProgressPhase.HIDDEN
+}
 
 /** Coarse phase the overlay renders; [HIDDEN] means the overlay is not shown. */
 enum class ScanProgressPhase {

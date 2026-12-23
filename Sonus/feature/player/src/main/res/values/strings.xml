@@ -15,6 +15,9 @@
     <string name="player_action_previous">Pista anterior</string>
     <string name="player_action_next">Pista siguiente</string>
     <string name="player_action_stop">Detener</string>
+    <string name="player_glyph_play" translatable="false">▶</string>
+    <string name="player_glyph_pause" translatable="false">⏸</string>
+    <string name="player_glyph_next" translatable="false">⏭</string>
     <string name="player_glyph_stop" translatable="false">■</string>
     <string name="player_action_repeat">Repetición</string>
     <string name="player_glyph_repeat" translatable="false">↻</string>
@@ -28,6 +31,7 @@
     <string name="player_seek_bar">Posición de la pista</string>
     <string name="player_seek_progress">%1$s de %2$s</string>
     <string name="player_unknown_duration">--:--</string>
+    <string name="mini_player_open">Abrir reproductor, %1$s, %2$s</string>
     <string name="queue_title">Cola</string>
     <string name="queue_back">Volver</string>
     <string name="queue_glyph_back" translatable="false">‹</string>

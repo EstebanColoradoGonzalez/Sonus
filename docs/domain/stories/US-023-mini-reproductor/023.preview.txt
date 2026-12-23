@@ -1,0 +1,77 @@
+PROTOTIPO: propuesta pendiente de validación con diseño
+
+HU #023: Observar el estado de reproducción
+Plataforma: móvil
+
+1. BIBLIOTECA CON UNA PISTA SONANDO
+
++------------------------------------------+
+|  Mi Biblioteca          Carpetas fuente  |
++------------------------------------------+
+|  Música  Podcasts  Géneros  Artistas  Ál |
+|  [ Buscar por título, artista o álbum… ] |
+|  Ordenar: Título A→Z                     |
+|------------------------------------------|
+|  De Música Ligera                  [ ⋮ ] |
+|  Soda Stereo · Canción Animal            |
+|------------------------------------------|
+|  Eterna Soledad                    [ ⋮ ] |
+|  Enanitos Verdes · Big Bang              |
++==========--------------------------------+  <- progreso
+| [M]  Mi Primer Día Sin Ti    ( || ) [>|] |
+|      Enanitos Verdes                     |
++------------------------------------------+
+
+  Tocar la barra fuera de los botones abre la pantalla completa.
+  Lector de pantalla: "Abrir reproductor, Mi Primer Día Sin Ti,
+  Enanitos Verdes"
+
+2. BARRA SEGÚN EL ESTADO
+
+  Sonando o preparando
++==========--------------------------------+
+| [M]  Mi Primer Día Sin Ti    ( || ) [>|] |
+|      Enanitos Verdes                     |
++------------------------------------------+
+
+  En pausa o detenida
++==========--------------------------------+
+| [M]  Mi Primer Día Sin Ti    ( |> ) [>|] |
+|      Enanitos Verdes                     |
++------------------------------------------+
+
+  Cola terminada: sin botón central; "Siguiente" según la cola
+  y lo encolado o movido después.
+  La línea de progreso queda al inicio
++------------------------------------------+
+| [B]  Big Bang                       (>|) |
+|      Enanitos Verdes                     |
++------------------------------------------+
+
+  Sin duración conocida ni datos: sin línea de progreso
++------------------------------------------+
+| [♪]  Sin título              ( || ) [>|] |
+|      Sin artista                         |
++------------------------------------------+
+
+  [>|] habilitado    (>|) deshabilitado
+
+3. AVISO: aparece por encima de la barra
+
+|  +------------------------------------+  |
+|  | Añadida al final de la cola        |  |
+|  +------------------------------------+  |
++==========--------------------------------+
+| [M]  Mi Primer Día Sin Ti    ( || ) [>|] |
+|      Enanitos Verdes                     |
++------------------------------------------+
+
+4. TECLADO ABIERTO: la barra se oculta
+
+|  [ enanitos|                         x ] |
+|  Eterna Soledad                    [ ⋮ ] |
+|  Enanitos Verdes · Big Bang              |
++------------------------------------------+
+|  q  w  e  r  t  y  u  i  o  p            |
+|   a  s  d  f  g  h  j  k  l  ñ           |
++------------------------------------------+

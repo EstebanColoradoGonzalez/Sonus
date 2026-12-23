@@ -298,7 +298,7 @@ graph TB
   - **Dependencias Internas:** Casos de uso del dominio (inyectados por Hilt). Nunca repositorios ni data sources directamente.
   - **Estructuras Atómicas Clave (Clases/Tipos):**
     - `LibraryViewModel`: expone catálogo filtrado y paginado; aplica *debounce* del filtro textual (contrato §4.1) y consume `BrowseCatalogUseCase`.
-    - `PlayerViewModel`: observa `NowPlayingState` y despacha comandos de transporte (mini-reproductor + pantalla completa) sobre `ObserveNowPlayingUseCase` + `PlaybackController`.
+    - `PlayerViewModel`: observa `NowPlayingState` y despacha comandos de transporte (mini-reproductor + pantalla completa) sobre `ObserveNowPlayingUseCase` + `PlaybackController`. Cada superficie tiene su instancia y ambas observan el mismo estado; `toMiniPlayerUiState` lo proyecta para la barra (US-023).
     - `PlaylistViewModel`, `MetadataEditorViewModel`, `SettingsViewModel`, `OnboardingViewModel`: uno por flujo funcional.
     - `UiState` (por pantalla) y `UiEvent`: `data class`/`sealed interface` inmutables; los eventos efímeros (errores, "pista omitida") viajan por `SharedFlow`/`Channel` para no re-emitirse en recomposición (contrato §1.2).
 - **Módulo / Componente:** `Navegación y Superficie Compose`
@@ -308,7 +308,8 @@ graph TB
   - **Estructuras Atómicas Clave (Clases/Tipos):**
     - `MainActivity`: única `Activity` anfitriona; host del `NavHost` y del `ThemePreference` efectivo.
     - `SonusNavHost` + `Screen` (rutas): biblioteca, reproducción completa, editor de metadatos, playlists, configuración, onboarding.
-    - `MiniPlayerBar` (persistente), `ArtworkImage` (Coil, caché solo en memoria, [F-5]).
+    - `MiniPlayerBar` (persistente): visible siempre que hay sesión, también detenida o con la cola terminada, en la biblioteca y en "Carpetas fuente". No se muestra en la primera configuración, en la reproducción completa ni en "Cola", y se oculta con el teclado abierto. Vive en `:feature:player`; `:app` la coloca con `MiniPlayerScaffold` dentro de cada destino, y el aviso de escaneo la cubre (US-023).
+    - `ArtworkImage` (Coil, caché solo en memoria, [F-5]).
 
 ### Contenedor: `C-02` (Servicio de Reproducción — Foreground Service)
 

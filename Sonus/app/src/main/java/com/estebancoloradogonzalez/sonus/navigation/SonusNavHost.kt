@@ -1,9 +1,17 @@
 package com.estebancoloradogonzalez.sonus.navigation
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
@@ -12,23 +20,19 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.estebancoloradogonzalez.sonus.feature.library.presentation.browse.LibraryScreen
 import com.estebancoloradogonzalez.sonus.feature.library.presentation.scan.ScanProgressOverlay
+import com.estebancoloradogonzalez.sonus.feature.library.presentation.scan.ScanProgressViewModel
 import com.estebancoloradogonzalez.sonus.feature.library.presentation.scan.ScanScreen
 import com.estebancoloradogonzalez.sonus.feature.player.presentation.FullPlayerScreen
+import com.estebancoloradogonzalez.sonus.feature.player.presentation.MiniPlayerActions
+import com.estebancoloradogonzalez.sonus.feature.player.presentation.PlayerViewModel
 import com.estebancoloradogonzalez.sonus.feature.player.presentation.QueueScreen
+import com.estebancoloradogonzalez.sonus.feature.player.presentation.toMiniPlayerUiState
 import com.estebancoloradogonzalez.sonus.feature.settings.presentation.onboarding.NotificationPermissionScreen
 import com.estebancoloradogonzalez.sonus.feature.settings.presentation.onboarding.SourceFoldersScreen
 import com.estebancoloradogonzalez.sonus.feature.settings.presentation.settings.SettingsSourceFoldersScreen
 
-/** Route identifiers for the Single-Activity navigation graph. */
-private object SonusRoute {
-    const val ONBOARDING = "onboarding"
-    const val SOURCE_FOLDERS = "source_folders"
-    const val SCAN = "scan"
-    const val LIBRARY = "library"
-    const val SETTINGS_SOURCE_FOLDERS = "settings_source_folders"
-    const val PLAYER = "player"
-    const val QUEUE = "queue"
-}
+/** Shorter than the default, so the full player is fully shown within 500 ms (US-023 Scenario 7). */
+private const val TRANSITION_MS = 250
 
 /**
  * Single-Activity navigation graph (ADR-005). Starts on the notification-permission onboarding
@@ -46,6 +50,9 @@ private object SonusRoute {
  * top of the main-app destinations (`LIBRARY`/`SETTINGS_SOURCE_FOLDERS`), blocking navigation while a
  * post-onboarding scan runs; it is gated out of the onboarding routes so it never doubles up with the
  * foundational scan route (US-003).
+ *
+ * The main screens also carry the mini-player (US-023). The playback state is observed here, even while the bar is
+ * not shown, so it never reappears with an outdated track.
  */
 @Composable
 fun SonusNavHost(
@@ -54,9 +61,39 @@ fun SonusNavHost(
 ) {
     val navController = rememberNavController()
     val startDestination = if (startAtLibrary) SonusRoute.LIBRARY else SonusRoute.ONBOARDING
+    val playerViewModel: PlayerViewModel = hiltViewModel()
+    val nowPlaying = playerViewModel.uiState.collectAsState()
+    // The scan overlay lives outside the destinations: this is the owner of its view model.
+    val overlayOwner = checkNotNull(LocalViewModelStoreOwner.current)
+    val miniPlayerActions =
+        remember(playerViewModel, navController) {
+            MiniPlayerActions(
+                onOpenPlayer = navController::openPlayer,
+                onTogglePlayPause = playerViewModel::onTogglePlayPause,
+                onSkipToNext = playerViewModel::onSkipToNext,
+            )
+        }
+    val mainScreen: @Composable (@Composable () -> Unit) -> Unit = { content ->
+        val scanProgress by hiltViewModel<ScanProgressViewModel>(overlayOwner).uiState.collectAsState()
+        MiniPlayerScaffold(
+            state = nowPlaying.value.toMiniPlayerUiState(),
+            isCovered = scanProgress.isVisible,
+            actions = miniPlayerActions,
+            content = content,
+        )
+    }
     Box(modifier = Modifier.fillMaxSize()) {
-        NavHost(navController = navController, startDestination = startDestination) {
-            sonusDestinations(navController = navController, onOnboardingCompleted = onOnboardingCompleted)
+        NavHost(
+            navController = navController,
+            startDestination = startDestination,
+            enterTransition = { fadeIn(tween(TRANSITION_MS)) },
+            exitTransition = { fadeOut(tween(TRANSITION_MS)) },
+        ) {
+            sonusDestinations(
+                navController = navController,
+                onOnboardingCompleted = onOnboardingCompleted,
+                mainScreen = mainScreen,
+            )
         }
         MainScanProgressOverlay(navController = navController)
     }
@@ -65,11 +102,14 @@ fun SonusNavHost(
 /**
  * Declares the Single-Activity destinations (ADR-005). Extracted from [SonusNavHost] so each function
  * stays small: onboarding → source folders → foundational scan → library; the library reaches the
- * settings folders and, on tap-to-play, the full player (US-013), which opens the queue (US-021).
+ * settings folders and, on tap-to-play, the full player (US-013), which opens the queue (US-021). [mainScreen] wraps
+ * the destinations that show the mini-player (US-023): inside each one, so its list keeps its size, and with it its
+ * position, while the full player opens.
  */
 private fun NavGraphBuilder.sonusDestinations(
     navController: NavHostController,
     onOnboardingCompleted: () -> Unit,
+    mainScreen: @Composable (@Composable () -> Unit) -> Unit,
 ) {
     composable(SonusRoute.ONBOARDING) {
         NotificationPermissionScreen(
@@ -105,15 +145,17 @@ private fun NavGraphBuilder.sonusDestinations(
         )
     }
     composable(SonusRoute.LIBRARY) {
-        LibraryScreen(
-            onNavigateToSourceFolders = { navController.navigate(SonusRoute.SETTINGS_SOURCE_FOLDERS) },
-            onNavigateToPlayer = { navController.navigate(SonusRoute.PLAYER) },
-        )
+        mainScreen {
+            LibraryScreen(
+                onNavigateToSourceFolders = { navController.navigate(SonusRoute.SETTINGS_SOURCE_FOLDERS) },
+                onNavigateToPlayer = navController::openPlayer,
+            )
+        }
     }
     composable(SonusRoute.SETTINGS_SOURCE_FOLDERS) {
-        SettingsSourceFoldersScreen(
-            onNavigateBack = { navController.popBackStack() },
-        )
+        mainScreen {
+            SettingsSourceFoldersScreen(onNavigateBack = { navController.popBackStack() })
+        }
     }
     composable(SonusRoute.PLAYER) {
         FullPlayerScreen(
@@ -128,6 +170,13 @@ private fun NavGraphBuilder.sonusDestinations(
     }
 }
 
+/** Opens the full player once, however many touches ask for it (US-023 RN-06). */
+private fun NavHostController.openPlayer() {
+    if (SonusRoute.isMain(currentDestination?.route)) {
+        navigate(SonusRoute.PLAYER) { launchSingleTop = true }
+    }
+}
+
 /**
  * Global scan-progress overlay (US-009): observes the scan-state channel and blocks the main
  * navigation while any post-onboarding scan runs. Gated to the main-app routes so it never collides
@@ -136,7 +185,7 @@ private fun NavGraphBuilder.sonusDestinations(
 @Composable
 private fun MainScanProgressOverlay(navController: NavHostController) {
     val currentRoute = navController.currentBackStackEntryAsState().value?.destination?.route
-    if (currentRoute != SonusRoute.LIBRARY && currentRoute != SonusRoute.SETTINGS_SOURCE_FOLDERS) {
+    if (!SonusRoute.isMain(currentRoute)) {
         return
     }
     ScanProgressOverlay(

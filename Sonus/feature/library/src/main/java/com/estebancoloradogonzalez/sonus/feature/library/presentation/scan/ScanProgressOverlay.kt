@@ -67,7 +67,7 @@ private fun ScanProgressOverlayContent(
     onConfigureFolders: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    if (uiState.phase == ScanProgressPhase.HIDDEN) {
+    if (!uiState.isVisible) {
         return
     }
     Box(

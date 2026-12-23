@@ -1,0 +1,18 @@
+package com.estebancoloradogonzalez.sonus.navigation
+
+/** Route identifiers for the Single-Activity navigation graph. */
+internal object SonusRoute {
+    const val ONBOARDING = "onboarding"
+    const val SOURCE_FOLDERS = "source_folders"
+    const val SCAN = "scan"
+    const val LIBRARY = "library"
+    const val SETTINGS_SOURCE_FOLDERS = "settings_source_folders"
+    const val PLAYER = "player"
+    const val QUEUE = "queue"
+
+    /**
+     * Whether [route] is one of the main screens: they show the mini-player and the scan overlay, and only they open
+     * the full player. A touch that arrives once it is open must not open another one (US-023 RN-06).
+     */
+    fun isMain(route: String?): Boolean = route == LIBRARY || route == SETTINGS_SOURCE_FOLDERS
+}
