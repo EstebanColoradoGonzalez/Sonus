@@ -28,7 +28,7 @@
 ### Dominio de Interfaz y Estado (Interacción)
 
 - **[RF-12] [Navegación Taxonómica Multicapa]:** El sistema debe proveer una interfaz visual que permita filtrar y explorar el Catálogo intersectando las dimensiones extraídas (Género, Artista, Álbum, Tipo de contenido) y las Agrupaciones Personalizadas.
-- **[RF-13] [Control Persistente de Segundo Plano]:** El sistema debe registrar un servicio persistente ante el SO y exponer una interfaz de control simplificada (notificación persistente/pantalla de bloqueo) que refleje el estado en tiempo real (metadatos de la pista actual, progreso y controles básicos) mientras la aplicación no esté en primer plano.
+- **[RF-13] [Control Persistente de Segundo Plano]:** El sistema debe registrar un servicio persistente ante el SO y exponer una interfaz de control simplificada (notificación persistente/pantalla de bloqueo) que refleje el estado en tiempo real (metadatos de la pista actual, progreso y controles básicos, incluidos aleatorio y repetición) mientras la aplicación no esté en primer plano.
 - **[RF-14] [Persistencia del Estado de Sesión]:** El sistema debe serializar y guardar localmente el estado exacto de la sesión activa (pista actual, posición temporal y cola pendiente) para permitir su restauración inmediata tras reinicios o cierres forzados por el SO.
 
 ## 2. Atributos de Calidad (Requerimientos No Funcionales)

@@ -1,0 +1,56 @@
+PROTOTIPO: propuesta pendiente de validación con diseño
+
+HU #026: Comandos de transporte desde notificación y pantalla de bloqueo
+Plataforma: móvil. Android dibuja los controles: el orden, los iconos
+de anterior, reproducir y siguiente, y la barra cambian según la versión
+y el fabricante. La pantalla de bloqueo muestra los mismos controles.
+
+Aleatorio:   [x>] activado      [=>] desactivado
+Repetición:  [->] desactivada   [()] toda la cola   [(1)] una pista
+
+1. SONANDO, CON LOS MODOS DESACTIVADOS
+
++------------------------------------------+
+| (S) Sonus                                |
+|  Mi Primer Día Sin Ti                    |
+|  Enanitos Verdes                         |
+|  1:14 =======o------------------- 4:05   |
+|  [=>]   [|<]   ( || )   [>|]   [->]      |
++------------------------------------------+
+
+2. EN PAUSA, CON ALEATORIO Y "TODA LA COLA"
+
++------------------------------------------+
+| (S) Sonus                                |
+|  Mi Primer Día Sin Ti                    |
+|  Enanitos Verdes                         |
+|  1:14 =======o------------------- 4:05   |
+|  [x>]   [|<]   ( |> )   [>|]   [()]      |
++------------------------------------------+
+
+3. COLA TERMINADA, SIN NADA QUE PUEDA SEGUIR
+
++------------------------------------------+
+| (S) Sonus                                |
+|  Big Bang                                |
+|  Enanitos Verdes                         |
+|  0:00 o-------------------------- 3:30   |
+|  [=>]   [|<]                   [->]      |  <- sin "Reproducir"
++------------------------------------------+     ni "Siguiente"
+
+4. COLA TERMINADA, CON "TODA LA COLA"
+
++------------------------------------------+
+| (S) Sonus                                |
+|  Big Bang                                |
+|  Enanitos Verdes                         |
+|  0:00 o-------------------------- 3:30   |
+|  [=>]   [|<]            [>|]   [()]      |  <- vuelve "Siguiente"
++------------------------------------------+
+
+5. NOTIFICACIÓN CONTRAÍDA, ANDROID 12 Y ANTERIORES
+
++------------------------------------------+
+| (S) Mi Primer Día Sin Ti  [|<] (||) [>|] |  <- los cinco botones,
+|     Enanitos Verdes                      |     al desplegarla
++------------------------------------------+

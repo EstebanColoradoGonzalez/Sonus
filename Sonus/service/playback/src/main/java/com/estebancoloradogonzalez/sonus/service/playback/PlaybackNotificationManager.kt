@@ -35,11 +35,7 @@ class PlaybackNotificationManager
         }
 
         fun createProvider(): MediaNotification.Provider =
-            DefaultMediaNotificationProvider.Builder(context)
-                .setNotificationId(NOTIFICATION_ID)
-                .setChannelId(CHANNEL_ID)
-                .setChannelName(R.string.playback_channel_name)
-                .build()
+            PlaybackNotificationProvider(context, NOTIFICATION_ID, CHANNEL_ID)
                 .apply { setSmallIcon(R.drawable.ic_notification) }
 
         /** The notification as it is shown now, or a blank one to put the service in the foreground for a moment. */

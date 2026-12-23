@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.estebancoloradogonzalez.sonus.core.domain.model.NowPlayingState
 import com.estebancoloradogonzalez.sonus.core.domain.model.PlaybackStatus
+import com.estebancoloradogonzalez.sonus.core.domain.model.toSkipControls
 import com.estebancoloradogonzalez.sonus.core.domain.model.toToggleAction
 import com.estebancoloradogonzalez.sonus.feature.player.R
 

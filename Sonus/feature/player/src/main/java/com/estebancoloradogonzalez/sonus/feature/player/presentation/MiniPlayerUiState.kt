@@ -2,6 +2,7 @@ package com.estebancoloradogonzalez.sonus.feature.player.presentation
 
 import com.estebancoloradogonzalez.sonus.core.domain.model.NowPlayingState
 import com.estebancoloradogonzalez.sonus.core.domain.model.ToggleAction
+import com.estebancoloradogonzalez.sonus.core.domain.model.toSkipControls
 import com.estebancoloradogonzalez.sonus.core.domain.model.toToggleAction
 
 /**

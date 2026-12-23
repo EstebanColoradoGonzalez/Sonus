@@ -47,9 +47,11 @@ internal class ForegroundPromise(
         isPending = false
     }
 
-    /** Withdraws the controls of a session that no longer exists. */
-    fun dismissControls() {
-        passThrough(ServiceCompat.STOP_FOREGROUND_REMOVE)
+    /** Withdraws the controls of a session that no longer exists. [isPromised] tells whether the button promised it. */
+    fun dismissControls(isPromised: Boolean) {
+        if (isPromised) {
+            passThrough(ServiceCompat.STOP_FOREGROUND_REMOVE)
+        }
         notifications.withdraw()
     }
 

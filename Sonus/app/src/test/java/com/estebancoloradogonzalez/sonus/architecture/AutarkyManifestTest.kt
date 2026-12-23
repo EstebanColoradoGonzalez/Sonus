@@ -41,15 +41,28 @@ class AutarkyManifestTest {
         assertThat(declared).contains(permission)
     }
 
-    private fun readAppManifest(): String {
-        val candidates =
-            listOf(
-                File("src/main/AndroidManifest.xml"),
-                File("app/src/main/AndroidManifest.xml"),
-            )
+    @Test
+    fun `does not export the playback service when other apps could send it orders`() {
+        // Arrange
+        val path = "service/playback/src/main/AndroidManifest.xml"
+
+        // Act
+        val declared = readManifest(path)
+
+        // Assert
+        assertThat(declared).contains("android:name=\".PlaybackService\"")
+        assertThat(declared).contains("android:exported=\"false\"")
+        assertThat(declared).doesNotContain("android:exported=\"true\"")
+    }
+
+    private fun readAppManifest(): String = readManifest("app/src/main/AndroidManifest.xml")
+
+    /** [path] is relative to the root project; the tests run from it or from the app module. */
+    private fun readManifest(path: String): String {
+        val candidates = listOf(File(path), File("../$path"))
         val file =
             candidates.firstOrNull { it.exists() }
-                ?: error("AndroidManifest.xml not found from ${File("").absolutePath}")
+                ?: error("$path not found from ${File("").absolutePath}")
         // Strip XML comments so the assertions target actual declarations, not documentation
         // (the manifest documents which permissions are deliberately absent).
         return file.readText().replace(COMMENT_REGEX, "")

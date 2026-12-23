@@ -1,10 +1,10 @@
-package com.estebancoloradogonzalez.sonus.feature.player.presentation
+package com.estebancoloradogonzalez.sonus.core.domain.model
 
-import com.estebancoloradogonzalez.sonus.core.domain.model.PlaybackStatus
-import com.estebancoloradogonzalez.sonus.core.domain.model.RepeatMode
-
-/** Which skip controls the full player offers (US-015). */
-internal data class SkipControls(
+/**
+ * Which skip controls are offered (US-015), alike in the full player, the mini-player and the controls of the system
+ * (US-026 RN-03).
+ */
+data class SkipControls(
     val isPreviousEnabled: Boolean,
     val isNextEnabled: Boolean,
 )
@@ -14,7 +14,7 @@ internal data class SkipControls(
  * goes on forward when all of it repeats (US-018 Scenario 9) or when it [canContinue] with a track added later
  * (US-020 Scenario 8).
  */
-internal fun PlaybackStatus.toSkipControls(
+fun PlaybackStatus.toSkipControls(
     repeatMode: RepeatMode,
     canContinue: Boolean,
 ): SkipControls? =

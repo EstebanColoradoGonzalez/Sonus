@@ -3,4 +3,9 @@
     <string name="playback_channel_name">Reproducción</string>
     <string name="playback_no_title">Sin título</string>
     <string name="playback_no_artist">Sin artista</string>
+    <string name="playback_shuffle_on">Aleatorio, activado</string>
+    <string name="playback_shuffle_off">Aleatorio, desactivado</string>
+    <string name="playback_repeat_off">Repetición, desactivada</string>
+    <string name="playback_repeat_all">Repetición, toda la cola</string>
+    <string name="playback_repeat_one">Repetición, una pista</string>
 </resources>

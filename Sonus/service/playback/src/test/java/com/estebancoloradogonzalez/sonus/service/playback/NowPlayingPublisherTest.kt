@@ -3,7 +3,9 @@ package com.estebancoloradogonzalez.sonus.service.playback
 import androidx.media3.common.Player
 import com.estebancoloradogonzalez.sonus.core.domain.model.ContentType.MUSIC
 import com.estebancoloradogonzalez.sonus.core.domain.model.PlaybackStatus
+import com.estebancoloradogonzalez.sonus.core.domain.model.RepeatMode
 import com.estebancoloradogonzalez.sonus.core.domain.model.SkipDirection.NEXT
+import com.estebancoloradogonzalez.sonus.core.domain.model.ToggleAction
 import com.estebancoloradogonzalez.sonus.service.playback.FakeActivePlaybackDao.Companion.trackId
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -11,6 +13,7 @@ import kotlinx.coroutines.plus
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 import java.lang.reflect.Proxy
@@ -34,7 +37,7 @@ class NowPlayingPublisherTest {
                     }
                 }
                 "isPlaying", "getPlayWhenReady" -> engine.isPlaying
-                "getRepeatMode" -> Player.REPEAT_MODE_OFF
+                "getRepeatMode" -> engine.repeatMode.toMedia3RepeatMode()
                 "getShuffleModeEnabled" -> false
                 "isCurrentMediaItemSeekable" -> engine.isSeekable
                 else -> error("Unexpected call to ${method.name}")
@@ -126,5 +129,96 @@ class NowPlayingPublisherTest {
 
             // Assert
             assertThat(bus.state.value.status).isEqualTo(PlaybackStatus.STOPPED)
+        }
+
+    @Test
+    fun `offers to play at once when the pause is not published yet`() =
+        runTest {
+            // Arrange
+            val player = playerUnderTest(queue, index = 0)
+            val publisher = publisherOf(player)
+            publisher.publish()
+
+            // Act
+            player.engine.isPlaying = false
+            val published = bus.state.value.status
+            val toggle = publisher.controls.toggle
+
+            // Assert
+            assertThat(published).isEqualTo(PlaybackStatus.PLAYING)
+            assertThat(toggle).isEqualTo(ToggleAction.PLAY)
+        }
+
+    @Test
+    fun `offers to pause when a skip from the pause is still checking damaged tracks`() =
+        runTest {
+            // Arrange
+            val player = playerUnderTest(queue, index = 0, damaged = setOf(1, 2))
+            val publisher = publisherOf(player)
+            player.engine.isPlaying = false
+
+            // Act
+            player.skips.skip(NEXT)
+            val whileChecking =
+                List(3) {
+                    publisher.controls.toggle.also { advanceTimeBy(PlayerUnderTest.CHECK_MS) }
+                }
+
+            // Assert
+            assertThat(whileChecking.distinct()).containsExactly(ToggleAction.PAUSE)
+        }
+
+    @Test
+    fun `stays paused at the start of the track when paused before it is ready`() =
+        runTest {
+            // Arrange
+            val player = playerUnderTest(queue, index = 0, damaged = setOf(1, 2))
+            val publisher = publisherOf(player)
+
+            // Act
+            player.skips.skip(NEXT)
+            player.skips.onPlayRequestChanged(isRequested = false)
+            advanceUntilIdle()
+
+            // Assert
+            assertThat(player.engine.started).containsExactly(3 to 0L)
+            assertThat(player.engine.isPlaying).isFalse()
+            assertThat(publisher.controls.toggle).isEqualTo(ToggleAction.PLAY)
+        }
+
+    @Test
+    fun `offers next over an ended queue only when the whole queue repeats`() =
+        runTest {
+            // Arrange
+            val player = playerUnderTest(queue, index = 3)
+            val publisher = publisherOf(player)
+            player.finishTrack()
+
+            // Act
+            val offered =
+                listOf(RepeatMode.OFF, RepeatMode.ALL, RepeatMode.OFF).map { mode ->
+                    player.repeats.changeTo(mode)
+                    publisher.controls.skips?.isNextEnabled
+                }
+
+            // Assert
+            assertThat(offered).containsExactly(false, true, false).inOrder()
+        }
+
+    @Test
+    fun `does not allow seeking when the queue has ended`() =
+        runTest {
+            // Arrange
+            val player = playerUnderTest(queue, index = 3)
+            val publisher = publisherOf(player)
+            val whilePlaying = publisher.controls.canSeek
+
+            // Act
+            player.finishTrack()
+            val onceEnded = publisher.controls.canSeek
+
+            // Assert
+            assertThat(whilePlaying).isTrue()
+            assertThat(onceEnded).isFalse()
         }
 }

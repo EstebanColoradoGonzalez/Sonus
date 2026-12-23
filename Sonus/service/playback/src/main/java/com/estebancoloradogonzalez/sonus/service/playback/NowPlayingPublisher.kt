@@ -41,6 +41,26 @@ class NowPlayingPublisher(
                 else -> PlaybackStatus.PAUSED
             }
 
+    /** Whether the current track, already prepared, allows moving within it. */
+    private val isSeekable: Boolean
+        get() =
+            skips.displayedPoint.durationMs > 0 &&
+                !skips.isNavigating &&
+                skips.closure.isOpen &&
+                player.isCurrentMediaItemSeekable
+
+    /**
+     * What the controls of the system offer right now. Unlike [NowPlayingBus], it does not wait for the database: two
+     * quick taps are told apart (US-026 RN-04).
+     */
+    val controls: TransportControls
+        get() =
+            status.toTransportControls(
+                repeatMode = player.repeatMode.toRepeatMode(),
+                canContinue = nowPlayingBus.state.value.canContinueQueue,
+                isSeekable = isSeekable,
+            )
+
     /** Publishes again when a track that could continue an ended queue leaves the library (US-020 RN-06). */
     fun observeQueue() {
         scope.launch {
@@ -64,11 +84,7 @@ class NowPlayingPublisher(
         val point = skips.displayedPoint
         val engineDurationMs = point.durationMs.takeIf { it > 0 }
         val isHeldAtEnd = seeks.isHeldAtEnd
-        val isSeekable =
-            engineDurationMs != null &&
-                !skips.isNavigating &&
-                skips.closure.isOpen &&
-                player.isCurrentMediaItemSeekable
+        val canSeek = isSeekable
         val playthroughId = skips.playthroughId
         val repeatMode = player.repeatMode.toRepeatMode()
         val isShuffled = player.shuffleModeEnabled
@@ -90,7 +106,7 @@ class NowPlayingPublisher(
                         repeatMode = repeatMode,
                         shuffleEnabled = isShuffled,
                         queueSize = queue.count { it != null },
-                        isSeekable = isSeekable,
+                        isSeekable = canSeek,
                         playthroughId = playthroughId,
                         canContinueQueue =
                             following.any { queue.getOrNull(it)?.availability == TrackAvailability.AVAILABLE },

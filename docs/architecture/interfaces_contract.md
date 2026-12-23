@@ -17,7 +17,7 @@ Materializa las cinco interfaces Sistema ↔ Entorno del SDD (§2.1) sobre mecan
 |---|---|---|---|---|---|
 | **C1** | **Comando del Oyente** (superficie de interacción) | Entrada: Oyente → Sistema | Invocación intra-proceso View → ViewModel (funciones sobre el `ViewModel`; sin serialización) | Comandos discretos modelados como objetos inmutables Kotlin (`sealed interface` de intenciones/acciones) | [RF-01, RF-04..RF-08, RF-12], SDD §3.1 "Comando del Oyente" |
 | **C2** | **Estado del Sistema** (retroalimentación) | Salida: Sistema → Oyente | Flujo reactivo `StateFlow<UiState>` / `Flow` expuesto por el ViewModel; eventos de una sola vez (*one-shot*) vía canal separado | Estado inmutable observable (UiState) + eventos efímeros (errores, avisos) | [RNF-01], SDD §3.1 "Evento de Estado de Reproducción", Bucle de Control de Reproducción |
-| **C3** | **Sesión de Medios** (control en segundo plano) | Bidireccional: Sistema ↔ SO ↔ Oyente | `MediaSession` (androidx.media3.session) publicando estado y recibiendo `MediaButton`/comandos de transporte desde notificación y pantalla de bloqueo | Estado de reproducción (metadatos de pista, posición) hacia el SO; comandos de transporte (play/pause/next/prev) hacia el sistema | [RF-13], SDD §2.1 "Controles en Notificación" |
+| **C3** | **Sesión de Medios** (control en segundo plano) | Bidireccional: Sistema ↔ SO ↔ Oyente | `MediaSession` (androidx.media3.session) publicando estado y recibiendo `MediaButton`/comandos de transporte desde notificación y pantalla de bloqueo | Estado de reproducción (metadatos de pista, posición) hacia el SO; comandos de transporte (play/pause/next/prev/seek/stop/repeat/shuffle) hacia el sistema | [RF-13], SDD §2.1 "Controles en Notificación" |
 | **C4** | **Negociación con el SO** (supervivencia y foco) | Bidireccional: Sistema ↔ SO | `Foreground Service` (tipo `mediaPlayback`) + callbacks de `AudioManager` (`AudioFocusRequest`, broadcast `ACTION_AUDIO_BECOMING_NOISY`) | Señales de ciclo de vida y foco de audio; el sistema reacciona (pausa/*ducking*/resume) a eventos que no origina | [RNF-04, RNF-05], [RF-10, RF-11], SDD §2.1 "Negociación con el SO", Perturbaciones 3/6/7 |
 | **C5** | **Acceso al Sistema de Archivos** (descubrimiento y persistencia física) | Bidireccional: Sistema ↔ Sistema de archivos | *Storage Access Framework* (`ACTION_OPEN_DOCUMENT_TREE`, `DocumentFile`, URIs de árbol con permiso persistido) para lectura/escritura de bytes y etiquetas ID3 | Bytes de archivos de audio (lectura de metadatos ID3, escritura de modificaciones, eliminación física) | [RF-01, RF-02, RF-03, RF-04, RF-06], Invariante 2, SDD §2.1 "Acceso al Sistema de Archivos" |
 | **C6** | **Salida de Audio** (emisión acústica) | Salida: Sistema → Hardware | APIs de decodificación/emisión de la capa estándar del SO (`MediaCodec`/`AudioTrack` a través del reproductor de medios de AndroidX) | Flujo de audio decodificado (PCM) entregado al *pipeline* de audio del dispositivo | [RF-07], [RNF-02, RNF-09], SDD §3.1 "Flujo de Audio Decodificado" |
@@ -383,7 +383,7 @@ sealed interface PlaybackSource {
 #### `TRG-PLAY-02`: Alternar Play / Pausa
 
 - **Tipo de Trigger (Entrada):** Comando C1 o C3 `PlayerCommand.TogglePlayPause` (equivale a `MediaButton` PLAY/PAUSE desde notificación/lockscreen, [RF-13]).
-- **Descripción:** Conmuta entre `PLAYING` y `PAUSED`, y retoma la sesión detenida (`STOPPED`). Al pausar persiste `resumeStatus=PAUSED`, `positionMs` y, si es PODCAST, `PlaybackProgress` (§5.1).
+- **Descripción:** Conmuta entre `PLAYING` y `PAUSED`, y retoma la sesión detenida (`STOPPED`). Desde C3, reproducir y pausar también pueden llegar por separado (`TRG-ENV-03`). Al pausar persiste `resumeStatus=PAUSED`, `positionMs` y, si es PODCAST, `PlaybackProgress` (§5.1).
 
 **Payload / Parámetros (Input):** `object TogglePlayPause` *(sin parámetros; opera sobre la pista actual)*
 
@@ -478,14 +478,14 @@ data class SeekTo(
 
 #### `TRG-PLAY-07`: Cambiar Modo de Repetición
 
-- **Tipo de Trigger (Entrada):** C1: orden de avanzar el modo, sin parámetros. C3: orden de fijar un modo concreto.
+- **Tipo de Trigger (Entrada):** C1 y botón "Repetición" de los controles del sistema (C3): orden de avanzar el modo, sin parámetros. Otras aplicaciones y dispositivos (C3): orden de fijar un modo concreto.
 - **Descripción:** Establece `RepeatMode` (OFF|ONE|ALL) y lo persiste en `PlaybackState` ([RF-08]).
-- **Avance (C1):** `OFF → ALL → ONE → OFF`. Lo resuelve el motor sobre el modo vigente, para no perder pulsaciones rápidas.
+- **Avance (C1 y botón de C3):** `OFF → ALL → ONE → OFF`. Lo resuelve el motor sobre el modo vigente, para no perder pulsaciones rápidas.
 - **No interrumpe:** no reproduce, pausa ni mueve la posición. Se aplica desde el siguiente fin de pista, fallo u orden.
 - **Se conserva** al cambiar de contenido, al detener y al cerrar la aplicación.
 - ***No-op* seguro:** sin sesión, o si el modo pedido ya es el activo.
 
-**Payload / Parámetros (Input):** C1: ninguno. C3: `mode: RepeatMode` (OFF | ONE | ALL, §4 modelo de dominio).
+**Payload / Parámetros (Input):** al avanzar, ninguno. Al fijar: `mode: RepeatMode` (OFF | ONE | ALL, §4 modelo de dominio).
 
 **Respuesta / Salida (Output Esperado):**
 
@@ -494,16 +494,16 @@ data class SeekTo(
 
 #### `TRG-PLAY-08`: Fijar Aleatorio (Shuffle)
 
-- **Tipo de Trigger (Entrada):** C1: orden de alternar, sin parámetros. C3: orden de fijar un valor concreto.
+- **Tipo de Trigger (Entrada):** C1 y botón "Aleatorio" de los controles del sistema (C3): orden de alternar, sin parámetros. Otras aplicaciones y dispositivos (C3): orden de fijar un valor concreto.
 - **Descripción:** Activa/desactiva shuffle de forma **reversible** ([F-3]): al activar recalcula `playbackPosition` preservando `originalPosition`; al desactivar restaura `playbackPosition ← originalPosition`. Persiste `shuffleEnabled` y el orden en una sola transacción.
 - **Orden al activar:** la pista actual queda primera y todas las demás después, al azar, incluidas las ya escuchadas. Cada activación genera un orden nuevo, que no cambia entre vueltas de `RepeatMode.ALL`.
-- **Alternancia (C1):** la resuelve el motor sobre el modo vigente, para no perder pulsaciones rápidas.
+- **Alternancia (C1 y botón de C3):** la resuelve el motor sobre el modo vigente, para no perder pulsaciones rápidas.
 - **No interrumpe:** no reproduce, pausa ni mueve la posición, tampoco con la sesión detenida o la cola terminada. Durante una ráfaga de saltos, todas las pulsaciones se cuentan sobre el orden vigente al terminar.
 - **Independiente de `RepeatMode`.** En una racha de fallos, cambiar el orden no permite reintentar las pistas que ya fallaron.
 - **Se conserva** al cambiar de contenido, al detener y al cerrar la aplicación.
 - ***No-op* seguro:** sin sesión, o si el modo pedido ya es el activo (no se vuelve a barajar).
 
-**Payload / Parámetros (Input):** C1: ninguno. C3: `enabled: Boolean`.
+**Payload / Parámetros (Input):** al alternar, ninguno. Al fijar: `enabled: Boolean`.
 
 **Respuesta / Salida (Output Esperado):**
 
@@ -649,18 +649,38 @@ sealed interface AudioFocusEvent {
 
 - **Tipo de Trigger (Entrada):** Evento C3 — `MediaSession.Callback` desde la notificación persistente, la pantalla de bloqueo o auriculares con botón ([RF-13]).
 - **Descripción:** Traduce comandos de transporte del SO a los comandos internos del módulo 2.3 (play/pause/next/previous/seek/stop/repeat/shuffle). Es el **espejo en segundo plano** del Canal C1.
+- **Botones:** "Aleatorio", "Anterior", "Reproducir" o "Pausar", "Siguiente" y "Repetición". Si no caben, tienen prioridad los tres centrales. No hay botón "Detener": equivale a descartar la notificación.
+- **Qué se ofrece en cada estado:** lo mismo que en la pantalla de reproducción completa.
+
+  | Estado | Anterior | Reproducir o pausar | Siguiente | Aleatorio y Repetición | Buscar |
+  | --- | --- | --- | --- | --- | --- |
+  | `PLAYING` | Sí | Pausar | Sí | Sí | Si la pista lo permite |
+  | `PREPARING` | Sí | Pausar | Sí | Sí | No |
+  | `PAUSED` | Sí | Reproducir | Sí | Sí | Si la pista lo permite |
+  | `QUEUE_ENDED` | Sí | No | Con `RepeatMode.ALL` o `canContinueQueue` | Sí | No |
+  | `ERROR` | Sí | No | Sí | Sí | No |
+  | `STOPPED` (sin notificación; solo auriculares y otras aplicaciones) | Sí | Reproducir | Sí | Sí | No |
+
+- **Órdenes permitidas:** solo las de `MediaButtonCommand`, y solo si el estado las ofrece. Cualquier otra se ignora: cambiar la cola, reproducir otro contenido, saltar a una pista, avanzar o retroceder unos segundos, o cambiar la velocidad o el volumen de Sonus. El servicio no es público, así que otra aplicación tampoco puede enviarle órdenes sin pasar por la sesión de medios.
+- **Reproducir o pausar por separado:** reproducir mientras suena, o pausar en pausa, no cambia nada.
+- **Auriculares:** un toque alterna y cada dos toques seguidos avanzan una pista. El tercero cuenta como un toque nuevo. El doble toque no se aplica a la notificación.
+- ***No-op* seguro:** sin sesión, o si el estado no ofrece la orden. Un botón pulsado sin sesión retira la notificación.
 
 **Payload / Parámetros (Input):**
 
 ```kotlin
 sealed interface MediaButtonCommand {
     data object PlayPause : MediaButtonCommand   // -> TRG-PLAY-02
+    data object Play : MediaButtonCommand        // -> TRG-PLAY-02
+    data object Pause : MediaButtonCommand       // -> TRG-PLAY-02
     data object Next : MediaButtonCommand        // -> TRG-PLAY-03
     data object Previous : MediaButtonCommand    // -> TRG-PLAY-04
     data class SeekTo(val positionMs: Long) : MediaButtonCommand  // -> TRG-PLAY-05
     data object Stop : MediaButtonCommand        // -> TRG-PLAY-06
     data class SetRepeatMode(val mode: RepeatMode) : MediaButtonCommand  // -> TRG-PLAY-07
     data class SetShuffle(val enabled: Boolean) : MediaButtonCommand     // -> TRG-PLAY-08
+    data object CycleRepeatMode : MediaButtonCommand  // -> TRG-PLAY-07, botón "Repetición"
+    data object ToggleShuffle : MediaButtonCommand    // -> TRG-PLAY-08, botón "Aleatorio"
 }
 ```
 
@@ -929,7 +949,7 @@ enum class IoCauseCode { NOT_FOUND, ACCESS_DENIED, WRITE_FAILED, DECODE_FAILED, 
 | --- | --- | --- | --- |
 | **Filtro textual / búsqueda** (`TRG-NAV-01`) | *Debounce* de la consulta observable | ~250–300 ms de inactividad antes de consultar | Evita re-ejecutar la consulta por cada pulsación; garantiza [RNF-01] sobre catálogos grandes ([Restricción 4]). |
 | **Seek / arrastre de barra de progreso** (`TRG-PLAY-05`) | Un solo *seek* al soltar | Durante el arrastre solo cambia la barra; el audio y lo guardado cambian al soltar | Reposicionar el decodificador en cada píxel saturaría el motor; se aplica el valor final. |
-| **Play/Pause** (`TRG-PLAY-02`) | Coalescencia idempotente del último estado | Colapsar ráfagas < ~300 ms | Pulsaciones repetidas rápidas convergen al estado final sin encolar transiciones intermedias. |
+| **Play/Pause** (`TRG-PLAY-02`) | Coalescencia idempotente del último estado | Colapsar ráfagas < ~300 ms | Pulsaciones repetidas rápidas convergen al estado final sin encolar transiciones intermedias. En los auriculares, dos toques seguidos avanzan de pista (`TRG-ENV-03`). |
 | **Next, Previous** (`TRG-PLAY-03/04`) | Acumulación: cada pulsación cuenta y se aplica en orden, también si se mezclan ambos sentidos | La pista final suena tras 300 ms sin pulsaciones; presupuesto total < 1 s desde la última | Las pistas intermedias no suenan ni modifican su punto de escucha. El umbral de 3 s se evalúa solo en la primera pulsación. |
 | **Reordenar playlist / cola** (`TRG-PLST-05` / `TRG-QUEUE-03`) | *Batching* en una sola transacción | 1 transacción Room por gesto completo | Contigüidad y unicidad de posiciones se garantizan atómicamente ([F-8]). |
 | **Escaneo** (`TRG-LIB-03`) | *Single-flight*: un escaneo activo a la vez | Re-solicitudes se ignoran o encolan como uno solo | Evita escaneos concurrentes sobre las mismas carpetas; el ciclo `SCANNING` es exclusivo (§5.3). |

@@ -3,14 +3,15 @@
 
     <!--
       Foreground `mediaPlayback` service that hosts the Playback Engine (ADR-007, [RNF-04]). The
-      FOREGROUND_SERVICE / FOREGROUND_SERVICE_MEDIA_PLAYBACK permissions are declared in :app. Exported
-      so the OS/Media3 can bind the MediaSession for background transport ([RF-13]). No INTERNET
+      FOREGROUND_SERVICE / FOREGROUND_SERVICE_MEDIA_PLAYBACK permissions are declared in :app. Not
+      exported, so no other app can send it orders (US-026 RN-05): the OS reaches the transport controls ([RF-13])
+      through the MediaSession, which does not need it. No INTERNET
       permission is added here (Invariante 1 / ADR-010).
     -->
     <application>
         <service
             android:name=".PlaybackService"
-            android:exported="true"
+            android:exported="false"
             android:foregroundServiceType="mediaPlayback">
             <intent-filter>
                 <action android:name="androidx.media3.session.MediaSessionService" />

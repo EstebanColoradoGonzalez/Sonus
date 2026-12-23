@@ -5,6 +5,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
+import android.os.Bundle
 import android.os.IBinder
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
@@ -12,6 +13,7 @@ import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.session.MediaConstants
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.ActivePlaybackDao
@@ -105,7 +107,7 @@ class PlaybackService : MediaSessionService() {
         val reorders = TrackReorderCoordinator(engine, skips, seeks, loadedQueue, session, queueLock)
         val points = ListeningPointCoordinator(skips, loadedQueue, session, scope)
         val coordinators = PlaybackCoordinators(skips, seeks, repeats, shuffles, enqueues, removals, reorders, points)
-        val closedSessionPlayer = ClosedSessionPlayer(SkipCommandsPlayer(exoPlayer), skips, stops)
+        val closedSessionPlayer = ClosedSessionPlayer(exoPlayer, skips, stops)
         val persistingPlayer = PersistingPlayer(closedSessionPlayer, session, coordinators, scope)
         val publisher =
             NowPlayingPublisher(persistingPlayer, loadedQueue, nowPlayingBus, skips, seeks, scope)
@@ -116,11 +118,19 @@ class PlaybackService : MediaSessionService() {
         val policy = NotificationPolicy(skips)
         notificationPolicy = policy
         foregroundPromise = ForegroundPromise(this, notifications, policy, scope)
-        startSession(LibraryMetadataPlayer(persistingPlayer))
+        val controlsPlayer = TransportControlsPlayer(persistingPlayer, controls = publisher::controls)
+        startSession(
+            LibraryMetadataPlayer(controlsPlayer),
+            MediaSessionCallback(sonusPlayer::toggleShuffle, sonusPlayer::cycleRepeatMode),
+        )
+        followControls(controlsPlayer)
     }
 
     @OptIn(UnstableApi::class)
-    private fun startSession(player: LibraryMetadataPlayer) {
+    private fun startSession(
+        player: LibraryMetadataPlayer,
+        callback: MediaSessionCallback,
+    ) {
         val openPlayer =
             PendingIntent.getActivity(
                 this,
@@ -128,7 +138,20 @@ class PlaybackService : MediaSessionService() {
                 playerIntentProvider.openPlayer(),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
-        val session = MediaSession.Builder(this, player).setSessionActivity(openPlayer).build()
+        val session =
+            MediaSession.Builder(this, player)
+                .setSessionActivity(openPlayer)
+                .setCallback(callback)
+                // While the system silences the track for a moment, pausing is still offered, as in the full player.
+                .setShowPlayButtonIfPlaybackIsSuppressed(false)
+                .build()
+        // Without this, the system puts another button where the missing one was.
+        session.setSessionExtras(
+            Bundle().apply {
+                putBoolean(MediaConstants.EXTRAS_KEY_SLOT_RESERVATION_SEEK_TO_PREV, true)
+                putBoolean(MediaConstants.EXTRAS_KEY_SLOT_RESERVATION_SEEK_TO_NEXT, true)
+            },
+        )
         mediaSession = session
         // Media3 only manages the notification and the foreground of the sessions it knows, and no controller binds
         // here.
@@ -148,26 +171,48 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
+    /** Keeps the buttons of the system up to date with the engine (US-026 RN-03). */
+    @OptIn(UnstableApi::class)
+    private fun followControls(player: TransportControlsPlayer) {
+        scope.launch {
+            nowPlayingBus.state.collect {
+                val haveCommandsChanged = player.refresh()
+                // Media3 does not look at the commands to bring the notification up to date.
+                mediaSession?.takeIf { haveCommandsChanged }
+                    ?.let { onUpdateNotification(it, startInForegroundRequired = false) }
+            }
+        }
+        scope.launch {
+            nowPlayingBus.state.distinctUntilChangedBy { it.shuffleEnabled to it.repeatMode }.collect {
+                mediaSession?.setCustomLayout(modeButtons(it.shuffleEnabled, it.repeatMode))
+            }
+        }
+    }
+
     override fun onStartCommand(
         intent: Intent?,
         flags: Int,
         startId: Int,
     ): Int {
         val player = mediaSession?.player
+        val action = intent?.action
+        val isMediaButton = action == Intent.ACTION_MEDIA_BUTTON
+        // The rest of the buttons of the notification arrive with an action of Media3.
+        val isControl = action != null && !action.startsWith(ORDER_PREFIX)
         when {
-            intent?.action != Intent.ACTION_MEDIA_BUTTON -> {
-                if (intent?.action == ACTION_PLAY_CURRENT) {
+            !isControl -> {
+                if (action == ACTION_PLAY_CURRENT) {
                     keepAlive()
                 }
                 intent?.let { orders?.follow(it, startId) }
             }
             player == null || player.mediaItemCount == 0 -> {
                 // A button of a session that is gone, because the system closed the app (US-025 Scenario 8).
-                foregroundPromise?.dismissControls()
+                foregroundPromise?.dismissControls(isPromised = isMediaButton)
                 stopSelf(startId)
                 return START_NOT_STICKY
             }
-            else -> foregroundPromise?.keep(player)
+            isMediaButton -> foregroundPromise?.keep(player)
         }
         super.onStartCommand(intent, flags, startId)
         // The system must not start it again by itself: there would be nothing to play (US-025 RN-07).
@@ -242,6 +287,8 @@ class PlaybackService : MediaSessionService() {
     }
 
     companion object {
+        /** What the action of every order of the app starts with. */
+        private const val ORDER_PREFIX = "com.estebancoloradogonzalez.sonus.service.playback.action."
         const val ACTION_PLAY_CURRENT = "com.estebancoloradogonzalez.sonus.service.playback.action.PLAY_CURRENT"
         const val ACTION_TOGGLE_PLAY_PAUSE =
             "com.estebancoloradogonzalez.sonus.service.playback.action.TOGGLE_PLAY_PAUSE"

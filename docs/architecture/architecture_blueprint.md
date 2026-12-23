@@ -44,7 +44,7 @@ graph TB
 
 - **El Oyente (Agente humano — Autoridad soberana absoluta):** Único usuario del sistema (Fase 1) y máxima autoridad dentro de sus fronteras (SDD §2.2 / Invariante 3). Inyecta comandos y consume resultados a través de dos superficies:
   - **En primer plano — Interfaz visual (Canales C1↑ / C2↓):** emite comandos discretos (`sealed interface`) sobre el `ViewModel` — configurar Carpetas Fuente, navegar y filtrar el catálogo, controlar la reproducción, editar metadatos ID3, gestionar playlists, eliminar archivos — y recibe el estado observable (`StateFlow<UiState>`) que alimenta la navegación de biblioteca, el mini-reproductor persistente y la pantalla de reproducción completa (SDD §2.1; contrato §1.1; [RF-01, RF-04..RF-08, RF-12]).
-  - **En segundo plano — Controles de transporte (Canal C3):** gobierna la reproducción sin abrir la aplicación, mediante notificación persistente, pantalla de bloqueo o botones de auriculares (`MediaButton` → play/pause/next/prev/seek/stop) ([RF-13]; `TRG-ENV-03`).
+  - **En segundo plano — Controles de transporte (Canal C3):** gobierna la reproducción sin abrir la aplicación, mediante notificación persistente, pantalla de bloqueo o botones de auriculares (`MediaButton` → play/pause/next/prev/seek/stop/repeat/shuffle) ([RF-13]; `TRG-ENV-03`).
   - **Nivel de autoridad:** soberano irrestricto. Ningún proceso interno puede anular, restringir ni anticipar su voluntad (Invariante 3). No existen roles secundarios, cuentas ni jerarquías de usuario.
 
 ### 1.2. Sistemas Externos (Dependencias)
@@ -319,10 +319,11 @@ graph TB
   - **Dependencias Internas:** `SonusPlayer`, `MediaSessionCallback`, `AudioFocusManager`, `SessionPersistenceCoordinator`, `RestoreSessionUseCase`.
   - **Estructuras Atómicas Clave (Clases/Tipos):**
     - `PlaybackService` (`MediaSessionService`): orquesta el arranque en primer plano, la restauración inicial y el retiro de la notificación al `STOP`. Registra la `MediaSession` con `addSession`: sin ello, Media3 no muestra la notificación ni activa el primer plano. Se enlaza a sí mismo para que la sesión detenida siga viva mientras la aplicación siga abierta; al quitarla de recientes suelta el enlace y se cierra, salvo que una pista suene o se prepare para sonar. Android no lo recrea por su cuenta (`START_NOT_STICKY`).
-    - `PlaybackNotificationManager`: configura la notificación, que construye Media3: icono, canal "Reproducción" y retiro cuando ya no hay sesión, también al iniciar el proceso.
+    - `PlaybackNotificationManager`: configura la notificación, que construye Media3: icono, canal "Reproducción" y retiro cuando ya no hay sesión, también al iniciar el proceso. `PlaybackNotificationProvider` pone los botones en orden; desde Android 13 lo decide el sistema.
     - `NotificationPolicy`: decide cuándo la notificación puede seguir al motor. No aparece hasta que una pista está lista y no se retira mientras se comprueban pistas en silencio.
     - `LibraryMetadataPlayer`: capa sobre `PersistingPlayer`, usada solo por la `MediaSession`, que muestra el título y el artista de `NowPlayingState` en lugar de las etiquetas del archivo. La carátula es la que Media3 lee del archivo.
-    - `PlaybackOrders`: traduce en operaciones del motor las órdenes que llegan de la interfaz como *intents*.
+    - `TransportControlsPlayer`: capa sobre `PersistingPlayer`, usada solo por la `MediaSession`, que muestra al sistema el mismo estado que la pantalla y ofrece únicamente las órdenes permitidas que tienen efecto en él. Media3 rechaza las demás, vengan de donde vengan. `TransportControls` contiene la regla, pura; "Siguiente" se resuelve en el dominio (`toSkipControls`), igual que en la pantalla.
+    - `PlaybackOrders`: traduce en operaciones del motor las órdenes que llegan de la interfaz como *intents*. El servicio no se exporta, así que solo la aplicación puede enviarlas.
     - `ForegroundPromise`: cumple la promesa de pasar a primer plano que hacen los botones de la notificación cuando nada va a sonar: cola terminada, sin foco de audio o sin sesión. Sin ello, Android cierra la aplicación.
     - `PlayerIntentProvider`: interfaz que implementa `:app` para abrir la pantalla de reproducción completa al tocar la notificación.
 - **Módulo / Componente:** `Motor de Reproducción (Núcleo Runtime)`
@@ -334,8 +335,8 @@ graph TB
     - `QueueManager`: gestiona `QueueItem` con doble orden (`originalPosition`/`playbackPosition`), reversibilidad de shuffle ([F-3]) y mutación en caliente ([F-13]); mantiene contigüidad ([F-8]) en transacción única.
     - `AudioFocusManager`: encapsula `AudioFocusRequest`; mapea `AudioFocusEvent` a *ducking*/pausa ([RF-10], `TRG-ENV-01`).
     - `BecomingNoisyReceiver`: `BroadcastReceiver` de `ACTION_AUDIO_BECOMING_NOISY` → pausa instantánea ([RF-11], `TRG-ENV-02`).
-    - `MediaSessionCallback`: traduce `MediaButtonCommand` (C3) a operaciones internas — espejo en segundo plano del canal C1 (`TRG-ENV-03`).
-    - `PersistingPlayer`: envoltura del `Player` sobre la que se construye la `MediaSession`. Es el punto común de C1 y C3 para pausa, siguiente, anterior, búsqueda, modo de repetición y aleatorio. Se apoya en `SkipCommandsPlayer`, que mantiene "siguiente" disponible en la última pista, donde Media3 lo retira.
+    - `MediaSessionCallback`: atiende los botones "Aleatorio" y "Repetición" de los controles del sistema, que Media3 no tiene (`TRG-ENV-03`). Las demás órdenes de C3 llegan por `PersistingPlayer`.
+    - `PersistingPlayer`: envoltura del `Player` sobre la que se construye la `MediaSession`. Es el punto común de C1 y C3 para pausa, siguiente, anterior, búsqueda, modo de repetición y aleatorio.
     - `ClosedSessionPlayer`: capa bajo `PersistingPlayer` que da a detener, y a reproducir con la sesión cerrada, el significado de `TRG-PLAY-06`/`02`. Recibe también el descarte de la notificación.
     - `TrackStopCoordinator`: dueño de detener y retomar la sesión (`TRG-PLAY-06`). `SessionClosure` recuerda si la sesión está detenida, dónde, o si la cola terminó.
     - `TrackSkipCoordinator`: dueño de todo cambio de pista (`TRG-PLAY-03/04`, `TRG-ENV-04`): ráfagas, omisión de pistas no reproducibles, avance automático y fin de cola. Aplica la política pura `resolveSkips` del dominio y opera sobre el puerto interno `SkipEngine` (implementado por `Media3SkipEngine`). Decide si Media3 puede pasar solo a la siguiente: cuando esta es un `PODCAST` con marcador, lo detiene al final de la actual, prepara la siguiente en silencio y la inicia en su marcador. En los demás casos no hay pausa entre pistas.
@@ -387,7 +388,7 @@ graph TB
 | **[RF-10]** Gestión activa del foco de audio | `TRG-ENV-01` | `AudioFocusManager` (`AudioFocusRequest` → *ducking*/pausa) | C-02 |
 | **[RF-11]** Corte de seguridad periférica | `TRG-ENV-02` | `BecomingNoisyReceiver` (pausa instantánea, reanudación manual) | C-02 |
 | **[RF-12]** Navegación taxonómica multicapa | `TRG-NAV-01` | `LibraryViewModel` → `BrowseCatalogUseCase` → `CatalogRepositoryImpl` → `TrackDao` (índices) | C-01 / Datos / C-03 |
-| **[RF-13]** Control persistente en 2º plano | `TRG-OBS-01`, `TRG-ENV-03` | `PlaybackService` + `MediaSessionCallback` + `PlaybackNotificationManager` + `LibraryMetadataPlayer` | C-02 |
+| **[RF-13]** Control persistente en 2º plano | `TRG-OBS-01`, `TRG-ENV-03` | `PlaybackService` + `MediaSessionCallback` + `TransportControlsPlayer` + `PlaybackNotificationManager` + `LibraryMetadataPlayer` | C-02 |
 | **[RF-14]** Persistencia del estado de sesión | `TRG-ENV-05` | `SessionPersistenceCoordinator` + `RestoreSessionUseCase` → `SessionRepository` | C-02 / Dominio / C-03 |
 | **Configuración y Onboarding** *(soporta Apalancamiento 5, SDD §4.1; sin RF asociado)* | `TRG-CFG-01/02` | `SetThemeUseCase` · `CompleteOnboardingUseCase` → `SettingsRepository` → `SettingsDao`; `SettingsViewModel`/`OnboardingViewModel` | C-01 / C-03 |
 

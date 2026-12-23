@@ -1,7 +1,5 @@
-package com.estebancoloradogonzalez.sonus.feature.player.presentation
+package com.estebancoloradogonzalez.sonus.core.domain.model
 
-import com.estebancoloradogonzalez.sonus.core.domain.model.PlaybackStatus
-import com.estebancoloradogonzalez.sonus.core.domain.model.RepeatMode
 import com.google.common.truth.Truth.assertThat
 import org.junit.jupiter.api.Test
 
