@@ -25,7 +25,9 @@ class TrackSkipCoordinator(
     private val session: SessionPersistenceCoordinator,
     private val scope: CoroutineScope,
 ) {
-    private var burst: SkipBurst? = null
+    /** The burst in progress, if any. */
+    internal var burst: SkipBurst? = null
+        private set
     private var navigation: Job? = null
 
     /** How far the session has got in its queue. */
@@ -44,6 +46,10 @@ class TrackSkipCoordinator(
     val isNavigating: Boolean
         get() = burst != null
 
+    /** Positions an ended queue can go on with since a track was added (US-020 RN-06); empty otherwise. */
+    val followingAfterEnd: List<Int>
+        get() = if (closure.canContinue) engine.order.after(displayedPoint.index) else emptyList()
+
     /** What the surfaces must show: the original track until the burst settles, or where it was stopped. */
     val displayedPoint: PlaybackPoint
         get() =
@@ -51,10 +57,14 @@ class TrackSkipCoordinator(
                 ?: closure.stoppedAt
                 ?: PlaybackPoint(engine.currentIndex, engine.currentPositionMs, engine.durationMs)
 
-    /** Applies one skip; a no-op without a queue, or forward once the queue has ended unless all of it repeats. */
+    /**
+     * Applies one skip; a no-op without a queue, or forward once the queue has ended unless all of it repeats or a
+     * track was added since (US-020 RN-06).
+     */
     fun skip(direction: SkipDirection) {
         val active = burst
-        val canLeaveEnd = direction == SkipDirection.PREVIOUS || engine.repeatMode == RepeatMode.ALL
+        val canLeaveEnd =
+            direction == SkipDirection.PREVIOUS || engine.repeatMode == RepeatMode.ALL || closure.canContinue
         when {
             engine.itemCount == 0 -> Unit
             active != null -> active.add(direction)
@@ -66,7 +76,7 @@ class TrackSkipCoordinator(
     /** Starts a burst with [direction], or resumes the stopped session when it is `null`. */
     internal fun startBurst(direction: SkipDirection?) {
         val point = displayedPoint
-        val origin = SkipOrigin(point.index, point.positionMs, closure.isQueueEnded)
+        val origin = SkipOrigin(point.index, point.positionMs, closure.isQueueEnded, closure.canContinue)
         // The file may have disappeared since the session was closed, so it is checked again.
         val isReady = progress.lastReadyIndex == origin.index && closure.isOpen
         val cut =
@@ -85,12 +95,10 @@ class TrackSkipCoordinator(
     }
 
     private suspend fun navigate(active: SkipBurst) {
-        val known = session.knownPlayability()
-        val playability = List(engine.itemCount) { known.getOrNull(it) }
         var resolution: SkipResolution.Settled
         var startPositionMs: Long
         do {
-            resolution = active.awaitResolution(playability)
+            resolution = active.awaitResolution(session::knownPlayability)
             startPositionMs = session.persistDestination(resolution, active.origin, active.cut)
         } while (active.isOutdated)
         burst = null

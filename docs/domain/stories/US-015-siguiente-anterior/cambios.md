@@ -11,3 +11,4 @@
 | 2026-12-22 | Dev-Rápido | ⚡ Implementado: siguiente/anterior con ráfagas, bordes de cola, omisión de pistas dañadas, punto de escucha de podcasts y registro de la pista actual | esteban.colorado |
 | 2026-12-22 | Dev-Rápido | tracker pendiente (flujo no interactivo) | esteban.colorado |
 | 2026-12-22 | Documentación | Arquitectura actualizada según las decisiones de la historia: contrato de interfaces, máquina de estados y blueprint | esteban.colorado |
+| 2026-12-23 | Documentación | Tracker: el proyecto no usa tablero de gestión (`tracker_status: ninguna`), por indicación del PO | Esteban Colorado González (PO) |

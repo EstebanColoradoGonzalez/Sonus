@@ -1,0 +1,27 @@
+{
+  "schema_version": "aportes-proyecto-v1",
+  "story_id": "US-020-encolar-pistas",
+  "decisiones": [
+    {
+      "decision_key": "frontier:sistema operativo android",
+      "tipo": "frontera",
+      "estado": "resuelta",
+      "conclusion": "El sistema operativo Android es externo; solo hay integración con él.",
+      "evidencia": "SDD §2.1 Fuera del sistema; decisión ya confirmada por el PO en historias anteriores.",
+      "origen": "po_confirmado",
+      "confirmed_at": "2026-12-23"
+    }
+  ],
+  "decisiones_hu": [
+    {
+      "decision_key": "continuidad:US-020-encolar-pistas",
+      "tipo": "continuidad",
+      "estado": "resuelta",
+      "conclusion": "Amplía la reproducción y la cola construidas en US-013 a US-019; encolar es una capacidad nueva.",
+      "evidencia": "Revisión de código del motor de reproducción, la cola y la biblioteca; alcance confirmado por el PO.",
+      "origen": "po_confirmado",
+      "confirmed_at": "2026-12-23"
+    }
+  ],
+  "enmiendas": []
+}

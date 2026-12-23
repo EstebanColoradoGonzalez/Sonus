@@ -20,7 +20,10 @@ class SkipControlsTest {
 
         // Act
         val controls =
-            RepeatMode.entries.flatMap { mode -> inProgress.map { it.toSkipControls(mode) } }.distinct()
+            RepeatMode.entries.flatMap {
+                    mode ->
+                inProgress.map { it.toSkipControls(mode, canContinue = false) }
+            }.distinct()
 
         // Assert
         assertThat(controls).containsExactly(SkipControls(isPreviousEnabled = true, isNextEnabled = true))
@@ -32,7 +35,7 @@ class SkipControlsTest {
         val modes = listOf(RepeatMode.OFF, RepeatMode.ONE)
 
         // Act
-        val controls = modes.map { PlaybackStatus.QUEUE_ENDED.toSkipControls(it) }
+        val controls = modes.map { PlaybackStatus.QUEUE_ENDED.toSkipControls(it, canContinue = false) }
 
         // Assert
         assertThat(controls.distinct())
@@ -45,16 +48,29 @@ class SkipControlsTest {
         val status = PlaybackStatus.QUEUE_ENDED
 
         // Act
-        val controls = status.toSkipControls(RepeatMode.ALL)
+        val controls = status.toSkipControls(RepeatMode.ALL, canContinue = false)
 
         // Assert
         assertThat(controls).isEqualTo(SkipControls(isPreviousEnabled = true, isNextEnabled = true))
     }
 
     @Test
+    fun `enables next in any repeat mode when a track was added to an ended queue`() {
+        // Arrange
+        val modes = RepeatMode.entries
+
+        // Act
+        val controls = modes.map { PlaybackStatus.QUEUE_ENDED.toSkipControls(it, canContinue = true) }
+
+        // Assert
+        assertThat(controls.distinct())
+            .containsExactly(SkipControls(isPreviousEnabled = true, isNextEnabled = true))
+    }
+
+    @Test
     fun `hides the controls when there is no session`() {
         // Act
-        val controls = PlaybackStatus.IDLE.toSkipControls(RepeatMode.ALL)
+        val controls = PlaybackStatus.IDLE.toSkipControls(RepeatMode.ALL, canContinue = false)
 
         // Assert
         assertThat(controls).isNull()

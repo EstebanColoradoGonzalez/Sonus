@@ -1,5 +1,6 @@
 package com.estebancoloradogonzalez.sonus.service.playback
 
+import com.estebancoloradogonzalez.sonus.core.domain.model.QueueInsertion
 import com.estebancoloradogonzalez.sonus.core.domain.model.QueueOrder
 import com.estebancoloradogonzalez.sonus.core.domain.model.RepeatMode
 
@@ -52,6 +53,15 @@ interface SkipEngine {
 
     /** Moves to [positionMs] within the current track, without playing or pausing. */
     fun seekTo(positionMs: Long)
+
+    /**
+     * Adds the track at [uri] to the queue as [insertion] says, without playing, pausing or moving. The current track
+     * keeps being the same one, even if its index changes.
+     */
+    fun insert(
+        insertion: QueueInsertion,
+        uri: String,
+    )
 
     /** Moves to [index] and prepares it; whether it can be played is reported later as an engine event. */
     fun cue(index: Int)

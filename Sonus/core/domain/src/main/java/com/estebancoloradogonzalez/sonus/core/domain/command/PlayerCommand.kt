@@ -1,5 +1,6 @@
 package com.estebancoloradogonzalez.sonus.core.domain.command
 
+import com.estebancoloradogonzalez.sonus.core.domain.model.EnqueueMode
 import com.estebancoloradogonzalez.sonus.core.domain.model.PlaybackSource
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackId
 
@@ -49,5 +50,11 @@ sealed interface PlayerCommand {
     data class SeekTo(
         val positionMs: Long,
         val playthroughId: Long,
+    ) : PlayerCommand
+
+    /** Adds the track to the active queue at the place given by [mode] (`TRG-QUEUE-01`), without altering playback. */
+    data class Enqueue(
+        val trackId: TrackId,
+        val mode: EnqueueMode,
     ) : PlayerCommand
 }

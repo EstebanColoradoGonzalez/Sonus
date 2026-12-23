@@ -1,7 +1,7 @@
 .DS_Store
 .vscode/
 .github/
-.claude
+.claude/*
 
 Sonus/local.properties
 
@@ -44,3 +44,10 @@ Sonus/.idea/compiler.xml
 .claude/skills/
 # Método Ceiba - Metodología exportada (Claude Code)
 .ceiba-metodo/
+
+# Personalizaciones propias de Sonus. Deben quedar al final: anulan las reglas anteriores.
+# Para versionar otro skill propio, agrega su línea.
+!.claude/skills/
+.claude/skills/*
+!.claude/skills/sonus-docs/
+!.claude/skills/sonus-flujo/

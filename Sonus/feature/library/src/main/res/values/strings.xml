@@ -65,5 +65,12 @@
     <string name="library_sort_date_added_desc">Más recientes primero</string>
     <string name="library_sort_track_number_asc">Número de pista</string>
     <string name="library_shuffle_album">Reproducir en aleatorio</string>
+    <string name="library_track_options">Opciones de %1$s</string>
+    <string name="library_play_next">Reproducir a continuación</string>
+    <string name="library_add_to_queue">Añadir al final de la cola</string>
+    <string name="library_added_next">Añadida después de la pista actual</string>
+    <string name="library_added_to_queue">Añadida al final de la cola</string>
+    <string name="library_enqueue_no_session">Reproduce algo primero para poder añadir pistas a la cola</string>
+    <string name="library_enqueue_track_missing">Esta pista ya no está en tu biblioteca</string>
     <string name="player_empty_playable_queue">No hay pistas reproducibles en este contexto.</string>
 </resources>

@@ -7,7 +7,8 @@ package com.estebancoloradogonzalez.sonus.core.domain.model
  *
  * [durationMs] is `0` when unknown. [isSeekable] tells whether the file allows moving within it.
  * [playthroughId] identifies the current run of the track: it changes when the track changes or restarts,
- * not when seeking.
+ * not when seeking. [canContinueQueue] tells that the queue had ended and a track added later can follow, so "next"
+ * has an effect in any repeat mode (US-020 RN-06).
  */
 data class NowPlayingState(
     val status: PlaybackStatus,
@@ -19,6 +20,7 @@ data class NowPlayingState(
     val queueSize: Int,
     val isSeekable: Boolean,
     val playthroughId: Long,
+    val canContinueQueue: Boolean = false,
 ) {
     companion object {
         /** Nominal boot projection: engine `IDLE`, empty queue, no track (§6.1). */

@@ -4,10 +4,12 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.PlaybackStateDao
+import com.estebancoloradogonzalez.sonus.core.domain.command.PlayerCommand
 import com.estebancoloradogonzalez.sonus.core.domain.model.RepeatMode
 import com.estebancoloradogonzalez.sonus.core.domain.model.ToggleAction
 import com.estebancoloradogonzalez.sonus.core.domain.model.next
 import com.estebancoloradogonzalez.sonus.core.domain.model.toToggleAction
+import com.estebancoloradogonzalez.sonus.core.domain.result.OperationResult
 
 /**
  * Facade over the Media3 [Player] (ADR-002) that hosts the runtime side of the Playback Engine
@@ -30,6 +32,7 @@ class SonusPlayer(
 
     init {
         player.addListener(EngineListener())
+        publisher.observeQueue()
     }
 
     /**
@@ -38,24 +41,25 @@ class SonusPlayer(
      * §5.1). A `PODCAST` start resumes from its persisted `positionMs` (Scenario 6). The Listener's repeat mode
      * is restored too (US-018 RN-10), and shuffle, which [startShuffled] turns on (US-019).
      */
-    suspend fun prepareAndPlayCurrentSession(startShuffled: Boolean) {
-        val queue = loadedQueue.persisted()
-        if (queue.isEmpty()) {
-            return
+    suspend fun prepareAndPlayCurrentSession(startShuffled: Boolean) =
+        coordinators.enqueues.whileLoading {
+            val queue = loadedQueue.persisted()
+            if (queue.isEmpty()) {
+                return@whileLoading
+            }
+            val state = playbackStateDao.get()
+            val startIndex = queue.indexOfFirst { it.queueItemId == state?.currentQueueItemId }.coerceAtLeast(0)
+            val startPositionMs = state?.positionMs ?: 0L
+            val items = queue.map { MediaItem.fromUri(it.uri) }
+            val isShuffled =
+                coordinators.shuffles.isEnabledForNewQueue(startShuffled, state?.shuffleEnabled ?: false)
+            loadedQueue.onLoaded(queue)
+            skips.onSessionLoaded(startIndex, state?.repeatMode ?: RepeatMode.OFF)
+            player.setMediaItems(items, startIndex, startPositionMs)
+            coordinators.shuffles.onQueueLoaded(startIndex, isShuffled)
+            player.prepare()
+            player.playWhenReady = true
         }
-        val state = playbackStateDao.get()
-        val startIndex = queue.indexOfFirst { it.queueItemId == state?.currentQueueItemId }.coerceAtLeast(0)
-        val startPositionMs = state?.positionMs ?: 0L
-        val items = queue.map { MediaItem.fromUri(it.uri) }
-        val isShuffled =
-            coordinators.shuffles.isEnabledForNewQueue(startShuffled, state?.shuffleEnabled ?: false)
-        loadedQueue.onLoaded(queue)
-        skips.onSessionLoaded(startIndex, state?.repeatMode ?: RepeatMode.OFF)
-        player.setMediaItems(items, startIndex, startPositionMs)
-        coordinators.shuffles.onQueueLoaded(startIndex, isShuffled)
-        player.prepare()
-        player.playWhenReady = true
-    }
 
     /**
      * Toggles the engine between `PLAYING` and `PAUSED` over the current session (`TRG-PLAY-02`,
@@ -98,9 +102,15 @@ class SonusPlayer(
         player.shuffleModeEnabled = !player.shuffleModeEnabled
     }
 
-    fun release() {
-        player.release()
-    }
+    /** Adds a track to the queue (`TRG-QUEUE-01`) and publishes what it changes, once saved. */
+    suspend fun enqueue(command: PlayerCommand.Enqueue): OperationResult<Unit> =
+        coordinators.enqueues.enqueue(command).also { result ->
+            if (result is OperationResult.Success) {
+                publisher.publish()
+            }
+        }
+
+    fun release() = player.release()
 
     private inner class EngineListener : Player.Listener {
         override fun onPlayerError(error: PlaybackException) {
@@ -149,19 +159,19 @@ class SonusPlayer(
             }
             publisher.publish()
         }
-    }
 
-    private fun reportTrackProgress() {
-        when (player.playbackState) {
-            Player.STATE_READY -> {
-                seeks.onEngineReady()
-                skips.onTrackReady(player.currentMediaItemIndex)
-            }
-            // Paused at the end by a seek, the last track only finishes once playback is resumed.
-            Player.STATE_ENDED ->
-                if (!seeks.isHeldAtEnd) {
-                    skips.onTrackCompleted(player.currentMediaItemIndex)
+        private fun reportTrackProgress() {
+            when (player.playbackState) {
+                Player.STATE_READY -> {
+                    seeks.onEngineReady()
+                    skips.onTrackReady(player.currentMediaItemIndex)
                 }
+                // Paused at the end by a seek, the last track only finishes once playback is resumed.
+                Player.STATE_ENDED ->
+                    if (!seeks.isHeldAtEnd) {
+                        skips.onTrackCompleted(player.currentMediaItemIndex)
+                    }
+            }
         }
     }
 }

@@ -24,6 +24,7 @@ class PlayerUnderTest(
     val seeks = coordinators.seeks
     val repeats = coordinators.repeats
     val shuffles = coordinators.shuffles
+    val enqueues = coordinators.enqueues
 
     /** The same session with [mode] already on. */
     fun repeating(mode: RepeatMode): PlayerUnderTest = apply { engine.repeatMode = mode }
@@ -125,21 +126,25 @@ fun TestScope.playerUnderTest(
     val scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
     val engine = FakeSkipEngine(queue.size)
     engine.damaged = damaged
-    val repository = FakeSessionRepository(markers)
+    val repository = FakeSessionRepository(markers, queue)
     val loadedQueue = LoadedQueue(queue)
     val session = SessionPersistenceCoordinator(loadedQueue, repository)
     val skips = TrackSkipCoordinator(engine, session, scope)
     engine.onCued = { cued ->
+        val itemCount = engine.itemCount
         scope.launch {
             delay(PlayerUnderTest.CHECK_MS)
-            if (cued in engine.damaged) {
-                skips.onTrackFailed(cued)
+            // A track added meanwhile may have moved the one that was cued.
+            val current = if (engine.itemCount == itemCount) cued else engine.currentIndex
+            if (current in engine.damaged) {
+                skips.onTrackFailed(current)
             } else {
-                skips.onTrackReady(cued)
+                skips.onTrackReady(current)
             }
         }
     }
-    scope.launch { loadedQueue.onLoaded(loadedQueue.persisted()) }
+    // What other sessions added to the shared queue is not part of this one.
+    scope.launch { loadedQueue.onLoaded(loadedQueue.persisted().take(queue.size)) }
     skips.onSessionLoaded(index, savedRepeatMode = RepeatMode.OFF)
     skips.onTrackReady(index)
     engine.currentIndex = index
@@ -149,6 +154,7 @@ fun TestScope.playerUnderTest(
     val repeats = TrackRepeatCoordinator(engine, session, scope)
     val random = FakeRandom()
     val shuffles = TrackShuffleCoordinator(engine, skips, session, scope, random)
-    val coordinators = PlaybackCoordinators(skips, seeks, repeats, shuffles)
+    val enqueues = TrackEnqueueCoordinator(engine, skips, loadedQueue, session)
+    val coordinators = PlaybackCoordinators(skips, seeks, repeats, shuffles, enqueues)
     return PlayerUnderTest(coordinators, stops, engine, repository, random).apply { sound() }
 }

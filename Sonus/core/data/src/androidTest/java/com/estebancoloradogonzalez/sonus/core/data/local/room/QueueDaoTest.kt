@@ -9,6 +9,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.QueueDao
 import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.QueueItem
 import com.estebancoloradogonzalez.sonus.core.data.local.room.migration.CATALOG_SENTINEL_SEED
+import com.estebancoloradogonzalez.sonus.core.domain.model.QueueInsertion
+import com.estebancoloradogonzalez.sonus.core.domain.model.QueueOrder
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -100,6 +102,61 @@ class QueueDaoTest {
         }
 
     @Test
+    fun enqueuePlacesTheTrackInBothOrders() =
+        runTest {
+            // Arrange
+            val ids = insertShuffledQueue()
+
+            // Act
+            val newId = dao.enqueue(2, ADDED_SECOND, listOf(ids[0], null, ids[1], ids[2]))
+
+            // Assert
+            val ordered = dao.getAllByPlaybackOrder()
+            assertThat(ordered.map { it.id }).containsExactly(ids[2], ids[0], newId, ids[1]).inOrder()
+            assertThat(ordered.map { it.playbackPosition }).containsExactly(0, 1, 2, 3).inOrder()
+            assertThat(ordered.map { it.originalPosition }).containsExactly(3, 0, 1, 2).inOrder()
+        }
+
+    @Test
+    fun enqueueLeavesNoGapsWhenSomeTracksLeftTheQueue() =
+        runTest {
+            // Arrange
+            val ids = insertShuffledQueue()
+            database.openHelper.writableDatabase.execSQL("DELETE FROM queue_item WHERE id = ${ids[0]}")
+
+            // Act
+            val newId = dao.enqueue(2, ADDED_SECOND, listOf(ids[0], null, ids[1], ids[2]))
+
+            // Assert
+            val ordered = dao.getAllByPlaybackOrder()
+            assertThat(ordered.map { it.id }).containsExactly(ids[2], newId, ids[1]).inOrder()
+            assertThat(ordered.map { it.playbackPosition }).containsExactly(0, 1, 2).inOrder()
+            assertThat(ordered.map { it.originalPosition }).containsExactly(2, 0, 1).inOrder()
+        }
+
+    @Test
+    fun enqueueWritesNothingWhenTheQueueWasReplaced() =
+        runTest {
+            // Arrange
+            val ids = insertShuffledQueue()
+            val before = dao.getAllByPlaybackOrder()
+
+            // Act
+            val newId = dao.enqueue(2, ADDED_SECOND, listOf(ids[0], null))
+
+            // Assert
+            assertThat(newId).isNull()
+            assertThat(dao.getAllByPlaybackOrder()).isEqualTo(before)
+        }
+
+    /** Three items that play third, first, second. Returns their ids in the original order. */
+    private suspend fun insertShuffledQueue(): List<Long> {
+        val ids = dao.insertAll(List(3) { QueueItemBuilder().withPosition(it).build() })
+        dao.reorderPlayback(listOf(ids[2], ids[0], ids[1]))
+        return ids
+    }
+
+    @Test
     fun clearEmptiesTheQueue() =
         runTest {
             dao.insertAll(listOf(QueueItem(trackId = 1, originalPosition = 0, playbackPosition = 0)))
@@ -110,6 +167,9 @@ class QueueDaoTest {
         }
 
     private companion object {
+        /** After the first of three items that play third, first, second. */
+        val ADDED_SECOND = QueueInsertion(index = 1, QueueOrder(listOf(3, 0, 1, 2)))
+
         val TRACK_SEED: List<String> =
             listOf(
                 "INSERT INTO `source_folder` (`id`, `treeUri`, `displayPath`, `dateAddedMs`) " +

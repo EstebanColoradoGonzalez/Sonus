@@ -15,6 +15,23 @@ data class QueueOrder(
     /** What plays before [index], the closest first. */
     fun before(index: Int): List<Int> = positions.take(positions.indexOf(index)).reversed()
 
+    /**
+     * Adds a track after [current], or at the end, in both orders at once (US-020 RN-04). The others keep their
+     * relative order, also the random one.
+     */
+    fun inserting(
+        current: Int,
+        mode: EnqueueMode,
+    ): QueueInsertion {
+        val (index, place) =
+            when (mode) {
+                EnqueueMode.PLAY_NEXT -> current + 1 to positions.indexOf(current) + 1
+                EnqueueMode.APPEND -> positions.size to positions.size
+            }
+        val relocated = positions.map { if (it >= index) it + 1 else it }
+        return QueueInsertion(index, QueueOrder(relocated.take(place) + index + relocated.drop(place)))
+    }
+
     companion object {
         /** The original order of a queue of [size] tracks. */
         fun sequential(size: Int): QueueOrder = QueueOrder(List(size) { it })

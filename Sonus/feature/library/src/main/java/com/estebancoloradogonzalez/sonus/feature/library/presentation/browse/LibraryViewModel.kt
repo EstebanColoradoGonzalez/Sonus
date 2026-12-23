@@ -3,6 +3,7 @@ package com.estebancoloradogonzalez.sonus.feature.library.presentation.browse
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.estebancoloradogonzalez.sonus.core.domain.command.PlayerCommand
+import com.estebancoloradogonzalez.sonus.core.domain.error.DomainError
 import com.estebancoloradogonzalez.sonus.core.domain.model.BrowseQuery
 import com.estebancoloradogonzalez.sonus.core.domain.model.ContentType
 import com.estebancoloradogonzalez.sonus.core.domain.model.PlaybackSource
@@ -13,7 +14,6 @@ import com.estebancoloradogonzalez.sonus.core.domain.usecase.ListAlbumsUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.ListArtistsUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.ListGenresUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.ObserveCatalogEmptyUseCase
-import com.estebancoloradogonzalez.sonus.core.domain.usecase.PlayContextUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
@@ -31,6 +31,8 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 
 /**
@@ -53,13 +55,16 @@ class LibraryViewModel
         private val listGenres: ListGenresUseCase,
         private val listArtists: ListArtistsUseCase,
         private val listAlbums: ListAlbumsUseCase,
-        private val playContext: PlayContextUseCase,
+        private val queue: QueueUseCases,
         observeCatalogEmpty: ObserveCatalogEmptyUseCase,
     ) : ViewModel() {
         private val backStack = MutableStateFlow<List<LibraryNode>>(listOf(LibraryNode.Root(BrowseDimension.GENRES)))
 
         private val _events = Channel<LibraryUiEvent>(Channel.BUFFERED)
         val events: Flow<LibraryUiEvent> = _events.receiveAsFlow()
+
+        /** One order over the queue at a time: a track added right after playing an album goes to its queue. */
+        private val queueOrders = Mutex()
 
         private val searchInput = MutableStateFlow("")
 
@@ -107,9 +112,10 @@ class LibraryViewModel
                 LibraryCommand.NavigateUp -> navigateUp()
                 is LibraryCommand.SetTextFilter -> setTextFilter(command.query)
                 LibraryCommand.ClearTextFilter -> setTextFilter("")
-                is LibraryCommand.SetSort -> setSort(command.sort)
+                is LibraryCommand.SetSort -> activeSort.value = command.sort
                 is LibraryCommand.PlayTrack -> playAlbum(command.albumId, startTrackId = command.trackId)
                 is LibraryCommand.ShuffleAlbum -> playAlbum(command.albumId, startShuffled = true)
+                is LibraryCommand.Enqueue -> enqueue(command)
             }
 
         private fun playAlbum(
@@ -119,10 +125,28 @@ class LibraryViewModel
         ) {
             viewModelScope.launch {
                 val source = PlaybackSource.Album(albumId)
+                val command = PlayerCommand.PlayContext(source, startTrackId, startShuffled)
                 val event =
-                    when (playContext(PlayerCommand.PlayContext(source, startTrackId, startShuffled))) {
+                    when (queueOrders.withLock { queue.playContext(command) }) {
                         is OperationResult.Success -> LibraryUiEvent.NavigateToPlayer
                         is OperationResult.Failure -> LibraryUiEvent.PlaybackUnavailable
+                    }
+                _events.send(event)
+            }
+        }
+
+        private fun enqueue(command: LibraryCommand.Enqueue) {
+            viewModelScope.launch {
+                val order = PlayerCommand.Enqueue(command.trackId, command.mode)
+                val event =
+                    when (val result = queueOrders.withLock { queue.enqueue(order) }) {
+                        is OperationResult.Success -> LibraryUiEvent.TrackEnqueued(command.mode)
+                        is OperationResult.Failure ->
+                            if (result.error == DomainError.NoActiveSession) {
+                                LibraryUiEvent.EnqueueWithoutSession
+                            } else {
+                                LibraryUiEvent.EnqueueTrackMissing
+                            }
                     }
                 _events.send(event)
             }
@@ -142,10 +166,6 @@ class LibraryViewModel
 
         private fun setTextFilter(query: String) {
             searchInput.value = query
-        }
-
-        private fun setSort(sort: TrackSort) {
-            activeSort.value = sort
         }
 
         private fun contentFor(

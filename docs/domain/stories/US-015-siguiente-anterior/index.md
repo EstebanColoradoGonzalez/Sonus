@@ -10,9 +10,9 @@ historia_origen: ""
 historias_hermanas: []
 orden_implementacion: ""
 slicing_justificacion: ""
-tracker_tool:
+tracker_tool: "ninguna"
 tracker_key:
-tracker_status: "pendiente"
+tracker_status: "ninguna"
 sprint: ""
 cosmic_cfp:
 cosmic_classification:

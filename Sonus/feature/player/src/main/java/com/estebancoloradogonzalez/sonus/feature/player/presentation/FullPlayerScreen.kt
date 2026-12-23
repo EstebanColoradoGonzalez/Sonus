@@ -32,7 +32,6 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.estebancoloradogonzalez.sonus.core.domain.model.NowPlayingState
 import com.estebancoloradogonzalez.sonus.core.domain.model.PlaybackStatus
-import com.estebancoloradogonzalez.sonus.core.domain.model.RepeatMode
 import com.estebancoloradogonzalez.sonus.core.domain.model.ToggleAction
 import com.estebancoloradogonzalez.sonus.core.domain.model.toToggleAction
 import com.estebancoloradogonzalez.sonus.feature.player.R
@@ -133,7 +132,7 @@ private fun FullPlayerScaffold(
                 color = MaterialTheme.colorScheme.primary,
             )
             seekBar?.let { SeekBar(state = it, actions = actions.seek) }
-            TransportControls(status = state.status, repeatMode = state.repeatMode, actions = actions)
+            TransportControls(state = state, actions = actions)
             SecondaryControls(state = state, actions = actions)
         }
     }
@@ -156,11 +155,10 @@ private data class TransportActions(
  */
 @Composable
 private fun TransportControls(
-    status: PlaybackStatus,
-    repeatMode: RepeatMode,
+    state: NowPlayingState,
     actions: TransportActions,
 ) {
-    val skipControls = status.toSkipControls(repeatMode) ?: return
+    val skipControls = state.status.toSkipControls(state.repeatMode, state.canContinueQueue) ?: return
     Row(
         horizontalArrangement = Arrangement.spacedBy(24.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -172,7 +170,7 @@ private fun TransportControls(
             onClick = actions.onSkipToPrevious,
         )
         Box(modifier = Modifier.size(72.dp)) {
-            PlayPauseButton(status = status, onClick = actions.onTogglePlayPause)
+            PlayPauseButton(status = state.status, onClick = actions.onTogglePlayPause)
         }
         SecondaryButton(
             glyph = "⏭",

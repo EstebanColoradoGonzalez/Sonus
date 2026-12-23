@@ -15,8 +15,12 @@ import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.ActivePlaybackDao
 import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.PlaybackStateDao
+import com.estebancoloradogonzalez.sonus.core.domain.command.PlayerCommand
+import com.estebancoloradogonzalez.sonus.core.domain.error.DomainError
+import com.estebancoloradogonzalez.sonus.core.domain.model.EnqueueMode
 import com.estebancoloradogonzalez.sonus.core.domain.model.NowPlayingState
 import com.estebancoloradogonzalez.sonus.core.domain.port.SessionRepository
+import com.estebancoloradogonzalez.sonus.core.domain.result.OperationResult
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -43,6 +47,9 @@ class PlaybackService : MediaSessionService() {
 
     @Inject
     lateinit var nowPlayingBus: NowPlayingBus
+
+    @Inject
+    lateinit var enqueueRequests: EnqueueRequests
 
     @Inject
     lateinit var sessionRepository: SessionRepository
@@ -79,7 +86,8 @@ class PlaybackService : MediaSessionService() {
         val stops = TrackStopCoordinator(engine, skips, session, scope)
         val repeats = TrackRepeatCoordinator(engine, session, scope)
         val shuffles = TrackShuffleCoordinator(engine, skips, session, scope, random)
-        val coordinators = PlaybackCoordinators(skips, seeks, repeats, shuffles)
+        val enqueues = TrackEnqueueCoordinator(engine, skips, loadedQueue, session)
+        val coordinators = PlaybackCoordinators(skips, seeks, repeats, shuffles, enqueues)
         val closedSessionPlayer = ClosedSessionPlayer(SkipCommandsPlayer(exoPlayer), skips, stops)
         val persistingPlayer = PersistingPlayer(closedSessionPlayer, session, coordinators, scope)
         val publisher =
@@ -106,6 +114,7 @@ class PlaybackService : MediaSessionService() {
             ACTION_STOP -> sonusPlayer?.stop()
             ACTION_CYCLE_REPEAT_MODE -> sonusPlayer?.cycleRepeatMode()
             ACTION_TOGGLE_SHUFFLE -> sonusPlayer?.toggleShuffle()
+            ACTION_ENQUEUE -> enqueue(intent, startId)
             ACTION_SEEK_TO ->
                 sonusPlayer?.seekTo(
                     positionMs = intent.getLongExtra(EXTRA_POSITION_MS, 0L),
@@ -113,6 +122,22 @@ class PlaybackService : MediaSessionService() {
                 )
         }
         return super.onStartCommand(intent, flags, startId)
+    }
+
+    /** Adds a track and answers its request. An order without a session may have started the service just for it. */
+    private fun enqueue(
+        intent: Intent,
+        startId: Int,
+    ) {
+        val mode = EnqueueMode.entries.firstOrNull { it.name == intent.getStringExtra(EXTRA_ENQUEUE_MODE) } ?: return
+        val command = PlayerCommand.Enqueue(intent.getLongExtra(EXTRA_TRACK_ID, 0L), mode)
+        scope.launch {
+            val result = sonusPlayer?.enqueue(command) ?: OperationResult.Failure(DomainError.NoActiveSession)
+            enqueueRequests.complete(intent.getLongExtra(EXTRA_REQUEST_ID, 0L), result)
+            if (result == OperationResult.Failure(DomainError.NoActiveSession)) {
+                stopSelf(startId)
+            }
+        }
     }
 
     /**
@@ -161,6 +186,7 @@ class PlaybackService : MediaSessionService() {
         scope.cancel()
         // The session is gone with the engine: the surfaces must not offer controls that no longer work.
         nowPlayingBus.update(NowPlayingState.IDLE)
+        enqueueRequests.abandonAll()
         super.onDestroy()
     }
 
@@ -186,6 +212,10 @@ class PlaybackService : MediaSessionService() {
             "com.estebancoloradogonzalez.sonus.service.playback.action.CYCLE_REPEAT_MODE"
         const val ACTION_TOGGLE_SHUFFLE = "com.estebancoloradogonzalez.sonus.service.playback.action.TOGGLE_SHUFFLE"
         const val ACTION_SEEK_TO = "com.estebancoloradogonzalez.sonus.service.playback.action.SEEK_TO"
+        const val EXTRA_TRACK_ID = "com.estebancoloradogonzalez.sonus.service.playback.extra.TRACK_ID"
+        const val EXTRA_ENQUEUE_MODE = "com.estebancoloradogonzalez.sonus.service.playback.extra.ENQUEUE_MODE"
+        const val EXTRA_REQUEST_ID = "com.estebancoloradogonzalez.sonus.service.playback.extra.REQUEST_ID"
+        const val ACTION_ENQUEUE = "com.estebancoloradogonzalez.sonus.service.playback.action.ENQUEUE"
         const val EXTRA_START_SHUFFLED = "com.estebancoloradogonzalez.sonus.service.playback.extra.START_SHUFFLED"
         const val EXTRA_POSITION_MS = "com.estebancoloradogonzalez.sonus.service.playback.extra.POSITION_MS"
         const val EXTRA_PLAYTHROUGH_ID =

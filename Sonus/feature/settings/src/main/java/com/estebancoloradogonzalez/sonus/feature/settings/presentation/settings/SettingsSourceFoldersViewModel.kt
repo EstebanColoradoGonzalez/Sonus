@@ -154,6 +154,7 @@ class SettingsSourceFoldersViewModel
                 is DomainError.ScanAborted -> SettingsSourceFoldersEvent.NotifyPermissionDenied
                 DomainError.SettingsPersistenceFailed -> SettingsSourceFoldersEvent.NotifyPermissionDenied
                 DomainError.EmptyPlayableQueue -> SettingsSourceFoldersEvent.NotifyPermissionDenied
+                DomainError.NoActiveSession -> SettingsSourceFoldersEvent.NotifyPermissionDenied
             }
 
         private fun emit(event: SettingsSourceFoldersEvent) {

@@ -1,6 +1,7 @@
 package com.estebancoloradogonzalez.sonus.service.playback
 
 import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.ActivePlaybackItem
+import com.estebancoloradogonzalez.sonus.core.domain.model.QueueInsertion
 import com.estebancoloradogonzalez.sonus.core.domain.model.QueueOrder
 import com.estebancoloradogonzalez.sonus.core.domain.model.RepeatMode
 import com.estebancoloradogonzalez.sonus.core.domain.model.ResumeMarker
@@ -13,13 +14,15 @@ import kotlinx.coroutines.sync.withLock
 
 /**
  * Single place where the engine writes the durable session (blueprint §3 C-02, [RF-14]): the cut of a
- * pause, a seek or a stop, the current track after any change, the end of the queue, the repeat mode and shuffle.
+ * pause, a seek or a stop, the current track after any change, the end of the queue, the repeat mode, shuffle and
+ * every track added to the queue.
  * Every surface (C1 and C3) funnels here. Resolves queue positions to their `QueueItem` and whether the
  * track is a `PODCAST`, the only type with a listening point, then delegates the transactional write to the
  * [SessionRepository] port.
  *
  * Writes are serialized in request order, so a pause issued right after a track change is never
- * overwritten by it.
+ * overwritten by it. Positions are resolved against the queue as it was when the write was requested: a track added
+ * meanwhile shifts them (US-020).
  */
 class SessionPersistenceCoordinator(
     private val loadedQueue: LoadedQueue,
@@ -36,8 +39,8 @@ class SessionPersistenceCoordinator(
         positionMs: Long,
         currentIndex: Int,
         isAtEnd: Boolean = false,
-    ) = writeLock.withLock {
-        val item = loadedQueue.items().getOrNull(currentIndex) ?: return@withLock
+    ) = writeLock.withQueue(loadedQueue) { queue ->
+        val item = queue.getOrNull(currentIndex) ?: return@withQueue
         sessionRepository.persistPause(
             positionMs = positionMs,
             podcastTrackId = item.trackId.takeIf { !isAtEnd && loadedQueue.isPodcast(it) },
@@ -52,20 +55,20 @@ class SessionPersistenceCoordinator(
         index: Int,
         positionMs: Long,
         isAtEnd: Boolean,
-    ) = writeLock.withLock {
-        val queue = loadedQueue.items()
-        val item = queue.getOrNull(index) ?: return@withLock
-        val marker = queue.markerFor(TrackCut(index, positionMs).takeUnless { isAtEnd })
+    ) = writeLock.withQueue(loadedQueue) { queue ->
+        val item = queue.getOrNull(index) ?: return@withQueue
+        val marker = loadedQueue.markerFor(TrackCut(index, positionMs).takeUnless { isAtEnd }, queue)
         sessionRepository.persistCurrentTrack(item.queueItemId, positionMs, marker)
     }
 
     /**
      * What the catalog knows about each queue position: `false` when it is not playable or was purged,
-     * `null` when it should be, since a damaged or deleted file is only discovered by preparing it.
+     * `null` when it should be, since a damaged or deleted file is only discovered by preparing it. Waits for the
+     * writes already requested, so a track just added counts.
      */
     suspend fun knownPlayability(): List<Boolean?> =
-        loadedQueue.items().map { item ->
-            if (item?.availability == TrackAvailability.AVAILABLE) null else false
+        writeLock.withQueue(loadedQueue) { queue ->
+            queue.map { item -> if (item?.availability == TrackAvailability.AVAILABLE) null else false }
         }
 
     /**
@@ -101,10 +104,9 @@ class SessionPersistenceCoordinator(
         fromStart: Boolean,
         cut: TrackCut?,
     ): Long =
-        writeLock.withLock {
-            val queue = loadedQueue.items()
-            val item = queue.getOrNull(index) ?: return@withLock 0L
-            val marker = queue.markerFor(cut)
+        writeLock.withQueue(loadedQueue) { queue ->
+            val item = queue.getOrNull(index) ?: return@withQueue 0L
+            val marker = loadedQueue.markerFor(cut, queue)
             val startPositionMs =
                 when {
                     fromStart || !loadedQueue.isPodcast(item.trackId) -> 0L
@@ -117,8 +119,8 @@ class SessionPersistenceCoordinator(
 
     /** Registers the track at [index] as current after the engine moved to it on its own. */
     suspend fun persistTrackEntered(index: Int) =
-        writeLock.withLock {
-            val item = loadedQueue.items().getOrNull(index) ?: return@withLock
+        writeLock.withQueue(loadedQueue) { queue ->
+            val item = queue.getOrNull(index) ?: return@withQueue
             sessionRepository.persistCurrentTrack(item.queueItemId, positionMs = 0L)
         }
 
@@ -127,10 +129,9 @@ class SessionPersistenceCoordinator(
         index: Int,
         positionMs: Long,
         cut: TrackCut?,
-    ) = writeLock.withLock {
-        val queue = loadedQueue.items()
-        val item = queue.getOrNull(index) ?: return@withLock
-        sessionRepository.persistStopped(item.queueItemId, positionMs, queue.markerFor(cut))
+    ) = writeLock.withQueue(loadedQueue) { queue ->
+        val item = queue.getOrNull(index) ?: return@withQueue
+        sessionRepository.persistStopped(item.queueItemId, positionMs, loadedQueue.markerFor(cut, queue))
     }
 
     /** Saves the repeat mode, after any other write already requested. */
@@ -143,12 +144,36 @@ class SessionPersistenceCoordinator(
         order: QueueOrder,
     ) {
         // Read before waiting: another queue may be loaded meanwhile.
-        val queueItemIds = loadedQueue.idsIn(order)
-        writeLock.withLock { sessionRepository.persistShuffle(isEnabled, queueItemIds) }
+        val entries = loadedQueue.entriesIn(order)
+        writeLock.withLock { sessionRepository.persistShuffle(isEnabled, entries.mapNotNull { it.queueItemId }) }
     }
 
-    private suspend fun List<ActivePlaybackItem?>.markerFor(cut: TrackCut?): ResumeMarker? {
-        val trackId = cut?.let { getOrNull(it.index) }?.trackId ?: return null
-        return ResumeMarker(trackId, cut.positionMs).takeIf { loadedQueue.isPodcast(trackId) }
+    /** Saves the track that has just been added to the loaded queue as [insertion] says (US-020 RN-04). */
+    suspend fun persistEnqueued(
+        trackId: Long,
+        insertion: QueueInsertion,
+    ) {
+        val entries = loadedQueue.entries.orEmpty()
+        writeLock.withLock {
+            entries[insertion.index].queueItemId =
+                sessionRepository.enqueue(trackId, insertion, entries.map { it.queueItemId })
+        }
     }
+}
+
+/** Runs [block] in its turn, over the queue as it is loaded now. */
+private suspend fun <T> Mutex.withQueue(
+    loadedQueue: LoadedQueue,
+    block: suspend (List<ActivePlaybackItem?>) -> T,
+): T {
+    val entries = loadedQueue.entries
+    return withLock { block(loadedQueue.items(entries)) }
+}
+
+private suspend fun LoadedQueue.markerFor(
+    cut: TrackCut?,
+    queue: List<ActivePlaybackItem?>,
+): ResumeMarker? {
+    val trackId = cut?.let { queue.getOrNull(it.index) }?.trackId ?: return null
+    return ResumeMarker(trackId, cut.positionMs).takeIf { isPodcast(trackId) }
 }

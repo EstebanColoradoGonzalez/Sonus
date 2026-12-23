@@ -4,7 +4,9 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.Transaction
+import androidx.room.Update
 import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.QueueItem
+import com.estebancoloradogonzalez.sonus.core.domain.model.QueueInsertion
 
 /**
  * DAO for the active Playback Queue (`queue_item`, blueprint §3 C-03). The whole replace/rebuild runs
@@ -43,6 +45,53 @@ interface QueueDao {
         id: Long,
         position: Int,
     )
+
+    /**
+     * Adds [trackId] as [insertion] says and rewrites both orders without gaps (`[F-8]`). [ids] is the enlarged queue
+     * in its original order, `null` where there is no row; the ids no longer in the queue are ignored. Returns the new
+     * id, or `null` when there are rows that [ids] does not list, because the queue was replaced.
+     */
+    @Transaction
+    suspend fun enqueue(
+        trackId: Long,
+        insertion: QueueInsertion,
+        ids: List<Long?>,
+    ): Long? {
+        val saved = getAllByPlaybackOrder().associateBy { it.id }
+        if (!ids.toSet().containsAll(saved.keys)) {
+            return null
+        }
+        val unplaced = QueueItem(trackId = trackId, originalPosition = Int.MAX_VALUE, playbackPosition = Int.MAX_VALUE)
+        val newId = insertAll(listOf(unplaced)).single()
+        val rows =
+            ids.mapIndexed {
+                    index,
+                    id,
+                ->
+                if (index == insertion.index) unplaced.copy(id = newId) else id?.let(saved::get)
+            }
+        val playbackPositions =
+            insertion.order.positions
+                .mapNotNull { rows[it]?.id }
+                .withIndex()
+                .associate { (position, id) -> id to position }
+        releaseAllPositions()
+        updateAll(
+            rows.filterNotNull().mapIndexed { position, row ->
+                row.copy(originalPosition = position, playbackPosition = playbackPositions.getValue(row.id))
+            },
+        )
+        return newId
+    }
+
+    /** Moves every row to negative positions, which none keeps outside [enqueue]: both are unique. */
+    @Query(
+        "UPDATE queue_item SET originalPosition = -1 - originalPosition, playbackPosition = -1 - playbackPosition",
+    )
+    suspend fun releaseAllPositions()
+
+    @Update
+    suspend fun updateAll(items: List<QueueItem>)
 
     @Query("SELECT COUNT(*) FROM queue_item")
     suspend fun count(): Int

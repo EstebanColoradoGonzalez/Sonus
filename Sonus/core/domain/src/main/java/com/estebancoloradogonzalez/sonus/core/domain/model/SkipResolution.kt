@@ -46,6 +46,8 @@ sealed interface SkipResolution {
  * - [RepeatMode.ONE] does not affect skips: it only repeats a track that ends.
  * - Moving back from an ended queue restarts the track it ended at. If it can no longer be played, the closest
  *   one before it does, or else the last playable one (US-019 Scenario 9).
+ * - Moving forward from an ended queue goes on after the track it ended at if it [SkipOrigin.canContinue]
+ *   (US-020 RN-06). When nothing can be played there, or otherwise, only [RepeatMode.ALL] leaves it.
  *
  * Movements follow [order]. [playability] holds one entry per queue position: `true`/`false` when known, `null`
  * when the track has not been checked yet. The caller checks the requested track and resolves again.
@@ -70,7 +72,7 @@ fun resolveSkips(
             is SkipResolution.NeedsCheck -> current
             is SkipResolution.EndQueue ->
                 when (direction) {
-                    SkipDirection.NEXT -> search.leaveEndedQueue(current)
+                    SkipDirection.NEXT -> search.leaveEndedQueue(current, origin.canContinue)
                     SkipDirection.PREVIOUS -> search.restartEndedQueue(current.lastPlayableIndex)
                 }
             is SkipResolution.PlayTrack ->
@@ -121,17 +123,18 @@ private class QueueSearch(
     private val order: QueueOrder,
     private val repeatMode: RepeatMode,
 ) {
-    /** Only repeating the whole queue leaves an ended one forward: its first playable track plays. */
-    fun leaveEndedQueue(ended: SkipResolution.EndQueue): SkipResolution =
-        if (repeatMode == RepeatMode.ALL) {
-            firstPlayable(
-                candidates = order.positions,
-                onFound = { SkipResolution.PlayTrack(it, fromStart = it == ended.lastPlayableIndex) },
-                onNone = { ended },
-            )
-        } else {
-            ended
-        }
+    /** What follows the end when it [canContinue]; then, only if the whole queue repeats, its first playable track. */
+    fun leaveEndedQueue(
+        ended: SkipResolution.EndQueue,
+        canContinue: Boolean,
+    ): SkipResolution {
+        val following = if (canContinue) order.after(ended.lastPlayableIndex) else emptyList()
+        return firstPlayable(
+            candidates = following + wrapped(order.positions),
+            onFound = { SkipResolution.PlayTrack(it, fromStart = it == ended.lastPlayableIndex) },
+            onNone = { ended },
+        )
+    }
 
     fun moveForward(
         from: Int,

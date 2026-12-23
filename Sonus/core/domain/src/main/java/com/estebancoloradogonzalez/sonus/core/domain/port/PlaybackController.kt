@@ -1,6 +1,9 @@
 package com.estebancoloradogonzalez.sonus.core.domain.port
 
+import com.estebancoloradogonzalez.sonus.core.domain.model.EnqueueMode
 import com.estebancoloradogonzalez.sonus.core.domain.model.NowPlayingState
+import com.estebancoloradogonzalez.sonus.core.domain.model.TrackId
+import com.estebancoloradogonzalez.sonus.core.domain.result.OperationResult
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -74,6 +77,16 @@ interface PlaybackController {
      * queue. A safe no-op when there is no session.
      */
     suspend fun toggleShuffle()
+
+    /**
+     * Adds [trackId] to the active queue (`TRG-QUEUE-01`, US-020), right after the current track or at the end. It
+     * never plays, pauses or moves. Orders apply in the order they arrive, also after [prepareAndPlay]. Fails with
+     * `NoActiveSession` when no queue is loaded, even if one was saved, or `EntityNotFound` when the track is gone.
+     */
+    suspend fun enqueue(
+        trackId: TrackId,
+        mode: EnqueueMode,
+    ): OperationResult<Unit>
 
     /** Real-time engine projection (`TRG-OBS-01`, §2.5). */
     fun observeNowPlaying(): Flow<NowPlayingState>

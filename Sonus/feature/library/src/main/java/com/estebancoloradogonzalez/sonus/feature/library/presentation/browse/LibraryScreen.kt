@@ -25,11 +25,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.estebancoloradogonzalez.sonus.feature.library.R
+import kotlinx.coroutines.flow.collectLatest
 
 /**
  * Library navigation screen (US-010, `TRG-NAV-01`). Presents the taxonomic dimensions as tabs
@@ -37,7 +39,8 @@ import com.estebancoloradogonzalez.sonus.feature.library.R
  * with localized labels (Escenario 8), flags `UNSUPPORTED` tracks as non-playable (Escenario 9) and
  * shows informative empty states without errors (Escenario 10/11). Inside an album, tapping a track
  * starts playback and navigates to the full player (US-013 Escenario 1); an empty playable context
- * surfaces a non-blocking snackbar (Scenario 9). An album can also be played shuffled (US-019). The system
+ * surfaces a non-blocking snackbar (Scenario 9). An album can also be played shuffled (US-019). Adding a
+ * track to the queue stays here and shows a notice, which replaces the previous one (US-020). The system
  * back button navigates up the hierarchy before leaving. The list rows and their label helpers live in
  * `LibraryRows.kt`.
  */
@@ -50,13 +53,14 @@ fun LibraryScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
-    val unavailableMessage = stringResource(R.string.player_empty_playable_queue)
+    val context = LocalContext.current
 
-    LaunchedEffect(viewModel, unavailableMessage) {
-        viewModel.events.collect { event ->
-            when (event) {
-                LibraryUiEvent.NavigateToPlayer -> onNavigateToPlayer()
-                LibraryUiEvent.PlaybackUnavailable -> snackbarHostState.showSnackbar(unavailableMessage)
+    LaunchedEffect(viewModel, context) {
+        // The latest event dismisses the notice still on screen.
+        viewModel.events.collectLatest { event ->
+            when (val messageRes = event.messageRes()) {
+                null -> onNavigateToPlayer()
+                else -> snackbarHostState.showSnackbar(context.getString(messageRes))
             }
         }
     }

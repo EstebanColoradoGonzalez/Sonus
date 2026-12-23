@@ -1,14 +1,18 @@
 package com.estebancoloradogonzalez.sonus.service.playback
 
+import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.ActivePlaybackItem
 import com.estebancoloradogonzalez.sonus.core.domain.model.QueueEntry
+import com.estebancoloradogonzalez.sonus.core.domain.model.QueueInsertion
 import com.estebancoloradogonzalez.sonus.core.domain.model.RepeatMode
 import com.estebancoloradogonzalez.sonus.core.domain.model.ResumeMarker
 import com.estebancoloradogonzalez.sonus.core.domain.model.ResumeStatus
+import com.estebancoloradogonzalez.sonus.core.domain.model.TrackAvailability
 import com.estebancoloradogonzalez.sonus.core.domain.port.SessionRepository
 
-/** In-memory [SessionRepository] exposing the durable session and the listening points by track. */
+/** In-memory [SessionRepository] exposing the durable session and the listening points by track. Adds to [queue]. */
 class FakeSessionRepository(
     markers: Map<Long, Long> = emptyMap(),
+    private val queue: FakeActivePlaybackDao? = null,
 ) : SessionRepository {
     var markers: Map<Long, Long> = markers
         private set
@@ -21,6 +25,9 @@ class FakeSessionRepository(
     /** `QueueItem` ids in the last order saved. */
     var playbackOrder: List<Long>? = null
     var writeCount: Int = 0
+
+    /** `QueueItem` ids in the last original order saved, after adding a track. */
+    var originalOrder: List<Long>? = null
 
     override suspend fun resumePositionMsFor(trackId: Long): Long = markers[trackId] ?: 0L
 
@@ -74,8 +81,27 @@ class FakeSessionRepository(
         playbackOrder = queueItemIds
     }
 
+    override suspend fun enqueue(
+        trackId: Long,
+        insertion: QueueInsertion,
+        queueItemIds: List<Long?>,
+    ): Long? {
+        writeCount++
+        val dao = queue ?: return null
+        val newId = FIRST_ADDED_ITEM + dao.added.size
+        dao.added += ActivePlaybackItem(newId, trackId, "content://track/$trackId", TrackAvailability.AVAILABLE)
+        val ids = queueItemIds.mapIndexed { index, id -> if (index == insertion.index) newId else id }
+        originalOrder = ids.filterNotNull()
+        playbackOrder = insertion.order.positions.mapNotNull(ids::get)
+        return newId
+    }
+
     private fun save(marker: ResumeMarker?) {
         writeCount++
         marker?.let { markers = markers + (it.trackId to it.positionMs) }
+    }
+
+    private companion object {
+        const val FIRST_ADDED_ITEM = 900L
     }
 }

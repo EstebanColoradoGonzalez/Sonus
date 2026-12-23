@@ -3,6 +3,13 @@ package com.estebancoloradogonzalez.sonus.core.data.local.room.dao
 import androidx.room.Dao
 import androidx.room.Query
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackView
+import kotlinx.coroutines.flow.Flow
+
+private const val ACTIVE_QUEUE =
+    "SELECT qi.id AS queueItemId, qi.trackId AS trackId, t.uri AS uri, t.availability AS availability " +
+        "FROM queue_item qi " +
+        "JOIN track t ON t.id = qi.trackId " +
+        "ORDER BY qi.originalPosition ASC"
 
 /**
  * Read-only DAO the Playback Engine uses to hydrate the active session (blueprint §3 C-02→C-03):
@@ -14,13 +21,12 @@ import com.estebancoloradogonzalez.sonus.core.domain.model.TrackView
  */
 @Dao
 interface ActivePlaybackDao {
-    @Query(
-        "SELECT qi.id AS queueItemId, qi.trackId AS trackId, t.uri AS uri, t.availability AS availability " +
-            "FROM queue_item qi " +
-            "JOIN track t ON t.id = qi.trackId " +
-            "ORDER BY qi.originalPosition ASC",
-    )
+    @Query(ACTIVE_QUEUE)
     suspend fun activeQueue(): List<ActivePlaybackItem>
+
+    /** Same as [activeQueue], again whenever the queue or the catalog changes. */
+    @Query(ACTIVE_QUEUE)
+    fun observeActiveQueue(): Flow<List<ActivePlaybackItem>>
 
     @Query(
         "SELECT t.id AS id, t.uri AS uri, t.title AS title, " +

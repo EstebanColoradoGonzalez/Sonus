@@ -2,12 +2,14 @@ package com.estebancoloradogonzalez.sonus.core.data.repository
 
 import androidx.room.withTransaction
 import com.estebancoloradogonzalez.sonus.core.data.local.room.SonusDatabase
+import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.ActivePlaybackDao
 import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.PlaybackProgressDao
 import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.PlaybackStateDao
 import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.QueueDao
 import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.PlaybackProgress
 import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.QueueItem
 import com.estebancoloradogonzalez.sonus.core.domain.model.QueueEntry
+import com.estebancoloradogonzalez.sonus.core.domain.model.QueueInsertion
 import com.estebancoloradogonzalez.sonus.core.domain.model.RepeatMode
 import com.estebancoloradogonzalez.sonus.core.domain.model.ResumeMarker
 import com.estebancoloradogonzalez.sonus.core.domain.model.ResumeStatus
@@ -28,6 +30,7 @@ class SessionRepositoryImpl
         private val queueDao: QueueDao,
         private val playbackStateDao: PlaybackStateDao,
         private val playbackProgressDao: PlaybackProgressDao,
+        private val activePlaybackDao: ActivePlaybackDao,
     ) : SessionRepository {
         override suspend fun resumePositionMsFor(trackId: Long): Long = playbackProgressDao.positionMsFor(trackId) ?: 0L
 
@@ -102,6 +105,15 @@ class SessionRepositoryImpl
                 playbackStateDao.updateShuffleEnabled(isEnabled)
             }
         }
+
+        override suspend fun enqueue(
+            trackId: Long,
+            insertion: QueueInsertion,
+            queueItemIds: List<Long?>,
+        ): Long? =
+            database.withTransaction {
+                activePlaybackDao.trackViewById(trackId)?.let { queueDao.enqueue(it.id, insertion, queueItemIds) }
+            }
 
         private suspend fun saveMarker(marker: ResumeMarker?) {
             marker?.let { playbackProgressDao.upsert(PlaybackProgress(it.trackId, it.positionMs)) }

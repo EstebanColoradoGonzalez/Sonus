@@ -7,6 +7,7 @@ import com.estebancoloradogonzalez.sonus.core.domain.model.AlbumView
 import com.estebancoloradogonzalez.sonus.core.domain.model.ArtistView
 import com.estebancoloradogonzalez.sonus.core.domain.model.BrowseQuery
 import com.estebancoloradogonzalez.sonus.core.domain.model.ContentType
+import com.estebancoloradogonzalez.sonus.core.domain.model.EnqueueMode
 import com.estebancoloradogonzalez.sonus.core.domain.model.GenreView
 import com.estebancoloradogonzalez.sonus.core.domain.model.PlaybackSource
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackAvailability
@@ -14,6 +15,7 @@ import com.estebancoloradogonzalez.sonus.core.domain.model.TrackSort
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackView
 import com.estebancoloradogonzalez.sonus.core.domain.result.OperationResult
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.BrowseCatalogUseCase
+import com.estebancoloradogonzalez.sonus.core.domain.usecase.EnqueueUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.ListAlbumsUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.ListArtistsUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.ListGenresUseCase
@@ -24,6 +26,7 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.flowOf
@@ -46,6 +49,7 @@ class LibraryViewModelTest {
     private val listArtists = mockk<ListArtistsUseCase>()
     private val listAlbums = mockk<ListAlbumsUseCase>()
     private val playContext = mockk<PlayContextUseCase>()
+    private val enqueue = mockk<EnqueueUseCase>()
     private val observeCatalogEmpty = mockk<ObserveCatalogEmptyUseCase>()
     private val dispatcher = UnconfinedTestDispatcher()
     private val browseQueries = mutableListOf<BrowseQuery>()
@@ -88,7 +92,8 @@ class LibraryViewModelTest {
         every { listArtists(any(), any()) } returns flowOf(listOf(artist))
         every { listAlbums(any(), any()) } returns flowOf(listOf(album))
         every { observeCatalogEmpty() } returns flowOf(catalogEmpty)
-        return LibraryViewModel(browseCatalog, listGenres, listArtists, listAlbums, playContext, observeCatalogEmpty)
+        val queue = QueueUseCases(playContext, enqueue)
+        return LibraryViewModel(browseCatalog, listGenres, listArtists, listAlbums, queue, observeCatalogEmpty)
     }
 
     private fun TestScope.keepSubscribed(viewModel: LibraryViewModel) {
@@ -401,6 +406,83 @@ class LibraryViewModelTest {
 
                 // Assert
                 assertThat(awaitItem()).isEqualTo(LibraryUiEvent.PlaybackUnavailable)
+            }
+        }
+
+    @Test
+    fun `adds the track and keeps the list when it is enqueued`() =
+        runTest(dispatcher) {
+            // Arrange
+            val vm = viewModel()
+            keepSubscribed(vm)
+            vm.onCommand(LibraryCommand.SelectDimension(BrowseDimension.MUSIC))
+            vm.onCommand(LibraryCommand.SetSort(TrackSort.TITLE_DESC))
+            val before = vm.uiState.value
+            coEvery { enqueue(any()) } returns OperationResult.Success(Unit)
+
+            vm.events.test {
+                // Act
+                EnqueueMode.entries.forEach { vm.onCommand(LibraryCommand.Enqueue(trackId = 40, it)) }
+
+                // Assert
+                assertThat(List(2) { awaitItem() })
+                    .containsExactlyElementsIn(EnqueueMode.entries.map(LibraryUiEvent::TrackEnqueued))
+                    .inOrder()
+                EnqueueMode.entries.forEach { coVerify(exactly = 1) { enqueue(PlayerCommand.Enqueue(40, it)) } }
+                assertThat(vm.uiState.value).isEqualTo(before)
+            }
+        }
+
+    @Test
+    fun `tells why when the track cannot be enqueued`() =
+        runTest(dispatcher) {
+            // Arrange
+            val vm = viewModel()
+            coEvery { enqueue(any()) } returnsMany
+                listOf(DomainError.NoActiveSession, DomainError.EntityNotFound("track", 40))
+                    .map { OperationResult.Failure(it) }
+
+            vm.events.test {
+                // Act
+                repeat(2) { vm.onCommand(LibraryCommand.Enqueue(trackId = 40, EnqueueMode.APPEND)) }
+
+                // Assert
+                assertThat(List(2) { awaitItem() })
+                    .containsExactly(LibraryUiEvent.EnqueueWithoutSession, LibraryUiEvent.EnqueueTrackMissing)
+                    .inOrder()
+            }
+        }
+
+    @Test
+    fun `waits for the new queue when a track is enqueued right after playing an album`() =
+        runTest(dispatcher) {
+            // Arrange
+            val vm = viewModel()
+            val saved = CompletableDeferred<Unit>()
+            val orders = mutableListOf<String>()
+            coEvery { playContext(any()) } coAnswers {
+                saved.await()
+                orders += "play"
+                OperationResult.Success(Unit)
+            }
+            coEvery { enqueue(any()) } coAnswers {
+                orders += "enqueue"
+                OperationResult.Success(Unit)
+            }
+
+            vm.events.test {
+                // Act
+                vm.onCommand(LibraryCommand.PlayTrack(trackId = 40, albumId = 30))
+                vm.onCommand(LibraryCommand.Enqueue(trackId = 40, EnqueueMode.APPEND))
+                saved.complete(Unit)
+
+                // Assert
+                assertThat(List(2) { awaitItem() })
+                    .containsExactly(
+                        LibraryUiEvent.NavigateToPlayer,
+                        LibraryUiEvent.TrackEnqueued(EnqueueMode.APPEND),
+                    ).inOrder()
+                assertThat(orders).containsExactly("play", "enqueue").inOrder()
             }
         }
 

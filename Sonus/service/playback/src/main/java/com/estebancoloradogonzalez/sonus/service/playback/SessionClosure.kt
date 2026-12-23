@@ -13,6 +13,10 @@ class SessionClosure {
     var isQueueEnded = false
         private set
 
+    /** A track was added after the queue ended, so it can go on from there (US-020 RN-06). */
+    var canContinue = false
+        private set
+
     /** The system controls were withdrawn and must not come back until a track is about to play. */
     var areControlsWithdrawn = false
         private set
@@ -23,6 +27,7 @@ class SessionClosure {
     fun stop(point: PlaybackPoint) {
         stoppedAt = point
         isQueueEnded = false
+        canContinue = false
         areControlsWithdrawn = true
     }
 
@@ -30,11 +35,18 @@ class SessionClosure {
     fun endQueue() {
         stoppedAt = null
         isQueueEnded = true
+        canContinue = false
+    }
+
+    /** A track was added to the queue: once ended, it can go on until a track sounds or it ends again. */
+    fun onEnqueued() {
+        canContinue = isQueueEnded
     }
 
     fun reopen() {
         stoppedAt = null
         isQueueEnded = false
+        canContinue = false
         areControlsWithdrawn = false
     }
 }

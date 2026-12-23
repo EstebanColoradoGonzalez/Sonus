@@ -57,7 +57,7 @@ Las épicas siguen el orden cronológico de la relación del Oyente con su bibli
 - **[US-017]** Detener la reproducción -> `./US-017-detener-reproduccion/historia.md` | **Estado:** `Lista para Revisión`
 - **[US-018]** Alternar el modo de repetición (OFF / ONE / ALL) -> `./US-018-modo-repeticion/historia.md` | **Estado:** `Lista para Revisión`
 - **[US-019]** Alternar el modo aleatorio reversible (shuffle) -> `./US-019-modo-aleatorio-reversible/historia.md` | **Estado:** `Lista para Revisión`
-- **[US-020]** Encolar pistas (reproducir a continuación / añadir al final) -> `./US-020_encolar_pistas.md` | **Estado:** `Todo`
+- **[US-020]** Encolar pistas (reproducir a continuación / añadir al final) -> `./US-020-encolar-pistas/historia.md` | **Estado:** `Lista para Revisión`
 - **[US-021]** Remover una pista de la cola activa -> `./US-021_remover_de_cola.md` | **Estado:** `Todo`
 - **[US-022]** Reordenar la cola activa -> `./US-022_reordenar_cola.md` | **Estado:** `Todo`
 - **[US-023]** Observar el estado de reproducción (mini-reproductor y pantalla completa) -> `./US-023_observar_nowplaying.md` | **Estado:** `Todo`

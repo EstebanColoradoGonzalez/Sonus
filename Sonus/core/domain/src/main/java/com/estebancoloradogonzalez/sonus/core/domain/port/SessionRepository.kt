@@ -1,6 +1,7 @@
 package com.estebancoloradogonzalez.sonus.core.domain.port
 
 import com.estebancoloradogonzalez.sonus.core.domain.model.QueueEntry
+import com.estebancoloradogonzalez.sonus.core.domain.model.QueueInsertion
 import com.estebancoloradogonzalez.sonus.core.domain.model.RepeatMode
 import com.estebancoloradogonzalez.sonus.core.domain.model.ResumeMarker
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackId
@@ -77,4 +78,17 @@ interface SessionRepository {
         isEnabled: Boolean,
         queueItemIds: List<Long>,
     )
+
+    /**
+     * Adds [trackId] to the saved queue as [insertion] says, rewriting both orders without gaps in a single
+     * transaction (US-020 RN-04). [queueItemIds] is the enlarged queue in its original order, with `null` where an
+     * item is not saved, like the new one; the ids that are no longer in the queue are ignored. The current track is
+     * left untouched. Returns the id of the new item, or `null`, writing nothing, when the track is no longer in the
+     * library or the saved queue is another one.
+     */
+    suspend fun enqueue(
+        trackId: TrackId,
+        insertion: QueueInsertion,
+        queueItemIds: List<Long?>,
+    ): Long?
 }

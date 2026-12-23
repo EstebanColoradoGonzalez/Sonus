@@ -11,9 +11,13 @@ internal data class SkipControls(
 
 /**
  * Skip controls for this status, or `null` when there is no session and they must be hidden. An ended queue only
- * goes on forward when all of it repeats (US-018 Scenario 9).
+ * goes on forward when all of it repeats (US-018 Scenario 9) or when it [canContinue] with a track added later
+ * (US-020 Scenario 8).
  */
-internal fun PlaybackStatus.toSkipControls(repeatMode: RepeatMode): SkipControls? =
+internal fun PlaybackStatus.toSkipControls(
+    repeatMode: RepeatMode,
+    canContinue: Boolean,
+): SkipControls? =
     when (this) {
         PlaybackStatus.PLAYING,
         PlaybackStatus.PAUSED,
@@ -22,6 +26,6 @@ internal fun PlaybackStatus.toSkipControls(repeatMode: RepeatMode): SkipControls
         PlaybackStatus.ERROR,
         -> SkipControls(isPreviousEnabled = true, isNextEnabled = true)
         PlaybackStatus.QUEUE_ENDED ->
-            SkipControls(isPreviousEnabled = true, isNextEnabled = repeatMode == RepeatMode.ALL)
+            SkipControls(isPreviousEnabled = true, isNextEnabled = canContinue || repeatMode == RepeatMode.ALL)
         PlaybackStatus.IDLE -> null
     }

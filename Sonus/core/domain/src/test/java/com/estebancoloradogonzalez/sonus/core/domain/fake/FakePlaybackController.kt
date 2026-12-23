@@ -1,7 +1,10 @@
 package com.estebancoloradogonzalez.sonus.core.domain.fake
 
+import com.estebancoloradogonzalez.sonus.core.domain.command.PlayerCommand
+import com.estebancoloradogonzalez.sonus.core.domain.model.EnqueueMode
 import com.estebancoloradogonzalez.sonus.core.domain.model.NowPlayingState
 import com.estebancoloradogonzalez.sonus.core.domain.port.PlaybackController
+import com.estebancoloradogonzalez.sonus.core.domain.result.OperationResult
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 
@@ -25,6 +28,13 @@ class FakePlaybackController : PlaybackController {
     /** Every seek, as `positionMs to playthroughId`. */
     var seeks: List<Pair<Long, Long>> = emptyList()
         private set
+
+    /** Every track added, in order. */
+    var enqueued: List<PlayerCommand.Enqueue> = emptyList()
+        private set
+
+    /** What adding a track answers. */
+    var enqueueResult: OperationResult<Unit> = OperationResult.Success(Unit)
 
     override suspend fun prepareAndPlay(startShuffled: Boolean) {
         prepareAndPlayCallCount++
@@ -60,6 +70,14 @@ class FakePlaybackController : PlaybackController {
 
     override suspend fun toggleShuffle() {
         toggleShuffleCallCount++
+    }
+
+    override suspend fun enqueue(
+        trackId: Long,
+        mode: EnqueueMode,
+    ): OperationResult<Unit> {
+        enqueued += PlayerCommand.Enqueue(trackId, mode)
+        return enqueueResult
     }
 
     override fun observeNowPlaying(): Flow<NowPlayingState> = flowOf(NowPlayingState.IDLE)

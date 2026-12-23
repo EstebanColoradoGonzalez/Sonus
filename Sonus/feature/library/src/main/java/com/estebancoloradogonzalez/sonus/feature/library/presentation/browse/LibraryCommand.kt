@@ -2,6 +2,7 @@ package com.estebancoloradogonzalez.sonus.feature.library.presentation.browse
 
 import com.estebancoloradogonzalez.sonus.core.domain.model.AlbumView
 import com.estebancoloradogonzalez.sonus.core.domain.model.ArtistView
+import com.estebancoloradogonzalez.sonus.core.domain.model.EnqueueMode
 import com.estebancoloradogonzalez.sonus.core.domain.model.GenreView
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackSort
 
@@ -34,4 +35,7 @@ sealed interface LibraryCommand {
 
     /** Plays the whole album shuffled, whatever the search shows (US-019 `TRG-PLAY-01`, Scenario 4 / RN-10). */
     data class ShuffleAlbum(val albumId: Long) : LibraryCommand
+
+    /** Adds a track of any list to the active queue (US-020 `TRG-QUEUE-01`). */
+    data class Enqueue(val trackId: Long, val mode: EnqueueMode) : LibraryCommand
 }

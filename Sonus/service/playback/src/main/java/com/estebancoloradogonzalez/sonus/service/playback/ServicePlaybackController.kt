@@ -3,8 +3,10 @@ package com.estebancoloradogonzalez.sonus.service.playback
 import android.content.Context
 import android.content.Intent
 import androidx.core.content.ContextCompat
+import com.estebancoloradogonzalez.sonus.core.domain.model.EnqueueMode
 import com.estebancoloradogonzalez.sonus.core.domain.model.NowPlayingState
 import com.estebancoloradogonzalez.sonus.core.domain.port.PlaybackController
+import com.estebancoloradogonzalez.sonus.core.domain.result.OperationResult
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
@@ -23,6 +25,7 @@ class ServicePlaybackController
     constructor(
         @ApplicationContext private val context: Context,
         private val nowPlayingBus: NowPlayingBus,
+        private val enqueueRequests: EnqueueRequests,
     ) : PlaybackController {
         override suspend fun prepareAndPlay(startShuffled: Boolean) {
             val intent =
@@ -33,38 +36,50 @@ class ServicePlaybackController
             ContextCompat.startForegroundService(context, intent)
         }
 
-        override suspend fun togglePlayPause() = send(PlaybackService.ACTION_TOGGLE_PLAY_PAUSE)
+        override suspend fun togglePlayPause() = context.sendOrder(PlaybackService.ACTION_TOGGLE_PLAY_PAUSE)
 
-        override suspend fun skipToNext() = send(PlaybackService.ACTION_SKIP_TO_NEXT)
+        override suspend fun skipToNext() = context.sendOrder(PlaybackService.ACTION_SKIP_TO_NEXT)
 
-        override suspend fun skipToPrevious() = send(PlaybackService.ACTION_SKIP_TO_PREVIOUS)
+        override suspend fun skipToPrevious() = context.sendOrder(PlaybackService.ACTION_SKIP_TO_PREVIOUS)
 
-        override suspend fun stop() = send(PlaybackService.ACTION_STOP)
+        override suspend fun stop() = context.sendOrder(PlaybackService.ACTION_STOP)
 
-        override suspend fun cycleRepeatMode() = send(PlaybackService.ACTION_CYCLE_REPEAT_MODE)
+        override suspend fun cycleRepeatMode() = context.sendOrder(PlaybackService.ACTION_CYCLE_REPEAT_MODE)
 
-        override suspend fun toggleShuffle() = send(PlaybackService.ACTION_TOGGLE_SHUFFLE)
+        override suspend fun toggleShuffle() = context.sendOrder(PlaybackService.ACTION_TOGGLE_SHUFFLE)
 
         override suspend fun seekTo(
             positionMs: Long,
             playthroughId: Long,
-        ) = send(PlaybackService.ACTION_SEEK_TO) {
+        ) = context.sendOrder(PlaybackService.ACTION_SEEK_TO) {
             putExtra(PlaybackService.EXTRA_POSITION_MS, positionMs)
             putExtra(PlaybackService.EXTRA_PLAYTHROUGH_ID, playthroughId)
         }
 
-        /**
-         * Uses a plain start: an order may end the queue or do nothing, and then the service never becomes
-         * foreground, which `startForegroundService` would punish by crashing the app. It is allowed because
-         * the order only comes from the visible player screen; Media3 promotes the service when it plays.
-         */
-        private fun send(
-            orderAction: String,
-            configure: Intent.() -> Unit = {},
-        ) {
-            val intent = Intent(context, PlaybackService::class.java).apply { action = orderAction }
-            context.startService(intent.apply(configure))
-        }
+        override suspend fun enqueue(
+            trackId: Long,
+            mode: EnqueueMode,
+        ): OperationResult<Unit> =
+            enqueueRequests.request { requestId ->
+                context.sendOrder(PlaybackService.ACTION_ENQUEUE) {
+                    putExtra(PlaybackService.EXTRA_TRACK_ID, trackId)
+                    putExtra(PlaybackService.EXTRA_ENQUEUE_MODE, mode.name)
+                    putExtra(PlaybackService.EXTRA_REQUEST_ID, requestId)
+                }
+            }
 
         override fun observeNowPlaying(): Flow<NowPlayingState> = nowPlayingBus.state
     }
+
+/**
+ * Uses a plain start: an order may end the queue or do nothing, and then the service never becomes
+ * foreground, which `startForegroundService` would punish by crashing the app. It is allowed because
+ * the order only comes from a visible screen; Media3 promotes the service when it plays.
+ */
+private fun Context.sendOrder(
+    orderAction: String,
+    configure: Intent.() -> Unit = {},
+) {
+    val intent = Intent(this, PlaybackService::class.java).apply { action = orderAction }
+    startService(intent.apply(configure))
+}

@@ -1,5 +1,6 @@
 package com.estebancoloradogonzalez.sonus.service.playback
 
+import com.estebancoloradogonzalez.sonus.core.domain.model.QueueInsertion
 import com.estebancoloradogonzalez.sonus.core.domain.model.QueueOrder
 import com.estebancoloradogonzalez.sonus.core.domain.model.RepeatMode
 import com.estebancoloradogonzalez.sonus.core.domain.model.SkipDirection
@@ -21,13 +22,16 @@ import kotlinx.coroutines.launch
  * show meanwhile.
  */
 internal class SkipBurst(
-    val origin: SkipOrigin,
+    origin: SkipOrigin,
     val point: PlaybackPoint,
     val cut: TrackCut?,
     isOriginPlayable: Boolean,
     private val engine: SkipEngine,
     private val scope: CoroutineScope,
 ) {
+    var origin: SkipOrigin = origin
+        private set
+
     private val skips = mutableListOf<SkipDirection>()
     private val checks = mutableMapOf<Int, Boolean>()
     private var resolvedSkips = 0
@@ -46,7 +50,7 @@ internal class SkipBurst(
     var playWhenSettled = true
 
     /**
-     * Whether more taps arrived, or the repeat mode (US-018 RN-07) or the order of the queue (US-019 RN-09) changed,
+     * Whether more taps arrived, or the repeat mode (US-018 RN-07) or the queue (US-019 RN-09, US-020 RN-07) changed,
      * after the last [awaitResolution].
      */
     val isOutdated: Boolean
@@ -58,20 +62,33 @@ internal class SkipBurst(
         quietWindow = scope.launch { delay(BURST_WINDOW_MS) }
     }
 
+    /** A track was added after the current one, which is the origin: the taps count over the enlarged queue. */
+    fun onInserted(insertion: QueueInsertion) {
+        val relocated = checks.mapKeys { (index, _) -> insertion.relocate(index) }
+        checks.clear()
+        checks.putAll(relocated)
+        pendingCheck?.let { it.index = insertion.relocate(it.index) }
+        origin = origin.copy(canContinue = origin.isQueueEnded)
+    }
+
     /**
-     * Destination of the burst, once no tap has arrived for [BURST_WINDOW_MS]. [known] is what the catalog
-     * says about each queue position; the checks made by this burst prevail over it.
+     * Destination of the burst, once no tap has arrived for [BURST_WINDOW_MS]. [readKnown] gives what the
+     * catalog says about each queue position; the checks made by this burst prevail over it.
      */
-    suspend fun awaitResolution(known: List<Boolean?>): SkipResolution.Settled {
+    suspend fun awaitResolution(readKnown: suspend () -> List<Boolean?>): SkipResolution.Settled {
         while (true) {
             val repeatMode = engine.repeatMode
             val order = engine.order
             resolvedSkips = skips.size
             resolvedMode = repeatMode
             resolvedOrder = order
-            val playability = known.mapIndexed { index, isPlayable -> checks[index] ?: isPlayable }
+            val known = readKnown()
+            if (engine.order != order) {
+                continue
+            }
+            val playability = List(order.positions.size) { checks[it] ?: known.getOrNull(it) }
             when (val resolution = resolve(playability, repeatMode, order)) {
-                is SkipResolution.NeedsCheck -> checks[resolution.index] = check(resolution.index)
+                is SkipResolution.NeedsCheck -> check(resolution.index)
                 is SkipResolution.Settled -> {
                     quietWindow?.join()
                     if (!isOutdated) {
@@ -93,11 +110,13 @@ internal class SkipBurst(
             resolveSkips(origin, skips, playability, repeatMode, order)
         }
 
-    private suspend fun check(index: Int): Boolean {
+    private suspend fun check(index: Int) {
         val check = PendingCheck(index)
         pendingCheck = check
         engine.cue(index)
-        return check.isPlayable.await()
+        val isPlayable = check.isPlayable.await()
+        // Read after waiting: a track added meanwhile may have moved it.
+        checks[check.index] = isPlayable
     }
 
     /** Reports what the engine found out about [index]; ignored unless that track is being checked. */
@@ -108,7 +127,7 @@ internal class SkipBurst(
         pendingCheck?.takeIf { it.index == index }?.isPlayable?.complete(isPlayable)
     }
 
-    private class PendingCheck(val index: Int) {
+    private class PendingCheck(var index: Int) {
         val isPlayable = CompletableDeferred<Boolean>()
     }
 

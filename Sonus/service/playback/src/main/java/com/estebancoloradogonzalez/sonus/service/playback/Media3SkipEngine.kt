@@ -2,10 +2,12 @@ package com.estebancoloradogonzalez.sonus.service.playback
 
 import androidx.annotation.OptIn
 import androidx.media3.common.C
+import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.ShuffleOrder.DefaultShuffleOrder
+import com.estebancoloradogonzalez.sonus.core.domain.model.QueueInsertion
 import com.estebancoloradogonzalez.sonus.core.domain.model.QueueOrder
 import com.estebancoloradogonzalez.sonus.core.domain.model.RepeatMode
 
@@ -73,6 +75,17 @@ class Media3SkipEngine(
 
     override fun seekTo(positionMs: Long) = player.seekTo(positionMs)
 
+    override fun insert(
+        insertion: QueueInsertion,
+        uri: String,
+    ) {
+        player.addMediaItem(insertion.index, MediaItem.fromUri(uri))
+        if (player.shuffleModeEnabled) {
+            // The player has placed it at random.
+            shuffledOrder = insertion.order
+        }
+    }
+
     override fun cue(index: Int) = moveTo(index, positionMs = 0L)
 
     override fun start(
@@ -112,7 +125,7 @@ class Media3SkipEngine(
         const val SILENT_VOLUME = 0f
         const val FULL_VOLUME = 1f
 
-        /** Only used by the player to place tracks added later, which never happens. */
+        /** Only used by the player to place added tracks, which [insert] corrects right away. */
         const val SHUFFLE_SEED = 0L
     }
 }

@@ -1,6 +1,7 @@
 package com.estebancoloradogonzalez.sonus.core.domain.fake
 
 import com.estebancoloradogonzalez.sonus.core.domain.model.QueueEntry
+import com.estebancoloradogonzalez.sonus.core.domain.model.QueueInsertion
 import com.estebancoloradogonzalez.sonus.core.domain.model.RepeatMode
 import com.estebancoloradogonzalez.sonus.core.domain.model.ResumeMarker
 import com.estebancoloradogonzalez.sonus.core.domain.port.SessionRepository
@@ -77,4 +78,11 @@ class FakeSessionRepository(
         isShuffled = isEnabled
         playbackOrder = queueItemIds
     }
+
+    /** Not used by the use cases: the engine saves what is added. */
+    override suspend fun enqueue(
+        trackId: Long,
+        insertion: QueueInsertion,
+        queueItemIds: List<Long?>,
+    ): Long? = null
 }

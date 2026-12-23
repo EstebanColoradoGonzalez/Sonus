@@ -5,16 +5,30 @@ import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.ActivePlayback
 import com.estebancoloradogonzalez.sonus.core.domain.model.ContentType
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackAvailability
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackView
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 
-/** In-memory queue: position `i` holds the track `i + 1` in the queue item `100 + i`. */
+/**
+ * In-memory queue: position `i` holds the track `i + 1` in the queue item `100 + i`. The tracks added later are the
+ * ones of [library], from `201` on, and come after them in the persisted list.
+ */
 class FakeActivePlaybackDao(
     private val contentTypes: List<ContentType>,
     private val unsupported: Set<Int> = emptySet(),
+    private val library: List<ContentType> = emptyList(),
 ) : ActivePlaybackDao {
     val size: Int = contentTypes.size
 
     /** Positions whose track was purged from the catalog, so it left the persisted queue. */
     var purged: Set<Int> = emptySet()
+
+    /** Tracks that were purged from the catalog, whatever their position. */
+    var purgedTracks: Set<Long> = emptySet()
+
+    /** Items added to the queue. */
+    var added: List<ActivePlaybackItem> = emptyList()
+
+    override fun observeActiveQueue(): Flow<List<ActivePlaybackItem>> = flow { emit(activeQueue()) }
 
     override suspend fun activeQueue(): List<ActivePlaybackItem> =
         contentTypes.indices.filter { it !in purged }.map { index ->
@@ -25,10 +39,14 @@ class FakeActivePlaybackDao(
                 availability =
                     if (index in unsupported) TrackAvailability.UNSUPPORTED else TrackAvailability.AVAILABLE,
             )
-        }
+        } + added.filter { it.trackId !in purgedTracks }
+
+    private fun contentTypeOf(trackId: Long): ContentType? =
+        contentTypes.getOrNull(trackId.toInt() - 1)
+            ?: library.getOrNull((trackId - FIRST_LIBRARY_TRACK).toInt())
 
     override suspend fun trackViewById(trackId: Long): TrackView? =
-        contentTypes.getOrNull(trackId.toInt() - 1)?.let { contentType ->
+        contentTypeOf(trackId)?.takeIf { trackId !in purgedTracks }?.let { contentType ->
             TrackView(
                 id = trackId,
                 uri = "content://track/$trackId",
@@ -48,6 +66,8 @@ class FakeActivePlaybackDao(
         }
 
     companion object {
+        const val FIRST_LIBRARY_TRACK = 201L
+
         fun queueItemId(index: Int): Long = 100L + index
 
         fun trackId(index: Int): Long = index + 1L

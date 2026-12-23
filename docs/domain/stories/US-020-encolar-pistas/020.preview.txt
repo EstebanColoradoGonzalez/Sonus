@@ -1,0 +1,93 @@
+╔══════════════════════════════════════════════════════════════╗
+║  ⚠️  PROTOTIPO — PROPUESTA PENDIENTE DE VALIDACIÓN CON DISEÑO  ║
+╚══════════════════════════════════════════════════════════════╝
+
+HU #020: Encolar pistas
+Plataforma: móvil (390 px)
+
+1. LISTA DE PISTAS — Botón "⋮" en cada pista reproducible
+
++------------------------------------------+
+|  Mi Biblioteca          Carpetas fuente  |
++------------------------------------------+
+|  Música  Podcasts  Géneros  Artistas  Ál |
+|  [ Buscar por título, artista o álbum… ] |
+|  Ordenar: Título A→Z                     |
+|------------------------------------------|
+|  Eterna Soledad                    [ ⋮ ] |
+|  Enanitos Verdes · Big Bang              |
+|------------------------------------------|
+|  Lamento Boliviano                 [ ⋮ ] |
+|  Enanitos Verdes · Big Bang              |
+|------------------------------------------|
+|  Maqueta 1               No reproducible |
+|  Sin artista · Rarezas                   |
++------------------------------------------+
+
+  Igual en Música, Podcasts, vista de álbum y resultados de búsqueda.
+  Las pistas "No reproducible" no tienen botón.
+  Lector de pantalla: "Opciones de Eterna Soledad"
+
+2. MENÚ ABIERTO — Tras tocar "⋮" en "Lamento Boliviano"
+
++------------------------------------------+
+|  Eterna Soledad                    [ ⋮ ] |
+|  Enanitos Verdes · Big Bang              |
+|------------------------------------------|
+|  Lamento Boliviano                 [*⋮*] |
+|  Enanitos Ve +---------------------------+
+|--------------|  Reproducir a             |
+|  Maqueta 1   |  continuación             |
+|  Sin artista |---------------------------|
+|              |  Añadir al final          |
+|              |  de la cola               |
+|              +---------------------------+
++------------------------------------------+
+
+  Tocar fuera del menú lo cierra sin encolar.
+
+3. AVISO — Tras elegir una opción, en la misma lista
+
++------------------------------------------+
+|  Eterna Soledad                    [ ⋮ ] |
+|  Enanitos Verdes · Big Bang              |
+|------------------------------------------|
+|  Lamento Boliviano                 [ ⋮ ] |
+|  Enanitos Verdes · Big Bang              |
+|                                          |
+|  +------------------------------------+  |
+|  | Añadida después de la pista actual |  |
+|  +------------------------------------+  |
++------------------------------------------+
+
+  Situación                    Aviso
+  ---------------------------  ------------------------------------
+  Reproducir a continuación    Añadida después de la pista actual
+  Añadir al final de la cola   Añadida al final de la cola
+  Sin sesión                   Reproduce algo primero para poder
+                               añadir pistas a la cola
+  La pista ya no existe        Esta pista ya no está en tu
+                               biblioteca
+
+4. REPRODUCCIÓN COMPLETA — Cola terminada
+
+  Antes de encolar                 Después de encolar
+
+     [ |< ]     (>| )                 [ |< ]     [ >| ]
+
+  [ >| ]  "Siguiente" habilitado      (>| )  deshabilitado
+  "Reproducir" sigue oculto. El antes corresponde a la repetición
+  desactivada o "Una pista"; con "Toda la cola" ya está habilitado.
+
+5. QUÉ PASA CON LA COLA (ejemplo; [Px] es la pista actual)
+
+  Situación                         Orden de la cola
+  --------------------------------  --------------------------
+  Al empezar                        P1 [P2] P3 P4 P5
+  "A continuación" en A             P1 [P2] A P3 P4 P5
+  "A continuación" en B             P1 [P2] B A P3 P4 P5
+  "Al final" en C                   P1 [P2] B A P3 P4 P5 C
+
+╔══════════════════════════════════════════════════════════════╗
+║  ⚠️  PROTOTIPO — PROPUESTA PENDIENTE DE VALIDACIÓN CON DISEÑO  ║
+╚══════════════════════════════════════════════════════════════╝

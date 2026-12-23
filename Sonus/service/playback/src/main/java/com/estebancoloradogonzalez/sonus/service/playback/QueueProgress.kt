@@ -1,5 +1,7 @@
 package com.estebancoloradogonzalez.sonus.service.playback
 
+import com.estebancoloradogonzalez.sonus.core.domain.model.QueueInsertion
+
 /**
  * How far the session has got in its queue: the current run of a track, the last one that could be played and
  * the ones that failed in a row. Runtime state of [TrackSkipCoordinator], confined to the main thread.
@@ -54,5 +56,12 @@ class QueueProgress {
     fun onFailed(index: Int) {
         registeredIndex = null
         failedIndexes += index
+    }
+
+    /** A track was added: every position keeps referring to the same track. */
+    fun onInserted(insertion: QueueInsertion) {
+        lastReadyIndex = lastReadyIndex?.let(insertion::relocate)
+        registeredIndex = registeredIndex?.let(insertion::relocate)
+        failedIndexes = failedIndexes.map(insertion::relocate).toSet()
     }
 }

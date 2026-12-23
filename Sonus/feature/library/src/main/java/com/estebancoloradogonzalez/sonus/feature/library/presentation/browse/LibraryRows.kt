@@ -30,6 +30,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.estebancoloradogonzalez.sonus.core.domain.model.AlbumView
 import com.estebancoloradogonzalez.sonus.core.domain.model.ArtistView
+import com.estebancoloradogonzalez.sonus.core.domain.model.EnqueueMode
 import com.estebancoloradogonzalez.sonus.core.domain.model.GenreView
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackAvailability
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackSort
@@ -114,6 +115,7 @@ private fun TrackSort.labelRes(): Int =
  * Renders the current navigation level as a virtualized list (US-010). Called from `LibraryScreen`.
  * When browsing inside an album ([albumContextId] non-null), tapping a track starts playback from that
  * album context (US-013 Escenario 1); in the flat/search track lists rows are not playable in Slice A.
+ * Every list of tracks lets add them to the queue (US-020 Scenario 4).
  */
 @Composable
 internal fun ContentList(
@@ -146,6 +148,7 @@ internal fun ContentList(
                             albumContextId?.let { albumId ->
                                 { onCommand(LibraryCommand.PlayTrack(trackId = track.id, albumId = albumId)) }
                             },
+                        onEnqueue = { mode -> onCommand(LibraryCommand.Enqueue(track.id, mode)) },
                     )
                     HorizontalDivider()
                 }
@@ -204,7 +207,9 @@ private fun AlbumRow(
 private fun TrackRow(
     track: TrackView,
     onPlay: (() -> Unit)?,
+    onEnqueue: (EnqueueMode) -> Unit,
 ) {
+    val title = track.title.orLabel(R.string.library_no_title)
     val playable = onPlay != null && track.availability == TrackAvailability.AVAILABLE
     ListItem(
         modifier =
@@ -215,7 +220,7 @@ private fun TrackRow(
             } else {
                 Modifier.fillMaxWidth()
             },
-        headlineContent = { Text(text = track.title.orLabel(R.string.library_no_title)) },
+        headlineContent = { Text(text = title) },
         supportingContent = {
             Text(
                 text =
@@ -224,12 +229,15 @@ private fun TrackRow(
             )
         },
         trailingContent = {
-            if (track.availability == TrackAvailability.UNSUPPORTED) {
-                Text(
-                    text = stringResource(R.string.library_track_unsupported),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.error,
-                )
+            when (track.availability) {
+                TrackAvailability.AVAILABLE -> TrackOptionsMenu(title = title, onEnqueue = onEnqueue)
+                TrackAvailability.UNSUPPORTED ->
+                    Text(
+                        text = stringResource(R.string.library_track_unsupported),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                TrackAvailability.MISSING -> Unit
             }
         },
     )

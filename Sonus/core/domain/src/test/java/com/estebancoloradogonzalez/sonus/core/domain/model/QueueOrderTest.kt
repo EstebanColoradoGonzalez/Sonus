@@ -44,6 +44,45 @@ class QueueOrderTest {
         assertThat(surroundings).containsExactly(listOf(4, 2), listOf(3, 1)).inOrder()
     }
 
+    @Test
+    fun `places a track in both orders when it is added`() {
+        // Arrange
+        val original = QueueOrder.sequential(5)
+        val shuffled = QueueOrder(listOf(2, 4, 0, 3, 1))
+
+        // Act
+        val insertions =
+            listOf(
+                original.inserting(current = 1, EnqueueMode.PLAY_NEXT),
+                original.inserting(current = 1, EnqueueMode.APPEND),
+                shuffled.inserting(current = 4, EnqueueMode.PLAY_NEXT),
+                shuffled.inserting(current = 4, EnqueueMode.APPEND),
+                shuffled.inserting(current = 0, EnqueueMode.PLAY_NEXT),
+            )
+
+        // Assert
+        assertThat(insertions)
+            .containsExactly(
+                QueueInsertion(index = 2, QueueOrder.sequential(6)),
+                QueueInsertion(index = 5, QueueOrder.sequential(6)),
+                QueueInsertion(index = 5, QueueOrder(listOf(2, 4, 5, 0, 3, 1))),
+                QueueInsertion(index = 5, QueueOrder(listOf(2, 4, 0, 3, 1, 5))),
+                QueueInsertion(index = 1, QueueOrder(listOf(3, 5, 0, 1, 4, 2))),
+            ).inOrder()
+    }
+
+    @Test
+    fun `moves only the tracks after the new one when they are relocated`() {
+        // Arrange
+        val insertion = QueueOrder.sequential(3).inserting(current = 0, EnqueueMode.PLAY_NEXT)
+
+        // Act
+        val relocated = listOf(0, 1, 2).map(insertion::relocate)
+
+        // Assert
+        assertThat(relocated).containsExactly(0, 2, 3).inOrder()
+    }
+
     private companion object {
         const val SEED = 19
     }
