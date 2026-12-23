@@ -11,6 +11,7 @@ import com.estebancoloradogonzalez.sonus.core.domain.port.QueueSourceResolver
 import com.estebancoloradogonzalez.sonus.core.domain.port.SessionRepository
 import com.estebancoloradogonzalez.sonus.core.domain.result.OperationResult
 import javax.inject.Inject
+import kotlin.random.Random
 
 /**
  * Builds the Playback Queue from a context and starts playback (`TRG-PLAY-01`, [RF-07]/[RF-08]).
@@ -21,9 +22,11 @@ import javax.inject.Inject
  * - No `AVAILABLE` track in the context ⇒ `Failure(EmptyPlayableQueue)`; the engine never prepares
  *   and the previous session is untouched (Escenario 9).
  * - The queue keeps **every** resolved track with a contiguous double order; `playbackPosition`
- *   equals `originalPosition` (sequential — reversible shuffle is US-019) (`[F-3]`/`[F-8]`).
+ *   equals `originalPosition` (`[F-3]`/`[F-8]`). The engine shuffles it when loading it, because it holds
+ *   the most recent mode (US-019).
  * - The start pointer is `startTrackId` (or the first track); if that position is not `AVAILABLE`,
  *   it advances to the next `AVAILABLE` one, wrapping if needed (Escenario 10 / [RF-09]).
+ * - Shuffled from the start and without a start track, it is a random `AVAILABLE` one (US-019 Scenario 4).
  * - A `PODCAST` start track resumes from its `PlaybackProgress` marker; otherwise from 0 ms
  *   (Escenario 6).
  * - Queue + pointer are persisted in a single transaction, replacing any prior queue (Escenario 7).
@@ -34,6 +37,7 @@ class PlayContextUseCase
         private val queueSourceResolver: QueueSourceResolver,
         private val sessionRepository: SessionRepository,
         private val playbackController: PlaybackController,
+        private val random: Random,
     ) {
         suspend operator fun invoke(command: PlayerCommand.PlayContext): OperationResult<Unit> {
             val resolved = queueSourceResolver.resolve(command.source)
@@ -50,7 +54,12 @@ class PlayContextUseCase
                     )
                 }
 
-            val startIndex = resolveStartIndex(resolved, command.startTrackId)
+            val startIndex =
+                if (command.startShuffled && command.startTrackId == null) {
+                    resolved.indices.filter { resolved[it].isPlayable() }.random(random)
+                } else {
+                    resolveStartIndex(resolved, command.startTrackId)
+                }
             val startTrack = resolved[startIndex]
             val startPositionMs =
                 if (startTrack.contentType == ContentType.PODCAST) {
@@ -64,7 +73,7 @@ class PlayContextUseCase
                 startPlaybackPosition = startIndex,
                 startPositionMs = startPositionMs,
             )
-            playbackController.prepareAndPlay()
+            playbackController.prepareAndPlay(command.startShuffled)
             return OperationResult.Success(Unit)
         }
 

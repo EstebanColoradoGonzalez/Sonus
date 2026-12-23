@@ -25,8 +25,21 @@ class PlaybackToggleTest {
     }
 
     @Test
-    fun `stopped is a no-op`() {
-        assertThat(PlaybackStatus.STOPPED.toToggleAction()).isEqualTo(ToggleAction.NONE)
+    fun `resumes when the session is stopped`() {
+        // Act
+        val action = PlaybackStatus.STOPPED.toToggleAction()
+
+        // Assert
+        assertThat(action).isEqualTo(ToggleAction.PLAY)
+    }
+
+    @Test
+    fun `does nothing when the queue has ended`() {
+        // Act
+        val action = PlaybackStatus.QUEUE_ENDED.toToggleAction()
+
+        // Assert
+        assertThat(action).isEqualTo(ToggleAction.NONE)
     }
 
     @Test
