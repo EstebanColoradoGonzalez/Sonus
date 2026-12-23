@@ -9,7 +9,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.PlaybackProgressDao
 import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.PlaybackProgress
 import com.estebancoloradogonzalez.sonus.core.data.local.room.migration.CATALOG_SENTINEL_SEED
+import com.estebancoloradogonzalez.sonus.core.domain.model.ResumeMarker
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Before
@@ -73,6 +75,43 @@ class PlaybackProgressDaoTest {
             dao.upsert(PlaybackProgress(trackId = 1, positionMs = 99_000))
 
             assertThat(dao.positionMsFor(trackId = 1)).isEqualTo(99_000L)
+        }
+
+    @Test
+    fun forgetsOnlyTheMarkerOfItsTrackWhenItIsDeleted() =
+        runTest {
+            // Arrange
+            dao.upsert(PlaybackProgress(trackId = 2, positionMs = 15_000))
+
+            // Act
+            dao.delete(trackId = 1)
+
+            // Assert
+            assertThat(dao.positionMsFor(trackId = 1)).isNull()
+            assertThat(dao.positionMsFor(trackId = 2)).isEqualTo(15_000L)
+        }
+
+    @Test
+    fun forgetsTheMarkerWhenItsTrackLeavesTheLibrary() =
+        runTest {
+            // Act
+            database.openHelper.writableDatabase.execSQL("DELETE FROM `track` WHERE `id` = 1")
+
+            // Assert
+            assertThat(dao.positionMsFor(trackId = 1)).isNull()
+        }
+
+    @Test
+    fun emitsOnlyThePodcastsWhenOtherTracksHaveMarkers() =
+        runTest {
+            // Arrange
+            dao.upsert(PlaybackProgress(trackId = 2, positionMs = 15_000))
+
+            // Act
+            val markers = database.activePlaybackDao().observeListeningPoints().first()
+
+            // Assert
+            assertThat(markers).containsExactly(ResumeMarker(trackId = 1, positionMs = 42_000))
         }
 
     private companion object {

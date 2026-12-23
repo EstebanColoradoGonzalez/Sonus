@@ -4,6 +4,7 @@ import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.ActivePlayback
 import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.ActivePlaybackItem
 import com.estebancoloradogonzalez.sonus.core.domain.model.ContentType
 import com.estebancoloradogonzalez.sonus.core.domain.model.QueueTrackView
+import com.estebancoloradogonzalez.sonus.core.domain.model.ResumeMarker
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackAvailability
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackView
 import kotlinx.coroutines.flow.Flow
@@ -32,6 +33,11 @@ class FakeActivePlaybackDao(
 
     /** Items removed from the queue. */
     var removedItems: Set<Long> = emptySet()
+
+    /** What the database emits as the listening points. */
+    var listeningPoints: Flow<List<ResumeMarker>> = emptyFlow()
+
+    override fun observeListeningPoints(): Flow<List<ResumeMarker>> = listeningPoints
 
     /** The engine only reads the queue in its original order. */
     override fun observeQueueTracks(): Flow<List<QueueTrackView>> = emptyFlow()

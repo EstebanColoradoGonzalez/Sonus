@@ -22,6 +22,15 @@ interface SessionRepository {
     suspend fun resumePositionMsFor(trackId: TrackId): Long
 
     /**
+     * Saves the listening point of a `PODCAST`, leaving the session untouched (US-024 RN-06). Writes nothing when the
+     * track is no longer in the library (US-024 RN-10).
+     */
+    suspend fun saveListeningPoint(marker: ResumeMarker)
+
+    /** Forgets the listening point of [trackId], if it has one, because it was heard to its end (US-024 RN-05). */
+    suspend fun clearListeningPoint(trackId: TrackId)
+
+    /**
      * Replaces the active queue with [entries] in a **single transaction** (Escenario 7): purges the
      * previous `QueueItem` rows and inserts the new ones preserving the double order (`[F-3]`/`[F-8]`),
      * then points `PlaybackState.currentQueueItemId` at the inserted item whose `playbackPosition` is

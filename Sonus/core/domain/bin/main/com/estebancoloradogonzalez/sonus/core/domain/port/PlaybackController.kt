@@ -24,6 +24,13 @@ interface PlaybackController {
     suspend fun prepareAndPlay(startShuffled: Boolean)
 
     /**
+     * Saves the listening point of the `PODCAST` that is playing or paused, because its queue is about to be replaced
+     * (US-024 RN-03), with the same rules as leaving it with [skipToNext]. Returns once it, and everything requested
+     * before, is saved. Playback goes on untouched. A safe no-op without a session.
+     */
+    suspend fun saveListeningPoint()
+
+    /**
      * Toggles the engine between `PLAYING` and `PAUSED` over the current track (`TRG-PLAY-02`, §5.1).
      * A pure switch: pausing stops emission immediately and persists the exact cut
      * (`resumeStatus=PAUSED`, `positionMs`, plus `PlaybackProgress` for `PODCAST`); resuming restarts

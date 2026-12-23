@@ -627,7 +627,7 @@ class TrackRemovalCoordinatorTest {
 
                 // Assert
                 assertThat(sessions.map { it.player.repository.markers[Z] })
-                    .containsExactly(3_000_000L, SAVED_MS, SAVED_MS)
+                    .containsExactly(3_000_000L, SAVED_MS, null)
                     .inOrder()
             }
 

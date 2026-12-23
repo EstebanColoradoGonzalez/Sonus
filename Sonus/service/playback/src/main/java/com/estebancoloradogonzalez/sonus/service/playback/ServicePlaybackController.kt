@@ -5,6 +5,7 @@ import android.content.Intent
 import androidx.core.content.ContextCompat
 import com.estebancoloradogonzalez.sonus.core.domain.model.EnqueueMode
 import com.estebancoloradogonzalez.sonus.core.domain.model.NowPlayingState
+import com.estebancoloradogonzalez.sonus.core.domain.model.PlaybackStatus
 import com.estebancoloradogonzalez.sonus.core.domain.port.PlaybackController
 import com.estebancoloradogonzalez.sonus.core.domain.result.OperationResult
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -35,6 +36,17 @@ class ServicePlaybackController
                     putExtra(PlaybackService.EXTRA_START_SHUFFLED, startShuffled)
                 }
             ContextCompat.startForegroundService(context, intent)
+        }
+
+        /** Without a session there is nothing to save, and the order would start the service just for it. */
+        override suspend fun saveListeningPoint() {
+            if (nowPlayingBus.state.value.status != PlaybackStatus.IDLE) {
+                queueRequests.request { requestId ->
+                    context.sendOrder(PlaybackService.ACTION_SAVE_LISTENING_POINT) {
+                        putExtra(PlaybackService.EXTRA_REQUEST_ID, requestId)
+                    }
+                }
+            }
         }
 
         override suspend fun togglePlayPause() = context.sendOrder(PlaybackService.ACTION_TOGGLE_PLAY_PAUSE)

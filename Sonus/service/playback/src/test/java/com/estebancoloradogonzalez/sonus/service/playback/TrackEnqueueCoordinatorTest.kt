@@ -369,7 +369,7 @@ class TrackEnqueueCoordinatorTest {
                 // Assert
                 assertThat(players.map { trackOf(it.repository.currentQueueItemId) }).containsExactly(Z, Z, Z)
                 assertThat(players.map { it.engine.currentPositionMs })
-                    .containsExactly(2_400_000L, 2_400_000L, 0L)
+                    .containsExactly(2_400_000L, 2_400_000L, 2_400_000L)
                     .inOrder()
                 assertThat(players.map { it.repository.markers }.toSet()).containsExactly(markers)
             }

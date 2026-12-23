@@ -108,6 +108,10 @@ class Media3SkipEngine(
 
     override fun cue(index: Int) = moveTo(index, positionMs = 0L)
 
+    override fun play() {
+        player.playWhenReady = true
+    }
+
     override fun start(
         index: Int,
         positionMs: Long,

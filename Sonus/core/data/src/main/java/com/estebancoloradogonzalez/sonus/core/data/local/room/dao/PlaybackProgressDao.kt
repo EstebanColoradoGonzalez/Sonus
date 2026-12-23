@@ -20,4 +20,8 @@ interface PlaybackProgressDao {
      */
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(progress: PlaybackProgress)
+
+    /** Forgets the resume marker of a track, if there is one, because it was heard to its end (US-024 RN-05). */
+    @Query("DELETE FROM playback_progress WHERE trackId = :trackId")
+    suspend fun delete(trackId: Long)
 }

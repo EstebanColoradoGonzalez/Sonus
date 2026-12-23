@@ -6,6 +6,7 @@ import com.estebancoloradogonzalez.sonus.core.domain.model.RepeatMode
 import com.estebancoloradogonzalez.sonus.core.domain.model.SkipDirection
 import com.estebancoloradogonzalez.sonus.core.domain.model.SkipOrigin
 import com.estebancoloradogonzalez.sonus.core.domain.model.SkipResolution
+import com.estebancoloradogonzalez.sonus.core.domain.model.isUsableStart
 import com.estebancoloradogonzalez.sonus.core.domain.model.nextIndexAfterEnd
 import com.estebancoloradogonzalez.sonus.core.domain.model.nextIndexAfterFailure
 import kotlinx.coroutines.CoroutineScope
@@ -15,7 +16,8 @@ import kotlinx.coroutines.launch
 /**
  * Owns every change of track of the active session (US-015, [RF-07]/[RF-09]): skips requested by the
  * Listener from any surface, natural advance, repetition (US-018), failures and the end of the queue. Also
- * finds the track that plays when a stopped session is resumed (US-017). Applies the pure `resolveSkips` and
+ * finds the track that plays when a stopped session is resumed (US-017), and where a `PODCAST` starts whatever leads to
+ * it (US-024 RN-02). Applies the pure `resolveSkips` and
  * `resolveResume` policies over a [SkipEngine] and keeps the durable session pointing at the current track
  * through [SessionPersistenceCoordinator]. [TrackRemovalCoordinator] relies on it to leave a track that is about to be
  * removed (US-021).
@@ -26,6 +28,7 @@ import kotlinx.coroutines.launch
 @Suppress("TooManyFunctions") // Every change of track goes through here; the set grows story by story.
 class TrackSkipCoordinator(
     private val engine: SkipEngine,
+    private val loadedQueue: LoadedQueue,
     private val session: SessionPersistenceCoordinator,
     private val scope: CoroutineScope,
 ) {
@@ -33,6 +36,10 @@ class TrackSkipCoordinator(
     internal var burst: SkipBurst? = null
         private set
     private var navigation: Job? = null
+
+    /** A start past the beginning still to be confirmed with the file, or `null` when the current run has none. */
+    private var unconfirmedStart: UnconfirmedStart? = null
+        get() = field?.takeIf { it.playthroughId == playthroughId }
 
     /** How far the session has got in its queue. */
     val progress = QueueProgress()
@@ -67,7 +74,7 @@ class TrackSkipCoordinator(
 
     private fun cutAt(point: PlaybackPoint): TrackCut? =
         TrackCut(point.index, point.positionMs).takeIf {
-            isKnownPlayable(point.index) && !point.isAtEnd && !protection.covers(it)
+            isKnownPlayable(point.index) && engine.isSeekable && !point.isAtEnd && !protection.covers(it)
         }
 
     /** The file may disappear once the session is closed, so then it is checked again. */
@@ -114,13 +121,45 @@ class TrackSkipCoordinator(
     internal fun prepareEntry(origin: SkipOrigin) {
         val play = burst?.playWhenSettled ?: engine.isPlayRequested
         abandonBurst()
-        val point = PlaybackPoint(origin.index, origin.positionMs, durationMs = 0L)
-        // Set before touching the engine: the event it raises publishes the navigating state.
-        burst = SkipBurst(origin, point, cut = null, isOriginPlayable = false, engine, scope)
-        burst?.playWhenSettled = play
         closure.reopen()
+        cueEntry(origin, play)
+    }
+
+    private fun cueEntry(
+        origin: SkipOrigin,
+        play: Boolean,
+    ) {
+        val point = PlaybackPoint(origin.index, origin.positionMs, durationMs = 0L)
+        val entry = SkipBurst(origin, point, cut = null, isOriginPlayable = false, engine, scope)
+        entry.playWhenSettled = play
+        // Set before touching the engine: the event it raises publishes the navigating state.
+        burst = entry
         engine.silence()
         engine.cue(origin.index)
+    }
+
+    /**
+     * Goes on to the track at [index] once the current one ended or failed. A `PODCAST` with a listening point is
+     * prepared in silence, so its beginning is never heard (US-024 Scenario 3).
+     */
+    private fun goOnAt(
+        index: Int,
+        play: Boolean,
+    ) {
+        val listeningPointMs = loadedQueue.listeningPointAt(index)
+        if (listeningPointMs == null) {
+            engine.cue(index)
+        } else {
+            cueEntry(SkipOrigin(index, listeningPointMs, entryFallback = progress.lastReadyIndex ?: index), play)
+            burst?.skipFailed(progress.failedIndexes)
+        }
+        if (play) {
+            // The engine may have paused by itself at the end of the previous track.
+            engine.play()
+        }
+        if (listeningPointMs != null) {
+            launchEntry()
+        }
     }
 
     /** Starts the track of [prepareEntry], or the next one that can be played, once the queue is reduced. */
@@ -162,7 +201,53 @@ class TrackSkipCoordinator(
     /** Only the current track is left, already out of the library: it goes on until it is left (US-021 RN-11). */
     internal fun onQueueEmptied() {
         closure.onQueueEmptied()
-        engine.endsWithCurrent = true
+        updateEnd()
+    }
+
+    /**
+     * Decides whether the engine may go on by itself after the current track, without a gap. It must not when the queue
+     * was emptied, when what follows starts at its listening point (US-024 RN-02), or while the current start is
+     * unconfirmed, because a file shorter than it would end right away (US-024 RN-09). To be called after any change.
+     */
+    fun updateEnd() {
+        engine.endsWithCurrent = closure.isQueueEmptied || unconfirmedStart != null || isFollowedByListeningPoint()
+    }
+
+    private fun isFollowedByListeningPoint(): Boolean {
+        if (engine.itemCount == 0) {
+            return false
+        }
+        val index = engine.currentIndex
+        val next = nextIndexAfterEnd(index, engine.order, engine.repeatMode)
+        // The same track has no listening point anymore once it ends.
+        return next != null &&
+            loadedQueue.listeningPointAt(next) != null &&
+            loadedQueue.trackIdAt(next) != loadedQueue.trackIdAt(index)
+    }
+
+    /** The track at [index] was heard to its end, so it starts from the beginning next time (US-024 RN-05). */
+    internal fun forgetListeningPoint(index: Int) {
+        val trackId = loadedQueue.trackIdAt(index) ?: return
+        loadedQueue.forgetListeningPoint(trackId)
+        scope.launch { session.clearListeningPoint(trackId) }
+    }
+
+    /**
+     * Whether the track at [index], now prepared, can start at its listening point. Otherwise it starts again from the
+     * beginning (US-024 RN-09/RN-13), playing or paused according to [play].
+     */
+    private fun confirmStart(
+        index: Int,
+        play: Boolean,
+    ): Boolean {
+        val start = unconfirmedStart ?: return true
+        unconfirmedStart = null
+        val isUsable = isUsableStart(start.positionMs, engine.durationMs, engine.isSeekable)
+        if (!isUsable) {
+            engine.start(index, positionMs = 0L, play)
+            scope.launch { session.persistTrackEntered(index) }
+        }
+        return isUsable
     }
 
     /** Leaves no session, since its queue has no tracks (US-021 RN-08). */
@@ -187,21 +272,29 @@ class TrackSkipCoordinator(
                 val index = resolution.index
                 val play = active.playWhenSettled
                 if (resolution !is SkipResolution.ContinueTrack) {
-                    progress.onStarted(index)
+                    progress.onStarted(index, active.followsFailure)
                     protection.release()
                 }
+                expectStart(startPositionMs)
                 progress.onReady(index)
                 if (resolution is SkipResolution.PlayTrack && resolution.fromStart && play) {
                     protection.protect(index)
                 }
                 closure.reopen()
+                val isListeningPoint = engine.isSeekable
                 engine.start(index, startPositionMs, play)
                 if (!play) {
-                    session.persistPause(startPositionMs, index)
+                    session.persistPause(startPositionMs, index, isListeningPoint)
                 }
             }
             is SkipResolution.EndQueue -> finishQueue(resolution.lastPlayableIndex, isSaved = true)
         }
+    }
+
+    /** The current run starts, or goes on once stopped, at [positionMs]. */
+    private fun expectStart(positionMs: Long) {
+        unconfirmedStart = UnconfirmedStart(playthroughId, positionMs).takeIf { positionMs > 0 }
+        updateEnd()
     }
 
     /** Ends the queue at the start of the track at [index]. [isSaved] tells that the session already reflects it. */
@@ -240,6 +333,13 @@ class TrackSkipCoordinator(
             protection.release()
             scope.launch { session.persistTrackEntered(index) }
         }
+        confirmStart(index, engine.isPlayRequested)
+    }
+
+    /** The current track reached its end and the engine went on by itself, to another one or repeating it. */
+    fun onTrackPassed() {
+        progress.registeredIndex?.let(::forgetListeningPoint)
+        progress.onFinished()
     }
 
     /**
@@ -254,25 +354,26 @@ class TrackSkipCoordinator(
             closure.isOpen -> {
                 progress.onFailed(index)
                 nextIndexAfterFailure(index, engine.order, engine.repeatMode, progress.failedIndexes)
-                    ?.let(engine::cue)
+                    ?.let { goOnAt(it, engine.isPlayRequested) }
                     ?: finishQueue(progress.lastReadyIndex ?: index, isSaved = false)
             }
         }
     }
 
     /**
-     * The track at [index] reached its end and the engine did not go on by itself: the Listener took it there,
-     * or nothing is left to play.
+     * The track at [index] reached its end and the engine did not go on by itself: the Listener took it there, it was
+     * told not to (see [updateEnd]) or nothing is left to play.
      */
     fun onTrackCompleted(index: Int) {
         val active = burst
         when {
             active != null -> active.completeCheck(index, isPlayable = true)
             closure.isQueueEmptied -> closeSession()
-            closure.isOpen -> {
+            closure.isOpen && confirmStart(index, play = true) -> {
+                forgetListeningPoint(index)
                 progress.onFinished()
                 nextIndexAfterEnd(index, engine.order, engine.repeatMode)
-                    ?.let(engine::cue)
+                    ?.let { goOnAt(it, play = true) }
                     ?: finishQueue(index, isSaved = false)
             }
         }
@@ -290,12 +391,14 @@ class TrackSkipCoordinator(
     }
 
     /**
-     * A new queue replaces the active one, starting at [startIndex]. [savedRepeatMode] only applies to the first
-     * one: from then on the engine holds the mode, which may be more recent than the saved one.
+     * A new queue replaces the active one, starting at [startPositionMs] of the track at [startIndex].
+     * [savedRepeatMode] only applies to the first one: from then on the engine holds the mode, which may be more recent
+     * than the saved one.
      */
     fun onSessionLoaded(
         startIndex: Int,
         savedRepeatMode: RepeatMode,
+        startPositionMs: Long = 0L,
     ) {
         navigation?.cancel()
         burst = null
@@ -305,7 +408,13 @@ class TrackSkipCoordinator(
         progress.onLoaded(startIndex)
         protection.release()
         closure.reopen()
-        engine.endsWithCurrent = false
+        expectStart(startPositionMs)
         engine.restoreSound()
     }
+
+    /** The run [playthroughId] starts at [positionMs]. */
+    private data class UnconfirmedStart(
+        val playthroughId: Long,
+        val positionMs: Long,
+    )
 }

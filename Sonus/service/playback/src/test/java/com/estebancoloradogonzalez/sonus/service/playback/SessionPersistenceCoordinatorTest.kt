@@ -50,11 +50,23 @@ class SessionPersistenceCoordinatorTest {
     fun `saves no listening point when the podcast is paused at its end`() =
         runTest {
             // Act
-            session.persistPause(positionMs = 3_600_000, currentIndex = 1, isAtEnd = true)
+            session.persistPause(positionMs = 3_600_000, currentIndex = 1, isListeningPoint = false)
 
             // Assert
             assertThat(repository.positionMs).isEqualTo(3_600_000L)
             assertThat(repository.markers).isEmpty()
+        }
+
+    @Test
+    fun `saves only the listening point when it is the only thing requested`() =
+        runTest {
+            // Act
+            session.persistListeningPoint(TrackCut(index = 1, positionMs = 45_000))
+
+            // Assert
+            assertThat(repository.markers).containsExactly(trackId(1), 45_000L)
+            assertThat(repository.currentQueueItemId).isNull()
+            assertThat(repository.positionMs).isEqualTo(0L)
         }
 
     @Test

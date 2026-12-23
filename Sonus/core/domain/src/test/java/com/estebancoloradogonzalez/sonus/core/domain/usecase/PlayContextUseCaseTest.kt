@@ -10,6 +10,7 @@ import com.estebancoloradogonzalez.sonus.core.domain.fake.FakeSessionRepository
 import com.estebancoloradogonzalez.sonus.core.domain.model.ContentType
 import com.estebancoloradogonzalez.sonus.core.domain.model.PlaybackSource
 import com.estebancoloradogonzalez.sonus.core.domain.model.ResolvedTrack
+import com.estebancoloradogonzalez.sonus.core.domain.model.ResumeMarker
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackAvailability
 import com.estebancoloradogonzalez.sonus.core.domain.result.OperationResult
 import com.google.common.truth.Truth.assertThat
@@ -228,6 +229,40 @@ class PlayContextUseCaseTest {
         }
 
     @Test
+    fun `starts where the podcast has just been left when it is played again`() =
+        runTest {
+            // Arrange
+            val session = FakeSessionRepository(resumeMarkers = mapOf(10L to 600_000L))
+            val controller = FakePlaybackController()
+            controller.onSaveListeningPoint = { session.saveListeningPoint(ResumeMarker(10, 2_400_000)) }
+
+            // Act
+            useCase(FakeQueueSourceResolver(listOf(podcast(10))), session, controller)(
+                PlayContextBuilder().withStartTrackId(10).build(),
+            )
+
+            // Assert
+            assertThat(session.replacedStartPositionMs).isEqualTo(2_400_000L)
+        }
+
+    @Test
+    fun `saves the listening point before the queue is replaced when another context is played`() =
+        runTest {
+            // Arrange
+            val session = FakeSessionRepository()
+            val controller = FakePlaybackController()
+            var replacedBefore: Int? = null
+            controller.onSaveListeningPoint = { replacedBefore = session.replaceCallCount }
+
+            // Act
+            useCase(FakeQueueSourceResolver(listOf(available(10))), session, controller)(SHUFFLED_ALBUM)
+
+            // Assert
+            assertThat(replacedBefore).isEqualTo(0)
+            assertThat(session.replaceCallCount).isEqualTo(1)
+        }
+
+    @Test
     fun `touches nothing when shuffle finds no available track`() =
         runTest {
             // Arrange
@@ -240,6 +275,7 @@ class PlayContextUseCaseTest {
             // Assert
             assertThat(result).isEqualTo(OperationResult.Failure(DomainError.EmptyPlayableQueue))
             assertThat(session.replaceCallCount).isEqualTo(0)
+            assertThat(controller.saveListeningPointCallCount).isEqualTo(0)
             assertThat(controller.prepareAndPlayCallCount).isEqualTo(0)
         }
 

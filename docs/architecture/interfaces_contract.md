@@ -345,7 +345,9 @@ data class DeleteFile(
 
 ### 2.3. Módulo: Ejecución Acústica (Motor de Reproducción)
 
-*Canal C1/C3 (comandos de transporte) → efecto sobre `PlaybackState` (singleton persistido) y la máquina de estados runtime `PlaybackStatus` (§5.1). Gobierna el **Equilibrio de Continuidad** e **Invariante 6**. Al abandonar una pista `PODCAST` (pausa, detención o salto), se persiste su marcador `PlaybackProgress` (§2 modelo de dominio), salvo la excepción del reinicio descrita en `TRG-PLAY-04`.*
+*Canal C1/C3 (comandos de transporte) → efecto sobre `PlaybackState` (singleton persistido) y la máquina de estados runtime `PlaybackStatus` (§5.1). Gobierna el **Equilibrio de Continuidad** e **Invariante 6**. Al abandonar una pista `PODCAST` (pausa, detención, salto o cambio de cola), se persiste su marcador `PlaybackProgress` (§2 modelo de dominio), salvo la excepción del reinicio descrita en `TRG-PLAY-04`. También se guarda cada 10 s mientras suena, sin tocar el resto de la sesión, y se borra cuando la pista termina (`TRG-ENV-04`).*
+
+*Un `PODCAST` empieza en su marcador siempre que pasa a ser la pista actual, lo pida el Oyente o llegue la cola por sí sola. Empieza en 0 si no tiene marcador, si este es igual o mayor que la duración del archivo o si el archivo no permite saltar; en este último caso tampoco se guarda. Reiniciarlo empieza siempre en 0.*
 
 #### `TRG-PLAY-01`: Reproducir Contexto (Construir Cola)
 
@@ -373,6 +375,7 @@ sealed interface PlaybackSource {
 
 - **Estado / Efecto:** cola persistida + `PlaybackState.currentQueueItemId` apuntando a la pista inicial; emisión de audio (C6) en tiempo sub-segundo ([RNF-02]).
 - **Aleatorio activo o pedido:** la pista inicial queda primera y todas las demás después, al azar. Con `startShuffled = true` y sin `startTrackId`, la inicial es una pista `AVAILABLE` al azar. El motor baraja al cargar la cola, porque tiene el modo más reciente.
+- **Punto de escucha (`PODCAST`):** antes de reemplazar la cola se guarda el de la pista que se abandona, con las reglas de `Next` (`TRG-PLAY-03`); con pulsaciones pendientes, el de la pista de partida. Solo después se lee el de la primera pista, que puede ser la misma. Si el contexto no tiene pistas reproducibles, no se guarda ni cambia nada.
 - **Evento emitido:** `OperationResult<Unit>` — `Failure(DomainError.EmptyPlayableQueue)` si ninguna pista del contexto es `AVAILABLE`.
 
 #### `TRG-PLAY-02`: Alternar Play / Pausa
@@ -385,7 +388,7 @@ sealed interface PlaybackSource {
 **Respuesta / Salida (Output Esperado):**
 
 - **Estado / Efecto:** transición de estado reflejada en C2/C3 (mini-reproductor y notificación) y persistida en `PlaybackState`.
-- **Sesión detenida:** continúa la misma pista desde `positionMs`. Si se detuvo en su final exacto, ocurre lo mismo que en su fin natural. Si ya no se puede reproducir o se eliminó del catálogo, suena la siguiente pista reproducible desde 0, continuando por el principio con `RepeatMode.ALL`; si no queda ninguna, cola terminada.
+- **Sesión detenida:** continúa la misma pista desde `positionMs`. Si se detuvo en su final exacto, ocurre lo mismo que en su fin natural. Si ya no se puede reproducir o se eliminó del catálogo, suena la siguiente pista reproducible desde 0 o, si es `PODCAST`, desde su marcador, continuando por el principio con `RepeatMode.ALL`; si no queda ninguna, cola terminada.
 - **Evento emitido:** ninguno (fire-and-forget); *no-op* seguro si el estado es `IDLE` o `QUEUE_ENDED`, desde cualquier superficie.
 
 #### `TRG-PLAY-03` / `TRG-PLAY-04`: Siguiente / Anterior
@@ -418,7 +421,7 @@ sealed interface PlaybackSource {
 - **Cambio de modo durante una ráfaga:** todas las pulsaciones se resuelven con el modo activo al terminar la ráfaga.
 
 - **Sesión detenida:** se aplican las mismas reglas sobre la pista y la posición guardadas. Si la cola termina, la notificación sigue retirada.
-- **Punto de escucha (`PODCAST`):** se guarda al abandonar la pista. Reiniciar con `Previous`, o con `Next` si es la única pista reproducible, conserva la posición previa al reinicio hasta que la pista se abandone tras más de 3 s, se pause o se busque una posición (`TRG-PLAY-05`). El final exacto de la pista nunca se guarda como punto de escucha.
+- **Punto de escucha (`PODCAST`):** se guarda al abandonar la pista. Reiniciar con `Previous`, o con `Next` si es la única pista reproducible, conserva la posición previa al reinicio hasta que la pista se abandone tras más de 3 s, se pause, se busque una posición (`TRG-PLAY-05`) o suene 10 s, cuando la reemplaza el guardado periódico. El final exacto de la pista nunca se guarda como punto de escucha.
 
 **Payload / Parámetros (Input):** `object Next` / `object Previous`
 
@@ -623,6 +626,7 @@ sealed interface AudioFocusEvent {
 
 **Respuesta / Salida (Output Esperado):**
 
+- **Punto de escucha (`PODCAST`):** se guarda en el momento en que el audio se calla, salvo que siga vigente la excepción del reinicio (`TRG-PLAY-04`), que se mantiene. Atenuar el volumen no lo guarda.
 - **Estado / Efecto:** transición `PLAYING → PLAYING(ducking)` o `PLAYING → PAUSED` según el tipo (§5.1). El audio de Sonus **nunca se superpone** a una app con prioridad ([RF-10]).
 - **Evento emitido:** actualización de estado por C2/C3.
 
@@ -636,6 +640,7 @@ sealed interface AudioFocusEvent {
 **Respuesta / Salida (Output Esperado):**
 
 - **Estado / Efecto:** `PLAYING → PAUSED` (persistido). No hay autoreanudación al reconectar.
+- **Punto de escucha (`PODCAST`):** se guarda con las mismas reglas que en `TRG-ENV-01`.
 - **Evento emitido:** actualización de estado por C2/C3.
 
 #### `TRG-ENV-03`: Comando de Transporte de Medios (MediaButton)
@@ -675,7 +680,8 @@ sealed interface MediaButtonCommand {
   | `ONE` | La misma pista desde 0 | Siguiente pista, que pasa a ser la que se repite; si no queda ninguna, cola terminada |
 
 - **Sin bucles vacíos (`ALL`):** una pista que falló no se reintenta hasta que otra llegue a su final o el Oyente cambie de pista. Si fallan todas, cola terminada en la última que llegó a sonar.
-- **Repetir es reiniciar:** la sesión guardada queda en `positionMs = 0` de la misma pista y cambia `playthroughId`. Un `PODCAST` que se repite o entra por avance automático inicia en 0 y conserva su `PlaybackProgress`.
+- **Repetir es reiniciar:** la sesión guardada queda en `positionMs = 0` de la misma pista y cambia `playthroughId`. Un `PODCAST` que se repite inicia en 0.
+- **Punto de escucha (`PODCAST`):** al terminar la pista se borra su `PlaybackProgress`, aunque lo protegiera un reinicio y también si el Oyente la llevó hasta el final. Un fallo lo conserva. La pista que entra por avance automático o tras un fallo inicia en su marcador, sin que se oiga antes su comienzo.
 
 **Payload / Parámetros (Input):**
 

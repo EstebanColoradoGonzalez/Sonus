@@ -37,6 +37,10 @@ class SessionRepositoryImpl
     ) : SessionRepository {
         override suspend fun resumePositionMsFor(trackId: Long): Long = playbackProgressDao.positionMsFor(trackId) ?: 0L
 
+        override suspend fun saveListeningPoint(marker: ResumeMarker) = database.withTransaction { saveMarker(marker) }
+
+        override suspend fun clearListeningPoint(trackId: Long) = playbackProgressDao.delete(trackId)
+
         override suspend fun replaceActiveQueue(
             entries: List<QueueEntry>,
             startPlaybackPosition: Int,
@@ -65,9 +69,7 @@ class SessionRepositoryImpl
         ) {
             database.withTransaction {
                 playbackStateDao.markPaused(resumeStatus = ResumeStatus.PAUSED, positionMs = positionMs)
-                podcastTrackId?.let { trackId ->
-                    playbackProgressDao.upsert(PlaybackProgress(trackId = trackId, positionMs = positionMs))
-                }
+                saveMarker(podcastTrackId?.let { ResumeMarker(it, positionMs) })
             }
         }
 
@@ -142,7 +144,10 @@ class SessionRepositoryImpl
 
         override fun observeQueue(): Flow<List<QueueTrackView>> = activePlaybackDao.observeQueueTracks()
 
+        /** Called within a transaction, so the track cannot leave the library in between (US-024 RN-10). */
         private suspend fun saveMarker(marker: ResumeMarker?) {
-            marker?.let { playbackProgressDao.upsert(PlaybackProgress(it.trackId, it.positionMs)) }
+            if (marker != null && activePlaybackDao.trackViewById(marker.trackId) != null) {
+                playbackProgressDao.upsert(PlaybackProgress(marker.trackId, marker.positionMs))
+            }
         }
     }

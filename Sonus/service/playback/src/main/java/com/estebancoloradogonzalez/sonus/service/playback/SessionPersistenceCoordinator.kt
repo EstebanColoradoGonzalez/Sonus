@@ -33,20 +33,34 @@ class SessionPersistenceCoordinator(
 
     /**
      * Persists `resumeStatus=PAUSED` + [positionMs] and, when the track at [currentIndex] is a
-     * `PODCAST`, its resume marker unless it [isAtEnd] (US-016 RN-06). A missing/empty queue
-     * position is a no-op (defensive).
+     * `PODCAST`, its resume marker. Without [isListeningPoint] the marker stays as it was: the track is at its end
+     * (US-016 RN-06) or its file does not allow moving within it (US-024 RN-13). A missing/empty queue position is a
+     * no-op (defensive).
      */
     suspend fun persistPause(
         positionMs: Long,
         currentIndex: Int,
-        isAtEnd: Boolean = false,
+        isListeningPoint: Boolean = true,
     ) = writeLock.withQueue(loadedQueue) { queue ->
         val item = queue.getOrNull(currentIndex) ?: return@withQueue
         sessionRepository.persistPause(
             positionMs = positionMs,
-            podcastTrackId = item.trackId.takeIf { !isAtEnd && loadedQueue.isPodcast(it) },
+            podcastTrackId = item.trackId.takeIf { isListeningPoint && loadedQueue.isPodcast(it) },
         )
     }
+
+    /**
+     * Saves only the listening point of the `PODCAST` that is at [cut], leaving the session untouched (US-024 RN-06).
+     * With or without it, returns after every write already requested.
+     */
+    suspend fun persistListeningPoint(cut: TrackCut?) =
+        writeLock.withQueue(loadedQueue) { queue ->
+            loadedQueue.markerFor(cut, queue)?.let { sessionRepository.saveListeningPoint(it) }
+        }
+
+    /** Forgets the listening point of [trackId], heard to its end, after any other write already requested. */
+    suspend fun clearListeningPoint(trackId: Long) =
+        writeLock.withLock { sessionRepository.clearListeningPoint(trackId) }
 
     /**
      * Persists [positionMs] as the new position of the track at [index] after a seek, playing or paused, and
@@ -89,10 +103,7 @@ class SessionPersistenceCoordinator(
             is SkipResolution.PlayTrack -> persistSkip(destination.index, destination.fromStart, cut)
             // Nothing to write: stopping already saved this very point.
             is SkipResolution.ContinueTrack -> origin.positionMs
-            is SkipResolution.EnterTrack -> {
-                persistTrackEntered(destination.index)
-                0L
-            }
+            is SkipResolution.EnterTrack -> persistSkip(destination.index, fromStart = false, cut)
             is SkipResolution.EndQueue -> {
                 persistStop(destination.lastPlayableIndex, positionMs = 0L, cut)
                 0L
@@ -122,7 +133,7 @@ class SessionPersistenceCoordinator(
             startPositionMs
         }
 
-    /** Registers the track at [index] as current after the engine moved to it on its own. */
+    /** Registers the track at [index] as current after the engine moved to its start on its own. */
     suspend fun persistTrackEntered(index: Int) =
         writeLock.withQueue(loadedQueue) { queue ->
             val item = queue.getOrNull(index) ?: return@withQueue

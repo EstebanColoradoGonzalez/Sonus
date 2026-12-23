@@ -82,7 +82,7 @@ class PlaybackService : MediaSessionService() {
         val loadedQueue = LoadedQueue(activePlaybackDao)
         val session = SessionPersistenceCoordinator(loadedQueue, sessionRepository)
         val engine = Media3SkipEngine(exoPlayer)
-        val skips = TrackSkipCoordinator(engine, session, scope)
+        val skips = TrackSkipCoordinator(engine, loadedQueue, session, scope)
         val seeks = TrackSeekCoordinator(engine, skips, session, scope)
         val stops = TrackStopCoordinator(engine, skips, session, scope)
         val repeats = TrackRepeatCoordinator(engine, session, scope)
@@ -91,7 +91,8 @@ class PlaybackService : MediaSessionService() {
         val enqueues = TrackEnqueueCoordinator(engine, skips, loadedQueue, session, queueLock)
         val removals = TrackRemovalCoordinator(engine, skips, seeks, loadedQueue, session, queueLock)
         val reorders = TrackReorderCoordinator(engine, skips, seeks, loadedQueue, session, queueLock)
-        val coordinators = PlaybackCoordinators(skips, seeks, repeats, shuffles, enqueues, removals, reorders)
+        val points = ListeningPointCoordinator(skips, loadedQueue, session, scope)
+        val coordinators = PlaybackCoordinators(skips, seeks, repeats, shuffles, enqueues, removals, reorders, points)
         val closedSessionPlayer = ClosedSessionPlayer(SkipCommandsPlayer(exoPlayer), skips, stops)
         val persistingPlayer = PersistingPlayer(closedSessionPlayer, session, coordinators, scope)
         val publisher =
@@ -118,6 +119,7 @@ class PlaybackService : MediaSessionService() {
             ACTION_STOP -> sonusPlayer?.stop()
             ACTION_CYCLE_REPEAT_MODE -> sonusPlayer?.cycleRepeatMode()
             ACTION_TOGGLE_SHUFFLE -> sonusPlayer?.toggleShuffle()
+            ACTION_SAVE_LISTENING_POINT -> changeQueue(intent, startId) { it.saveListeningPoint() }
             ACTION_ENQUEUE -> enqueue(intent, startId)
             ACTION_REMOVE_FROM_QUEUE -> {
                 val command = PlayerCommand.RemoveFromQueue(intent.getLongExtra(EXTRA_QUEUE_ITEM_ID, 0L))
@@ -154,7 +156,10 @@ class PlaybackService : MediaSessionService() {
         changeQueue(intent, startId) { it.reorderQueue(command) }
     }
 
-    /** Runs [change] and answers its request. An order without a session may have started the service just for it. */
+    /**
+     * Runs [change], or what must precede it, and answers its request. An order without a session may have started the
+     * service just for it.
+     */
     private fun changeQueue(
         intent: Intent,
         startId: Int,
@@ -241,6 +246,8 @@ class PlaybackService : MediaSessionService() {
             "com.estebancoloradogonzalez.sonus.service.playback.action.CYCLE_REPEAT_MODE"
         const val ACTION_TOGGLE_SHUFFLE = "com.estebancoloradogonzalez.sonus.service.playback.action.TOGGLE_SHUFFLE"
         const val ACTION_SEEK_TO = "com.estebancoloradogonzalez.sonus.service.playback.action.SEEK_TO"
+        const val ACTION_SAVE_LISTENING_POINT =
+            "com.estebancoloradogonzalez.sonus.service.playback.action.SAVE_LISTENING_POINT"
         const val EXTRA_TRACK_ID = "com.estebancoloradogonzalez.sonus.service.playback.extra.TRACK_ID"
         const val EXTRA_ENQUEUE_MODE = "com.estebancoloradogonzalez.sonus.service.playback.extra.ENQUEUE_MODE"
         const val EXTRA_REQUEST_ID = "com.estebancoloradogonzalez.sonus.service.playback.extra.REQUEST_ID"

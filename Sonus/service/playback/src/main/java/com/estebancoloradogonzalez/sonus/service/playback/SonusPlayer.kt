@@ -5,6 +5,8 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.PlaybackStateDao
 import com.estebancoloradogonzalez.sonus.core.domain.command.PlayerCommand
+import com.estebancoloradogonzalez.sonus.core.domain.error.DomainError
+import com.estebancoloradogonzalez.sonus.core.domain.model.PlaybackStatus
 import com.estebancoloradogonzalez.sonus.core.domain.model.RepeatMode
 import com.estebancoloradogonzalez.sonus.core.domain.model.ToggleAction
 import com.estebancoloradogonzalez.sonus.core.domain.model.next
@@ -30,10 +32,12 @@ class SonusPlayer(
 ) {
     private val skips = coordinators.skips
     private val seeks = coordinators.seeks
+    private val points = coordinators.points
 
     init {
         player.addListener(EngineListener())
         publisher.observeQueue()
+        points.followSaved()
     }
 
     /**
@@ -55,7 +59,7 @@ class SonusPlayer(
             val isShuffled =
                 coordinators.shuffles.isEnabledForNewQueue(startShuffled, state?.shuffleEnabled ?: false)
             loadedQueue.onLoaded(queue)
-            skips.onSessionLoaded(startIndex, state?.repeatMode ?: RepeatMode.OFF)
+            skips.onSessionLoaded(startIndex, state?.repeatMode ?: RepeatMode.OFF, startPositionMs)
             player.setMediaItems(items, startIndex, startPositionMs)
             coordinators.shuffles.onQueueLoaded(startIndex, isShuffled)
             player.prepare()
@@ -128,6 +132,15 @@ class SonusPlayer(
             }
         }
 
+    /** Saves the listening point of the current track (US-024 RN-03), before another queue replaces its own. */
+    suspend fun saveListeningPoint(): OperationResult<Unit> {
+        if (player.mediaItemCount == 0) {
+            return OperationResult.Failure(DomainError.NoActiveSession)
+        }
+        points.save()
+        return OperationResult.Success(Unit)
+    }
+
     fun release() = player.release()
 
     private inner class EngineListener : Player.Listener {
@@ -144,7 +157,7 @@ class SonusPlayer(
                 reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ||
                     reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT
             if (hasFinishedTrack && !skips.isNavigating) {
-                skips.progress.onFinished()
+                skips.onTrackPassed()
             }
         }
 
@@ -162,9 +175,17 @@ class SonusPlayer(
                     seeks.onPlaybackResumed()
                 }
                 isInterruption && skips.isNavigating -> skips.onPlayRequestChanged(isRequested = false)
-                // Only when the engine was told to end with this track (US-021 RN-11).
+                isInterruption -> points.onInterrupted()
+                // Only when the engine was told to stop at the end of this track.
                 reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM ->
                     skips.onTrackCompleted(player.currentMediaItemIndex)
+            }
+        }
+
+        /** The system silences the track without pausing it, like during a call (US-024 Scenario 8). */
+        override fun onPlaybackSuppressionReasonChanged(playbackSuppressionReason: Int) {
+            if (playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE && player.playWhenReady) {
+                points.onInterrupted()
             }
         }
 
@@ -178,6 +199,8 @@ class SonusPlayer(
             if (player.isPlaying && !skips.isNavigating) {
                 skips.protection.onSounding(Playthrough(skips.playthroughId, player.currentMediaItemIndex))
             }
+            points.onSoundingChanged(publisher.status == PlaybackStatus.PLAYING)
+            skips.updateEnd()
             publisher.publish()
         }
 

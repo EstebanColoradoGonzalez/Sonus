@@ -50,6 +50,16 @@ class FakePlaybackController : PlaybackController {
     /** What moving a place answers. */
     var reorderResult: OperationResult<Unit> = OperationResult.Success(Unit)
 
+    var saveListeningPointCallCount: Int = 0
+
+    /** What the engine does when it is asked to save the listening point. */
+    var onSaveListeningPoint: suspend () -> Unit = {}
+
+    override suspend fun saveListeningPoint() {
+        saveListeningPointCallCount++
+        onSaveListeningPoint()
+    }
+
     override suspend fun prepareAndPlay(startShuffled: Boolean) {
         prepareAndPlayCallCount++
         this.startShuffled = startShuffled

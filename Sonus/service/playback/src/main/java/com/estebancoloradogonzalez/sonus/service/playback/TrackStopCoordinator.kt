@@ -53,12 +53,20 @@ class TrackStopCoordinator(
     ): Boolean =
         closure.isOpen &&
             !point.isAtEnd &&
+            engine.isSeekable &&
             !skips.protection.covers(cut) &&
             skips.protection.hasSounded(Playthrough(skips.playthroughId, cut.index))
 
-    /** Resumes the stopped session; a no-op when it is not stopped, also once the queue has ended. */
+    /**
+     * Resumes the stopped session, which finishes a track stopped at its very end (US-024 RN-05); a no-op when it is
+     * not stopped, also once the queue has ended.
+     */
     fun resume() {
-        if (closure.stoppedAt != null && !skips.isNavigating) {
+        val stoppedAt = closure.stoppedAt
+        if (stoppedAt != null && !skips.isNavigating) {
+            if (stoppedAt.isAtEnd) {
+                skips.forgetListeningPoint(stoppedAt.index)
+            }
             skips.startBurst(direction = null)
         }
     }

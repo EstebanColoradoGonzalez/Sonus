@@ -16,12 +16,16 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  * moving (US-022) a track shifts other positions too, so whoever waits before using one must take the [entries] first.
  * Main thread only.
  */
+@Suppress("TooManyFunctions") // One function per change of the queue and per question about it.
 class LoadedQueue(
     private val activePlaybackDao: ActivePlaybackDao,
 ) {
     /** Every loaded position, or `null` before the first load. Never changes: each change makes another list. */
     var entries: List<LoadedEntry>? = null
         private set
+
+    /** Listening point of every `PODCAST` that has one, by track. The saved one prevails when a track starts. */
+    private var listeningPoints: Map<Long, Long> = emptyMap()
 
     /** What is persisted, again whenever it changes. */
     val changes: Flow<List<ActivePlaybackItem>>
@@ -32,13 +36,16 @@ class LoadedQueue(
 
     /** The engine is loaded with [items], in this order. */
     fun onLoaded(items: List<ActivePlaybackItem>) {
-        entries = items.map { LoadedEntry(it.queueItemId) }
+        entries = items.map { LoadedEntry(it.trackId, it.queueItemId) }
     }
 
-    /** The engine takes a new track at [index], still to be saved. */
-    fun onInserted(index: Int): LoadedEntry {
+    /** The engine takes the track [trackId] at [index], still to be saved. */
+    fun onInserted(
+        index: Int,
+        trackId: Long,
+    ): LoadedEntry {
         val current = entries.orEmpty()
-        val added = LoadedEntry(queueItemId = null)
+        val added = LoadedEntry(trackId, queueItemId = null)
         entries = current.take(index) + added + current.drop(index)
         return added
     }
@@ -56,6 +63,23 @@ class LoadedQueue(
         val moved = others.removeAt(move.from)
         entries = others.apply { add(move.to, moved) }
     }
+
+    /** Keeps the listening points up to date for as long as it runs, calling [onChanged] after each change. */
+    suspend fun followListeningPoints(onChanged: () -> Unit) =
+        activePlaybackDao.observeListeningPoints().distinctUntilChanged().collect { markers ->
+            listeningPoints = markers.associate { it.trackId to it.positionMs }
+            onChanged()
+        }
+
+    /** Listening point of the track at [index], or `null` when it starts from the beginning. */
+    fun listeningPointAt(index: Int): Long? = trackIdAt(index)?.let(listeningPoints::get)?.takeIf { it > 0 }
+
+    /** The track [trackId] was heard to its end. */
+    fun forgetListeningPoint(trackId: Long) {
+        listeningPoints = listeningPoints - trackId
+    }
+
+    fun trackIdAt(index: Int): Long? = entries.orEmpty().getOrNull(index)?.trackId
 
     /** The engine is left without a queue. */
     fun onClosed() {

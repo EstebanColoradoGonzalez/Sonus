@@ -711,7 +711,7 @@ class TrackShuffleCoordinatorTest {
             }
 
         @Test
-        fun `starts from zero and keeps its listening point when the queue reaches it`() =
+        fun `starts from its listening point when the queue reaches it`() =
             runTest {
                 // Arrange
                 val player = playerUnderTest(mixedQueue, index = 0, markers = markers).shuffled(order)
@@ -720,12 +720,12 @@ class TrackShuffleCoordinatorTest {
                 finishTrack(player)
 
                 // Assert
-                player.assertSoundsFromStart(3)
+                assertThat(player.engine.started).containsExactly(3 to 750_000L)
                 assertThat(player.repository.markers).isEqualTo(markers)
             }
 
         @Test
-        fun `starts from zero and keeps its listening point when next leaves the ended queue`() =
+        fun `starts from zero when it finished and next leaves the ended queue`() =
             runTest {
                 // Arrange
                 val player = playerUnderTest(mixedQueue, index = 3, markers = markers)
@@ -738,7 +738,7 @@ class TrackShuffleCoordinatorTest {
 
                 // Assert
                 player.assertSoundsFromStart(3)
-                assertThat(player.repository.markers).isEqualTo(markers)
+                assertThat(player.repository.markers).isEqualTo(markers - trackId(3))
             }
     }
 

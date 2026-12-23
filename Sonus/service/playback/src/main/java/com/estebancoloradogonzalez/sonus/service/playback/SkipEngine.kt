@@ -44,7 +44,10 @@ interface SkipEngine {
      */
     var shuffledOrder: QueueOrder?
 
-    /** The current track is the last one whatever the repeat mode says: the engine stops at its end (US-021 RN-11). */
+    /**
+     * The engine stops at the end of the current track instead of going on by itself, because nothing follows it
+     * (US-021 RN-11) or what follows does not start from the beginning (US-024 RN-02).
+     */
     var endsWithCurrent: Boolean
 
     /** Order the queue plays in. */
@@ -83,6 +86,9 @@ interface SkipEngine {
 
     /** Moves to [index] and prepares it; whether it can be played is reported later as an engine event. */
     fun cue(index: Int)
+
+    /** Plays from where it is, without changing whether it is silenced. */
+    fun play()
 
     /** Moves to [index] at [positionMs] with sound on, playing or paused according to [play]. */
     fun start(

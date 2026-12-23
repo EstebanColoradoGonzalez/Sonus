@@ -3,6 +3,7 @@ package com.estebancoloradogonzalez.sonus.core.data.local.room.dao
 import androidx.room.Dao
 import androidx.room.Query
 import com.estebancoloradogonzalez.sonus.core.domain.model.QueueTrackView
+import com.estebancoloradogonzalez.sonus.core.domain.model.ResumeMarker
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackView
 import kotlinx.coroutines.flow.Flow
 
@@ -38,6 +39,15 @@ interface ActivePlaybackDao {
             "ORDER BY qi.playbackPosition ASC",
     )
     fun observeQueueTracks(): Flow<List<QueueTrackView>>
+
+    /** The listening point of every `PODCAST` that has one (US-024), again whenever any changes. */
+    @Query(
+        "SELECT p.trackId AS trackId, p.positionMs AS positionMs " +
+            "FROM playback_progress p " +
+            "JOIN track t ON t.id = p.trackId " +
+            "WHERE t.contentType = 'PODCAST'",
+    )
+    fun observeListeningPoints(): Flow<List<ResumeMarker>>
 
     @Query(
         "SELECT t.id AS id, t.uri AS uri, t.title AS title, " +

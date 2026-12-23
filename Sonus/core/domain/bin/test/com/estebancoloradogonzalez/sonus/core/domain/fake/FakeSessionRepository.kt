@@ -15,8 +15,11 @@ import kotlinx.coroutines.flow.flowOf
  * business rule.
  */
 class FakeSessionRepository(
-    private val resumeMarkers: Map<Long, Long> = emptyMap(),
+    resumeMarkers: Map<Long, Long> = emptyMap(),
 ) : SessionRepository {
+    /** Listening points by track. */
+    var resumeMarkers: Map<Long, Long> = resumeMarkers
+        private set
     var replaceCallCount: Int = 0
     var replacedEntries: List<QueueEntry>? = null
     var replacedStartPlaybackPosition: Int? = null
@@ -36,6 +39,14 @@ class FakeSessionRepository(
     var queue: List<QueueTrackView> = emptyList()
 
     override suspend fun resumePositionMsFor(trackId: Long): Long = resumeMarkers[trackId] ?: 0L
+
+    override suspend fun saveListeningPoint(marker: ResumeMarker) {
+        resumeMarkers = resumeMarkers + (marker.trackId to marker.positionMs)
+    }
+
+    override suspend fun clearListeningPoint(trackId: Long) {
+        resumeMarkers = resumeMarkers - trackId
+    }
 
     override suspend fun replaceActiveQueue(
         entries: List<QueueEntry>,

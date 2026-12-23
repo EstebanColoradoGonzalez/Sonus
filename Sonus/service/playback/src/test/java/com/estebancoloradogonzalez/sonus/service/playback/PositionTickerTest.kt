@@ -53,6 +53,20 @@ class PositionTickerTest {
             assertThat(ticks).isEqualTo(1)
         }
 
+    @Test
+    fun `ticks at its own interval when one is given`() =
+        runTest {
+            // Arrange
+            val ticker = PositionTicker(backgroundScope, intervalMs = 5_000) { ticks++ }
+
+            // Act
+            ticker.setAdvancing(true)
+            advanceTimeBy(TEN_SECONDS_MS)
+
+            // Assert
+            assertThat(ticks).isEqualTo(2)
+        }
+
     private companion object {
         const val TEN_SECONDS_MS = 10_100L
     }

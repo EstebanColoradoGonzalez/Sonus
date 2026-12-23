@@ -700,7 +700,7 @@ class TrackStopCoordinatorTest {
             }
 
         @Test
-        fun `keeps the saved listening point when a podcast is stopped and resumed`() =
+        fun `forgets the listening point when a podcast stopped there is resumed`() =
             runTest {
                 // Arrange
                 val player = pausedAtEnd(mixedQueue, index = 1, markers = mapOf(trackId(1) to 3_300_000L))
@@ -712,7 +712,7 @@ class TrackStopCoordinatorTest {
 
                 // Assert
                 assertThat(player.engine.started).containsExactly(2 to 0L)
-                assertThat(player.repository.markers).containsExactly(trackId(1), 3_300_000L)
+                assertThat(player.repository.markers).isEmpty()
             }
 
         private fun TestScope.pausedAtEnd(

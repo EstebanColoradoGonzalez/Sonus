@@ -28,7 +28,8 @@ import kotlin.random.Random
  *   it advances to the next `AVAILABLE` one, wrapping if needed (Escenario 10 / [RF-09]).
  * - Shuffled from the start and without a start track, it is a random `AVAILABLE` one (US-019 Scenario 4).
  * - A `PODCAST` start track resumes from its `PlaybackProgress` marker; otherwise from 0 ms
- *   (Escenario 6).
+ *   (Escenario 6). The point of the `PODCAST` that is left is saved before reading it, since both may be the same one
+ *   (US-024 RN-03/RN-04).
  * - Queue + pointer are persisted in a single transaction, replacing any prior queue (Escenario 7).
  */
 class PlayContextUseCase
@@ -61,6 +62,7 @@ class PlayContextUseCase
                     resolveStartIndex(resolved, command.startTrackId)
                 }
             val startTrack = resolved[startIndex]
+            playbackController.saveListeningPoint()
             val startPositionMs =
                 if (startTrack.contentType == ContentType.PODCAST) {
                     sessionRepository.resumePositionMsFor(startTrack.trackId)

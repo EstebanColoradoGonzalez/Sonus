@@ -313,7 +313,7 @@ class TrackSeekCoordinatorTest {
             }
 
         @Test
-        fun `keeps the saved point when the end is reached while playing`() =
+        fun `forgets the saved point when the end is reached while playing`() =
             runTest {
                 // Arrange
                 val player = playerUnderTest(mixedQueue, index = 1, markers = mapOf(trackId(1) to 2_400_000L))
@@ -323,7 +323,7 @@ class TrackSeekCoordinatorTest {
                 advanceUntilIdle()
 
                 // Assert
-                assertThat(player.repository.markers).containsExactly(trackId(1), 2_400_000L)
+                assertThat(player.repository.markers).isEmpty()
             }
 
         @Test

@@ -61,7 +61,7 @@ Las épicas siguen el orden cronológico de la relación del Oyente con su bibli
 - **[US-021]** Remover una pista de la cola activa -> `./US-021-remover-pista-cola/historia.md` | **Estado:** `Lista para Revisión`
 - **[US-022]** Reordenar la cola activa -> `./US-022-reordenar-cola/historia.md` | **Estado:** `Lista para Revisión`
 - **[US-023]** Observar el estado de reproducción (mini-reproductor y pantalla completa) -> `./US-023-mini-reproductor/historia.md` | **Estado:** `Lista para Revisión`
-- **[US-024]** Reanudar podcasts desde su marcador de progreso -> `./US-024_reanudacion_podcast.md` | **Estado:** `Todo`
+- **[US-024]** Reanudar podcasts desde su marcador de progreso -> `./US-024-reanudar-podcasts/historia.md` | **Estado:** `Lista para Revisión`
 
 ### [EPIC-05] Persistencia y Resiliencia en Segundo Plano
 

@@ -5,9 +5,13 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** Calls [onTick] periodically while the track advances, so the surfaces show it live (US-016 Scenario 5). */
+/**
+ * Calls [onTick] every [intervalMs] while the track advances: the surfaces show it live (US-016 Scenario 5) and its
+ * listening point is saved (US-024 RN-06).
+ */
 class PositionTicker(
     private val scope: CoroutineScope,
+    private val intervalMs: Long = INTERVAL_MS,
     private val onTick: () -> Unit,
 ) {
     private var ticking: Job? = null
@@ -25,7 +29,7 @@ class PositionTicker(
 
     private suspend fun tick() {
         while (true) {
-            delay(INTERVAL_MS)
+            delay(intervalMs)
             onTick()
         }
     }

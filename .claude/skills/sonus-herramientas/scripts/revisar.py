@@ -84,7 +84,7 @@ def check_kotlin(path: str, lines: list[str]) -> list[tuple[int, str]]:
                 if re.match(rf" {{{indent}}}(@Test|(override |private |internal |suspend )*(fun|val|var|class) )", text):
                     problems.append((later, "§3.2 miembro después del companion object"))
                     break
-    if "/src/test/" in path and path.endswith("Test.kt"):
+    if ("/src/test/" in path or "/src/androidTest/" in path) and path.endswith("Test.kt"):
         problems += check_test(lines)
     return problems
 

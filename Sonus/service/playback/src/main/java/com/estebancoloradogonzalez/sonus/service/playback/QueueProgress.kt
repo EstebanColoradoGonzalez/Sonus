@@ -22,7 +22,8 @@ class QueueProgress {
         private set
 
     /** Queue position the durable session points at, or `null` when its run is over and none has followed yet. */
-    private var registeredIndex: Int? = null
+    var registeredIndex: Int? = null
+        private set
 
     /** A new queue replaces the active one, starting at [index]. */
     fun onLoaded(index: Int) {
@@ -30,10 +31,18 @@ class QueueProgress {
         onStarted(index)
     }
 
-    /** A new run of the track at [index] begins, already registered in the durable session. */
-    fun onStarted(index: Int) {
+    /**
+     * A new run of the track at [index] begins, already registered in the durable session. [followsFailure] tells that
+     * it replaces one that failed, so the ones that failed in a row still count.
+     */
+    fun onStarted(
+        index: Int,
+        followsFailure: Boolean = false,
+    ) {
         registeredIndex = index
-        failedIndexes = emptySet()
+        if (!followsFailure) {
+            failedIndexes = emptySet()
+        }
         playthroughId++
     }
 

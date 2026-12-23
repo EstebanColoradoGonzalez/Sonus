@@ -20,7 +20,7 @@ class NowPlayingPublisher(
     private val seeks: TrackSeekCoordinator,
     private val scope: CoroutineScope,
 ) {
-    private val ticker = PositionTicker(scope, ::publishPosition)
+    private val ticker = PositionTicker(scope, onTick = ::publishPosition)
     private var publication: Job? = null
 
     val status: PlaybackStatus

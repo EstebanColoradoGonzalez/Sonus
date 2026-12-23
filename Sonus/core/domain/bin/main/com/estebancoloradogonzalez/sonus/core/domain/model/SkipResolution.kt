@@ -28,7 +28,10 @@ sealed interface SkipResolution {
     /** Continue the stopped track at [index] from the point where it was stopped. */
     data class ContinueTrack(override val index: Int) : Playable
 
-    /** The track at [index] takes over from the beginning, like after the natural end of the previous one. */
+    /**
+     * The track at [index] takes over like after the natural end of the previous one: a `PODCAST` starts at its
+     * listening point (US-024 RN-02).
+     */
     data class EnterTrack(override val index: Int) : Playable
 
     /** The queue is exhausted; the session stays stopped at the start of [lastPlayableIndex]. */

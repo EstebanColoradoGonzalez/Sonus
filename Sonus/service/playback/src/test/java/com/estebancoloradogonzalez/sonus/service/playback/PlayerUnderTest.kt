@@ -29,6 +29,7 @@ class PlayerUnderTest(
     val enqueues = coordinators.enqueues
     val removals = coordinators.removals
     val reorders = coordinators.reorders
+    val points = coordinators.points
 
     /** The same session with [mode] already on. */
     fun repeating(mode: RepeatMode): PlayerUnderTest = apply { engine.repeatMode = mode }
@@ -45,7 +46,10 @@ class PlayerUnderTest(
     /** The current track plays to its end and the engine goes on by itself, like Media3 reports it. */
     fun finishTrack() {
         val index = engine.currentIndex
+        // The Media3 listener does it after every event.
+        skips.updateEnd()
         if (engine.endsWithCurrent) {
+            engine.isPlaying = false
             skips.onTrackCompleted(index)
             return
         }
@@ -60,7 +64,7 @@ class PlayerUnderTest(
             skips.onTrackCompleted(index)
             return
         }
-        skips.progress.onFinished()
+        skips.onTrackPassed()
         engine.currentIndex = next
         engine.currentPositionMs = 0
         if (next in engine.damaged) {
@@ -137,7 +141,7 @@ fun TestScope.playerUnderTest(
     val repository = FakeSessionRepository(markers, queue)
     val loadedQueue = LoadedQueue(queue)
     val session = SessionPersistenceCoordinator(loadedQueue, repository)
-    val skips = TrackSkipCoordinator(engine, session, scope)
+    val skips = TrackSkipCoordinator(engine, loadedQueue, session, scope)
     engine.onCued = { cued ->
         val itemCount = engine.itemCount
         val moveCount = engine.moveCount
@@ -168,6 +172,9 @@ fun TestScope.playerUnderTest(
     val enqueues = TrackEnqueueCoordinator(engine, skips, loadedQueue, session, queueLock)
     val removals = TrackRemovalCoordinator(engine, skips, seeks, loadedQueue, session, queueLock)
     val reorders = TrackReorderCoordinator(engine, skips, seeks, loadedQueue, session, queueLock)
-    val coordinators = PlaybackCoordinators(skips, seeks, repeats, shuffles, enqueues, removals, reorders)
+    val points = ListeningPointCoordinator(skips, loadedQueue, session, scope)
+    queue.listeningPoints = repository.listeningPoints
+    points.followSaved()
+    val coordinators = PlaybackCoordinators(skips, seeks, repeats, shuffles, enqueues, removals, reorders, points)
     return PlayerUnderTest(coordinators, stops, engine, repository, random, loadedQueue).apply { sound() }
 }

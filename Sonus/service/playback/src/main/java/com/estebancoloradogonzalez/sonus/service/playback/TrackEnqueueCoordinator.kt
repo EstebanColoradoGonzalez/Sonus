@@ -36,12 +36,12 @@ class TrackEnqueueCoordinator(
             // The current track is the one the surfaces show, also during a burst (RN-07).
             val insertion = engine.order.inserting(skips.displayedPoint.index, command.mode)
             // Everything is relocated before touching the engine: the event it raises publishes the state.
-            val entry = loadedQueue.onInserted(insertion.index)
+            val entry = loadedQueue.onInserted(insertion.index, track.id)
             skips.progress.onInserted(insertion)
             skips.burst?.onInserted(insertion)
             skips.closure.onEnqueued(entry)
-            engine.endsWithCurrent = false
             engine.insert(insertion, track.uri)
+            skips.updateEnd()
             session.persistEnqueued(command.trackId, insertion)
             OperationResult.Success(Unit)
         }

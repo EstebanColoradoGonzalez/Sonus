@@ -9,16 +9,25 @@ import com.estebancoloradogonzalez.sonus.core.domain.model.ResumeMarker
 import com.estebancoloradogonzalez.sonus.core.domain.model.ResumeStatus
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackAvailability
 import com.estebancoloradogonzalez.sonus.core.domain.port.SessionRepository
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 
 /** In-memory [SessionRepository] exposing the durable session and the listening points by track. Adds to [queue]. */
 class FakeSessionRepository(
     markers: Map<Long, Long> = emptyMap(),
     private val queue: FakeActivePlaybackDao? = null,
 ) : SessionRepository {
-    var markers: Map<Long, Long> = markers
-        private set
+    private val savedMarkers = MutableStateFlow(markers)
+    val markers: Map<Long, Long>
+        get() = savedMarkers.value
+
+    /** The listening points, again whenever any changes. */
+    val listeningPoints: Flow<List<ResumeMarker>> =
+        savedMarkers.map { saved -> saved.map { (trackId, positionMs) -> ResumeMarker(trackId, positionMs) } }
     var currentQueueItemId: Long? = null
     var positionMs: Long = 0
     var resumeStatus: ResumeStatus? = null
@@ -29,10 +38,20 @@ class FakeSessionRepository(
     var playbackOrder: List<Long>? = null
     var writeCount: Int = 0
 
+    /** How long saving only a listening point takes. */
+    var savingMs: Long = 0
+
     /** `QueueItem` ids in the last original order saved, after adding or moving a track. */
     var originalOrder: List<Long>? = null
 
     override suspend fun resumePositionMsFor(trackId: Long): Long = markers[trackId] ?: 0L
+
+    override suspend fun saveListeningPoint(marker: ResumeMarker) {
+        delay(savingMs)
+        save(marker)
+    }
+
+    override suspend fun clearListeningPoint(trackId: Long) = savedMarkers.update { it - trackId }
 
     override suspend fun replaceActiveQueue(
         entries: List<QueueEntry>,
@@ -130,7 +149,7 @@ class FakeSessionRepository(
 
     private fun save(marker: ResumeMarker?) {
         writeCount++
-        marker?.let { markers = markers + (it.trackId to it.positionMs) }
+        marker?.let { savedMarkers.value += it.trackId to it.positionMs }
     }
 
     private companion object {

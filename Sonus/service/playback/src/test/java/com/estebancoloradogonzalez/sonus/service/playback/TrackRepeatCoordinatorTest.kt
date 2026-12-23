@@ -729,7 +729,7 @@ class TrackRepeatCoordinatorTest {
         }
 
         @Test
-        fun `starts from zero and keeps its listening point when it repeats`() =
+        fun `starts from zero and forgets its listening point when it repeats`() =
             runTest {
                 // Arrange
                 val player =
@@ -741,11 +741,11 @@ class TrackRepeatCoordinatorTest {
 
                 // Assert
                 player.assertSoundsFromStart(1)
-                assertThat(player.repository.markers).isEqualTo(markers)
+                assertThat(player.repository.markers).isEqualTo(markers - trackId(1))
             }
 
         @Test
-        fun `starts from zero and keeps its listening point when the queue reaches it`() =
+        fun `starts from its listening point when the queue reaches it`() =
             runTest {
                 // Arrange
                 val player = playerUnderTest(mixedQueue, index = 2, markers = markers).repeating(RepeatMode.ALL)
@@ -755,7 +755,7 @@ class TrackRepeatCoordinatorTest {
                 advanceUntilIdle()
 
                 // Assert
-                player.assertSoundsFromStart(3)
+                assertThat(player.engine.started).containsExactly(3 to 750_000L)
                 assertThat(player.repository.markers).isEqualTo(markers)
             }
 

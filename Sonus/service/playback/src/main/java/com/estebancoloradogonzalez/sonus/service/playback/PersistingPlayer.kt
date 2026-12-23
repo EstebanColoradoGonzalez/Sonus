@@ -40,11 +40,11 @@ class PersistingPlayer(
         val persists = playWhenReady && !skips.isNavigating
         val positionMs = currentPosition
         val currentIndex = currentMediaItemIndex
-        val isAtEnd = isTrackEnd(positionMs, duration)
+        val isListeningPoint = isCurrentMediaItemSeekable && !isTrackEnd(positionMs, duration)
         skips.onPlayRequestChanged(isRequested = false)
         super.pause()
         if (persists) {
-            scope.launch { session.persistPause(positionMs, currentIndex, isAtEnd) }
+            scope.launch { session.persistPause(positionMs, currentIndex, isListeningPoint) }
         }
     }
 

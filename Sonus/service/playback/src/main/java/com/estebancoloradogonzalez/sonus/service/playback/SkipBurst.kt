@@ -20,8 +20,8 @@ import kotlinx.coroutines.launch
 /**
  * One burst of consecutive skips (US-015 RN-05, contract §4.1), from the first tap until its destination
  * starts; without any skip, it resumes the session stopped at [point] (US-017 RN-04) or enters the track that takes
- * the place of a removed one (US-021 RN-05). Accumulates the taps and
- * finds out where they lead, checking in silence the tracks whose playability is unknown. [cut] is the point
+ * the place of a removed one (US-021 RN-05) or that starts at its listening point (US-024 RN-02). Accumulates the
+ * taps and finds out where they lead, checking in silence the tracks whose playability is unknown. [cut] is the point
  * where the original track was left, when it must be kept as its listening point. [point] is what the surfaces
  * show meanwhile.
  */
@@ -60,6 +60,11 @@ internal class SkipBurst(
         }
     }
 
+    /** The burst replaces a track that failed and the Listener has not chosen another. */
+    var followsFailure = false
+        get() = field && skips.isEmpty()
+        private set
+
     /** `false` when playback was paused while the burst was in progress. */
     var playWhenSettled = true
 
@@ -72,6 +77,12 @@ internal class SkipBurst(
 
     private val isQueueOutdated: Boolean
         get() = engine.order != resolvedOrder || moves != resolvedMoves
+
+    /** The tracks at [failed] failed in a row right before, so they are not tried again (US-018 RN-05). */
+    fun skipFailed(failed: Set<Int>) {
+        checks += failed.associateWith { false }
+        followsFailure = failed.isNotEmpty()
+    }
 
     fun add(direction: SkipDirection) {
         skips += direction

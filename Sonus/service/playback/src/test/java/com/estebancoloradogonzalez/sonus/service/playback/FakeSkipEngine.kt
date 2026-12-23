@@ -102,6 +102,10 @@ class FakeSkipEngine(
         onCued(index)
     }
 
+    override fun play() {
+        isPlaying = true
+    }
+
     override fun start(
         index: Int,
         positionMs: Long,
