@@ -162,7 +162,7 @@ data class PlaylistTrackCrossRef(
     tableName = "queue_item",
     indices = [
         Index("trackId"),
-        Index(value = ["originalPosition"], unique = true),      // [F-3][F-8] Orden secuencial estable, único.
+        Index(value = ["originalPosition"], unique = true),      // [F-3][F-8] Orden secuencial, único.
         Index(value = ["playbackPosition"], unique = true)       // [F-3][F-8] Orden efectivo (con shuffle aplicado), único.
     ],
     foreignKeys = [ForeignKey(Track::class, ["id"], ["trackId"], onDelete = CASCADE)]  // Track purgado => sale de la cola.
@@ -170,7 +170,7 @@ data class PlaylistTrackCrossRef(
 data class QueueItem(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,           // PK. Referenciado por PlaybackState.currentQueueItemId como puntero de reproducción.
     val trackId: Long,                                           // FK -> Track. Pista encolada (puede repetirse el mismo trackId en distintos QueueItem).
-    val originalPosition: Int,                                   // [F-3] Obligatorio. Orden secuencial estable ([RF-08] modo secuencial). Base a la que se vuelve al desactivar shuffle.
+    val originalPosition: Int,                                   // [F-3] Obligatorio. Orden secuencial ([RF-08] modo secuencial). Base a la que se vuelve al desactivar shuffle. Cambia al mover una pista con shuffle=OFF ([F-13]).
     val playbackPosition: Int                                    // [F-3] Obligatorio. Orden efectivo de reproducción. Igual a originalPosition si shuffle=OFF; permutado si shuffle=ON.
 )
 
@@ -242,7 +242,7 @@ data class AppSettings(
 - **`[F-3]` Reversibilidad del shuffle:** Al activar shuffle se recalcula `playbackPosition` preservando `originalPosition`: la pista actual queda primera y las demás después, al azar; al desactivarlo, `playbackPosition ← originalPosition`. La restauración tras OOM reconstruye la cola por `playbackPosition` y reposiciona el puntero con `currentQueueItemId`.
 - **Doble eje de organización (Equifinalidad, SDD §1.2):** El eje **objetivo** (`Artist`/`Album`/`Genre` → `Track`) coexiste con el eje **subjetivo** (`Playlist` N:M `Track`). Un mismo track pertenece simultáneamente a su clasificación por metadatos y a 0..N playlists — sin conflicto.
 - **Efimeridad vs. durabilidad:** `QueueItem` y `PlaybackState` son conceptualmente transitorios (SDD §3.2), pero se **persisten deliberadamente** como excepción controlada para cumplir la restauración de sesión ([RF-14]/[RNF-05]). Se reconstruyen/vacían al iniciar una nueva sesión.
-- **`[F-13]` Mutación de la cola en caliente:** además de construirse al iniciar reproducción, la cola admite **modificación en tiempo real** durante la sesión activa — encolar (añadir al final / reproducir a continuación), remover y reordenar — conforme a SDD §3.2 ("puede ser modificada en tiempo real"). Toda mutación reescribe `originalPosition`/`playbackPosition` de los items afectados en **una única transacción**, preservando contigüidad y unicidad ([F-8]). El puntero `PlaybackState.currentQueueItemId` apunta a la **posición** (no al índice) y se conserva ante estas mutaciones, salvo al quitar la pista actual: entonces pasa a la que ocupa su lugar (`TRG-QUEUE-02`), o a `NULL` si la cola queda vacía. Apuntar a la posición evita la ambigüedad con `trackId` repetidos ([F-2]). Encolar inserta la pista en los **dos** órdenes: después de la pista actual o al final, según el modo (`TRG-QUEUE-01`). Las demás conservan su orden relativo en ambos, lo que preserva la reversibilidad del shuffle ([F-3]). Quitar saca la pista de los dos órdenes, con la misma garantía.
+- **`[F-13]` Mutación de la cola en caliente:** además de construirse al iniciar reproducción, la cola admite **modificación en tiempo real** durante la sesión activa — encolar (añadir al final / reproducir a continuación), remover y reordenar — conforme a SDD §3.2 ("puede ser modificada en tiempo real"). Toda mutación reescribe `originalPosition`/`playbackPosition` de los items afectados en **una única transacción**, preservando contigüidad y unicidad ([F-8]). El puntero `PlaybackState.currentQueueItemId` apunta a la **posición** (no al índice) y se conserva ante estas mutaciones, salvo al quitar la pista actual: entonces pasa a la que ocupa su lugar (`TRG-QUEUE-02`), o a `NULL` si la cola queda vacía. Apuntar a la posición evita la ambigüedad con `trackId` repetidos ([F-2]). Encolar inserta la pista en los **dos** órdenes: después de la pista actual o al final, según el modo (`TRG-QUEUE-01`). Las demás conservan su orden relativo en ambos, lo que preserva la reversibilidad del shuffle ([F-3]). Quitar saca la pista de los dos órdenes, con la misma garantía. Reordenar cambia los dos órdenes si el shuffle está desactivado, y solo `playbackPosition` si está activo (`TRG-QUEUE-03`).
 - **Preparación multi-perfil (Fase 2 — SDD §Adaptación):** El modelo actual asume un único Oyente. La evolución a múltiples perfiles se logra añadiendo `profileId` a `Playlist`, `AppSettings`, `PlaybackState` y `PlaybackProgress` — **sin tocar** `Track`, `Artist`, `Album`, `Genre` ni los motores. Se documenta aquí como costura de migración prevista, no implementada en Fase 1.
 
 ## 4. Dominios Cerrados (Enums y Catálogos)
@@ -338,6 +338,7 @@ Es el ciclo de vida **crítico** del sistema: gobierna el **Equilibrio de Contin
 | `QUEUE_ENDED` | Oyente selecciona "Siguiente" (`RepeatMode` en `OFF` u `ONE`), "Reproducir" o "Detener" | `QUEUE_ENDED` | Sin efecto. |
 | *(cualquiera con sesión)* | Cambio de `RepeatMode` | *(mismo)* | Persiste `repeatMode`. No altera la reproducción. |
 | *(cualquiera con sesión)* | Oyente encola una pista | *(mismo)* | Persiste los dos órdenes ([F-13]). No altera la reproducción ni el puntero. |
+| *(cualquiera con sesión)* | Oyente mueve una pista, también la actual | *(mismo)* | Persiste los órdenes que cambian ([F-13]). No altera la reproducción ni el puntero. En `QUEUE_ENDED`, "Siguiente" pasa a comportarse como después de encolar. |
 | *(cualquiera con sesión)* | Oyente quita una pista que no es la actual | *(mismo)* | Persiste los dos órdenes ([F-13]). No altera la reproducción ni el puntero. |
 | `PLAYING` / `PREPARING` / `ERROR` | Oyente quita la pista actual y hay otra que sigue | `PREPARING` | Suena la primera reproducible que sigue, según `RepeatMode`. Persiste el puntero y, si la quitada es `PODCAST`, su `PlaybackProgress`. Reglas en `interfaces_contract` `TRG-QUEUE-02`. |
 | `PAUSED` / `STOPPED` | Oyente quita la pista actual y hay otra que sigue | *(mismo)* | La pista que sigue pasa a ser la actual, sin sonar. |

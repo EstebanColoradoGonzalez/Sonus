@@ -41,6 +41,25 @@ data class QueueOrder(
         return QueueRemoval(index, QueueOrder(remaining.map { if (it > index) it - 1 else it }))
     }
 
+    /**
+     * Moves the track at [index] right before the one at [successor], or to the end when it is `null` (US-022 RN-02).
+     * The others keep their relative order. With [isShuffled] only the order it plays in changes; otherwise this is the
+     * original order, which changes too.
+     */
+    fun moving(
+        index: Int,
+        successor: Int?,
+        isShuffled: Boolean,
+    ): QueueMove {
+        val others = positions.filter { it != index }
+        val place = successor?.let(others::indexOf) ?: others.size
+        return if (isShuffled) {
+            QueueMove(index, index, QueueOrder(others.take(place) + index + others.drop(place)))
+        } else {
+            QueueMove(index, place, this)
+        }
+    }
+
     companion object {
         /** The original order of a queue of [size] tracks. */
         fun sequential(size: Int): QueueOrder = QueueOrder(List(size) { it })

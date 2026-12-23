@@ -135,6 +135,11 @@ class SessionRepositoryImpl
             }
         }
 
+        override suspend fun reorderQueue(
+            playbackIds: List<Long>,
+            originalIds: List<Long>,
+        ) = queueDao.reorder(playbackIds, originalIds)
+
         override fun observeQueue(): Flow<List<QueueTrackView>> = activePlaybackDao.observeQueueTracks()
 
         private suspend fun saveMarker(marker: ResumeMarker?) {

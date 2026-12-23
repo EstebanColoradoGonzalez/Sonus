@@ -98,7 +98,9 @@ class SourceFoldersViewModel
                 is DomainError.ScanAborted -> SourceFoldersEvent.NotifyPermissionDenied
                 DomainError.SettingsPersistenceFailed -> SourceFoldersEvent.NotifyPermissionDenied
                 DomainError.EmptyPlayableQueue -> SourceFoldersEvent.NotifyPermissionDenied
-                DomainError.NoActiveSession -> SourceFoldersEvent.NotifyPermissionDenied
+                DomainError.ReorderMismatch,
+                DomainError.NoActiveSession,
+                -> SourceFoldersEvent.NotifyPermissionDenied
             }
 
         private fun emit(event: SourceFoldersEvent) {

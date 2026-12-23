@@ -97,6 +97,17 @@ interface PlaybackController {
      */
     suspend fun removeFromQueue(queueItemId: Long): OperationResult<Unit>
 
+    /**
+     * Moves the place [movedQueueItemId] so that the active queue plays in the order of [orderedQueueItemIds]
+     * (`TRG-QUEUE-03`, US-022). It never plays, pauses or changes the current track. With shuffle off the original
+     * order changes too. Fails, changing nothing, with `NoActiveSession` when no queue is loaded or `ReorderMismatch`
+     * when the queue is no longer the one that was reordered.
+     */
+    suspend fun reorderQueue(
+        orderedQueueItemIds: List<Long>,
+        movedQueueItemId: Long,
+    ): OperationResult<Unit>
+
     /** Real-time engine projection (`TRG-OBS-01`, §2.5). */
     fun observeNowPlaying(): Flow<NowPlayingState>
 }

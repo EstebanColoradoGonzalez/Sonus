@@ -1,5 +1,6 @@
 package com.estebancoloradogonzalez.sonus.service.playback
 
+import com.estebancoloradogonzalez.sonus.core.domain.model.QueueMove
 import com.estebancoloradogonzalez.sonus.core.domain.model.QueueRemoval
 import com.estebancoloradogonzalez.sonus.core.domain.model.SeekResolution
 import com.estebancoloradogonzalez.sonus.core.domain.model.lastHoldablePositionMs
@@ -93,6 +94,12 @@ class TrackSeekCoordinator(
     fun onRemoved(removal: QueueRemoval) {
         repositioned = repositioned?.relocatedBy(removal)
         heldAtEnd = heldAtEnd?.relocatedBy(removal)
+    }
+
+    /** A track was moved within the queue: what is known about all of them stays. */
+    fun onMoved(move: QueueMove) {
+        repositioned = repositioned?.relocatedBy(move)
+        heldAtEnd = heldAtEnd?.relocatedBy(move)
     }
 
     /** Playback was resumed from any surface: a track held at its end finishes now. */

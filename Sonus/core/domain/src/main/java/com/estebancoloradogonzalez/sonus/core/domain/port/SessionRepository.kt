@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.Flow
  * Keeps the Playback Engine from touching DAOs directly (blueprint §3). Implemented in `:core:data`
  * over Room.
  */
+@Suppress("TooManyFunctions") // One function per write of the session; the set grows story by story.
 interface SessionRepository {
     /**
      * Resume marker for a track, or `0` if there is none. Only `PODCAST` tracks ever have one
@@ -105,6 +106,16 @@ interface SessionRepository {
         successorId: Long?,
         successorPositionMs: Long,
         podcastMarker: ResumeMarker?,
+    )
+
+    /**
+     * Saves both orders of the queue, without gaps, in a single transaction (US-022 RN-02): [playbackIds] lists all of
+     * it as it plays and [originalIds] in its original order. The ids that are no longer in the queue are ignored.
+     * Writes nothing when the saved queue is another one. The current track is left untouched.
+     */
+    suspend fun reorderQueue(
+        playbackIds: List<Long>,
+        originalIds: List<Long>,
     )
 
     /** The saved queue in the order it plays, again whenever it or the catalog changes (US-021 Scenario 2). */

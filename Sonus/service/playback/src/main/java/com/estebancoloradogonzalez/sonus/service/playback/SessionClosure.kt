@@ -16,9 +16,12 @@ class SessionClosure {
     /** The tracks added after the queue ended that are still in it. */
     private var addedAfterEnd: List<LoadedEntry> = emptyList()
 
-    /** A track was added after the queue ended, so it can go on from there (US-020 RN-06). */
+    /** A track was moved after the queue ended. */
+    private var isReorderedAfterEnd = false
+
+    /** A track was added (US-020 RN-06) or moved (US-022 RN-06) after the queue ended, so it can go on from there. */
     val canContinue: Boolean
-        get() = addedAfterEnd.isNotEmpty()
+        get() = addedAfterEnd.isNotEmpty() || isReorderedAfterEnd
 
     /**
      * Every track was removed but the current one, which had already left the library: the session is closed as soon as
@@ -37,7 +40,7 @@ class SessionClosure {
     fun stop(point: PlaybackPoint) {
         stoppedAt = point
         isQueueEnded = false
-        addedAfterEnd = emptyList()
+        forgetChangesAfterEnd()
         areControlsWithdrawn = true
     }
 
@@ -45,7 +48,7 @@ class SessionClosure {
     fun endQueue() {
         stoppedAt = null
         isQueueEnded = true
-        addedAfterEnd = emptyList()
+        forgetChangesAfterEnd()
     }
 
     /** The track of [entry] was added: once ended, the queue can go on until a track sounds or it ends again. */
@@ -61,6 +64,11 @@ class SessionClosure {
         addedAfterEnd -= entry
     }
 
+    /** A track was moved: once ended, the queue can go on until a track sounds or it ends again (US-022 RN-06). */
+    fun onReordered() {
+        isReorderedAfterEnd = isQueueEnded
+    }
+
     /** The queue changed, so the point where the session was stopped is now at [index]. */
     fun relocateStop(index: Int) {
         stoppedAt = stoppedAt?.copy(index = index)
@@ -73,8 +81,13 @@ class SessionClosure {
     fun reopen() {
         stoppedAt = null
         isQueueEnded = false
-        addedAfterEnd = emptyList()
+        forgetChangesAfterEnd()
         isQueueEmptied = false
         areControlsWithdrawn = false
+    }
+
+    private fun forgetChangesAfterEnd() {
+        addedAfterEnd = emptyList()
+        isReorderedAfterEnd = false
     }
 }

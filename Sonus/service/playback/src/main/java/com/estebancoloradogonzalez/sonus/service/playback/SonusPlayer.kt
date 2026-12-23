@@ -119,6 +119,15 @@ class SonusPlayer(
             }
         }
 
+    /** Moves a place within the queue (`TRG-QUEUE-03`) and publishes what it changes, once saved. */
+    suspend fun reorderQueue(command: PlayerCommand.ReorderQueue): OperationResult<Unit> =
+        coordinators.reorders.reorder(command).also { result ->
+            when (result) {
+                is OperationResult.Success -> publisher.publish()
+                is OperationResult.Failure -> Unit
+            }
+        }
+
     fun release() = player.release()
 
     private inner class EngineListener : Player.Listener {

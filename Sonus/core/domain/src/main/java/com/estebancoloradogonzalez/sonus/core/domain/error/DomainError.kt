@@ -98,6 +98,15 @@ sealed class DomainError(
         override val details: ErrorDetails? = null
     }
 
+    /** The order requested is not the current content with one item moved, which changed (`TRG-QUEUE-03`, §3.2). */
+    data object ReorderMismatch : DomainError(
+        code = "ERR_REORDER_MISMATCH",
+        severity = Severity.ERROR,
+        recoverable = true,
+    ) {
+        override val details: ErrorDetails? = null
+    }
+
     /** The engine has no queue loaded, so there is nothing to add a track to (`TRG-QUEUE-01`, US-020 Scenario 9). */
     data object NoActiveSession : DomainError(
         code = "ERR_NO_ACTIVE_SESSION",

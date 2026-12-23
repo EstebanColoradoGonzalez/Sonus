@@ -15,14 +15,14 @@ import kotlinx.coroutines.sync.withLock
 /**
  * Single place where the engine writes the durable session (blueprint §3 C-02, [RF-14]): the cut of a
  * pause, a seek or a stop, the current track after any change, the end of the queue, the repeat mode, shuffle and
- * every track added to the queue or removed from it.
+ * every track added to the queue, removed from it or moved within it.
  * Every surface (C1 and C3) funnels here. Resolves queue positions to their `QueueItem` and whether the
  * track is a `PODCAST`, the only type with a listening point, then delegates the transactional write to the
  * [SessionRepository] port.
  *
  * Writes are serialized in request order, so a pause issued right after a track change is never
  * overwritten by it. Positions are resolved against the queue as it was when the write was requested: a track added
- * (US-020) or removed (US-021) meanwhile shifts them.
+ * (US-020), removed (US-021) or moved (US-022) meanwhile shifts them.
  */
 @Suppress("TooManyFunctions") // One function per kind of write; the set grows story by story.
 class SessionPersistenceCoordinator(
@@ -182,6 +182,19 @@ class SessionPersistenceCoordinator(
             successorPositionMs = successorPositionMs,
             podcastMarker = marker?.let { ResumeMarker(removed.trackId, it.positionMs) },
         )
+    }
+
+    /** Saves both orders of the loaded queue, which now plays in [order], after any other write already requested. */
+    suspend fun persistReordered(order: QueueOrder) {
+        // Read before waiting: the queue may change again meanwhile.
+        val playback = loadedQueue.entriesIn(order)
+        val original = loadedQueue.entries.orEmpty()
+        writeLock.withLock {
+            sessionRepository.reorderQueue(
+                playbackIds = playback.mapNotNull { it.queueItemId },
+                originalIds = original.mapNotNull { it.queueItemId },
+            )
+        }
     }
 
     /** The engine has no queue anymore, so nothing else can be saved about it. */

@@ -400,7 +400,7 @@ sealed interface PlaybackSource {
   | Sin pista reproducible anterior | `Previous` | Reinicia la pista actual |
   | Sin pista reproducible posterior | `Next` | Cola terminada: `QUEUE_ENDED` |
   | Cola terminada | `Previous` | La pista en la que terminó suena desde 0, aunque sea `PODCAST` con marcador. Si ya no se puede reproducir, la reproducible más cercana hacia atrás; si no hay, la última reproducible del orden vigente |
-  | Cola terminada, o sin cola | `Next` | *No-op* seguro, salvo después de encolar |
+  | Cola terminada, o sin cola | `Next` | *No-op* seguro, salvo después de encolar o mover |
   | Sin cola | `Previous` | *No-op* seguro |
 
 - **Bordes de la cola (`RepeatMode.ALL`):** la cola se recorre como un círculo, también dentro de una ráfaga.
@@ -413,7 +413,7 @@ sealed interface PlaybackSource {
   | Cola terminada | `Next` | Suena la primera pista reproducible |
   | Cola terminada | `Previous` | Suena desde 0 la pista que señala la sesión; si no se puede reproducir, se sigue hacia atrás |
 
-- **Cola terminada después de encolar (`TRG-QUEUE-01`):** en cualquier `RepeatMode`, `Next` reproduce la primera pista reproducible que sigue a la actual en el orden vigente. Si no hay ninguna, se aplican las reglas anteriores de la cola terminada. Dura hasta que vuelva a sonar una pista o la cola termine otra vez.
+- **Cola terminada después de encolar (`TRG-QUEUE-01`) o de mover una pista (`TRG-QUEUE-03`):** en cualquier `RepeatMode`, `Next` reproduce la primera pista reproducible que sigue a la actual en el orden vigente. Si no hay ninguna, se aplican las reglas anteriores de la cola terminada. Dura hasta que vuelva a sonar una pista o la cola termine otra vez.
 
 - **Cambio de modo durante una ráfaga:** todas las pulsaciones se resuelven con el modo activo al terminar la ráfaga.
 
@@ -571,19 +571,33 @@ data class RemoveFromQueue(
 #### `TRG-QUEUE-03`: Reordenar la Cola
 
 - **Tipo de Trigger (Entrada):** Comando C1 `PlayerCommand.ReorderQueue`.
-- **Descripción:** Reescribe el orden **efectivo** (`playbackPosition`) de la cola en una sola transacción, preservando contigüidad y unicidad ([F-8]). El puntero `currentQueueItemId` se conserva (apunta a la posición, no al índice, [F-2]). Interacción con shuffle: el reordenamiento manual redefine el orden efectivo vigente; `originalPosition` (orden secuencial base) permanece intacto para la reversibilidad de shuffle ([F-3]).
+- **Descripción:** Cambia de lugar un `QueueItem` de la cola activa y reescribe los dos órdenes sin huecos en una sola transacción ([F-8]). Las demás pistas conservan su orden relativo. El puntero `currentQueueItemId` se conserva (apunta a la posición, no al índice, [F-2]).
+- **Órdenes que cambian:**
+
+  | Aleatorio | Orden de reproducción | Orden original |
+  | --- | --- | --- |
+  | Desactivado | Cambia | Cambia igual: el orden hecho a mano se conserva al alternar el aleatorio |
+  | Activo | Cambia | No cambia: al desactivar el aleatorio, el movimiento se pierde ([F-3]) |
+
+- **No interrumpe:** no reproduce, pausa ni cambia la pista actual, su posición, los modos ni ningún punto de escucha, aunque se mueva la actual.
+- **Cola terminada:** sigue terminada. Después de mover, `Next` continúa desde la pista actual en cualquier `RepeatMode` (`TRG-PLAY-03`).
+- **Ráfaga de saltos en curso:** las pulsaciones se cuentan desde la pista de partida y sobre el orden nuevo.
+- **Pistas eliminadas de la biblioteca:** no están en la lista que se reordena, pero conservan su lugar en el motor, también la actual. Si otra se suelta justo en ese lugar, queda después.
+- **Cola distinta de la que se reordenó:** si cambió su contenido o su orden, el movimiento se descarta. Soltar una pista donde estaba no tiene efecto.
 
 **Payload / Parámetros (Input):**
 
 ```kotlin
 data class ReorderQueue(
-    val orderedQueueItemIds: List<Long>   // Obligatorio. Permutación EXACTA de los QueueItem.id de la cola actual.
+    val orderedQueueItemIds: List<Long>,  // Obligatorio. Permutación EXACTA de los QueueItem.id de la cola actual, en el orden de reproducción pedido.
+    val movedQueueItemId: Long            // Obligatorio. El QueueItem que cambia de lugar; sin él, las dos listas deben coincidir.
 )
 ```
 
 **Respuesta / Salida (Output Esperado):**
 
-- **Evento emitido:** `OperationResult<Unit>` — `Failure(DomainError.ReorderMismatch)` si no es permutación exacta de la cola actual.
+- **Estado / Efecto:** los dos órdenes recompactados en `QueueItem`; `currentQueueItemId` inalterado.
+- **Evento emitido:** `OperationResult<Unit>`: `Failure(DomainError.NoActiveSession)` si no hay cola cargada; `Failure(DomainError.ReorderMismatch)`, sin efecto, si la lista no es la cola actual con `movedQueueItemId` en otro lugar.
 
 ---
 
@@ -743,7 +757,7 @@ data class NowPlayingState(
     val queueSize: Int,              // Nº de items en la cola activa.
     val isSeekable: Boolean,         // El archivo permite buscar una posición.
     val playthroughId: Long          // Identifica la reproducción en curso: cambia al cambiar o reiniciar la pista, no al buscar. NO se persiste.
-    val canContinueQueue: Boolean,   // La cola terminó y se encoló después una pista que puede seguir: "Siguiente" está disponible.
+    val canContinueQueue: Boolean,   // La cola terminó y después se encoló o se movió una pista, y hay una que puede seguir: "Siguiente" está disponible.
     val currentQueueItemId: Long?    // Lugar de la pista actual en la cola. NULL sin sesión o si la pista ya no está en la biblioteca.
 )
 ```
@@ -868,7 +882,7 @@ enum class IoCauseCode { NOT_FOUND, ACCESS_DENIED, WRITE_FAILED, DECODE_FAILED, 
 | `ERR_ENTITY_NOT_FOUND` | ERROR | El `id` referenciado (folder/playlist/track) no existe (`TRG-LIB-02`, `TRG-PLST-02/03/06`, `TRG-QUEUE-01/02`). | Refrescar la vista desde el flujo observable (C2); la entidad pudo ser purgada por un escaneo. |
 | `ERR_DUPLICATE_SOURCE_FOLDER` | WARNING | El `treeUri` ya estaba registrado como carpeta fuente (`TRG-LIB-01`). | Informar que la carpeta ya existe; no crear duplicado. |
 | `ERR_VALIDATION_BLANK_NAME` | ERROR | Nombre de playlist vacío tras `trim` (`TRG-PLST-01`, `TRG-PLST-02`). | Bloquear la confirmación hasta que el nombre no esté vacío. `details = Field("name", "not_blank")`. |
-| `ERR_REORDER_MISMATCH` | ERROR | La lista de reordenamiento no es permutación exacta del contenido actual (`TRG-PLST-05`). | Descartar el reordenamiento y re-sincronizar desde el estado actual de la playlist. |
+| `ERR_REORDER_MISMATCH` | ERROR | La lista de reordenamiento no corresponde al contenido actual (`TRG-PLST-05`, `TRG-QUEUE-03`). | Descartar el reordenamiento y re-sincronizar desde el estado actual de la playlist o de la cola. En la cola, sin aviso. |
 | `ERR_CONFIRMATION_REQUIRED` | ERROR | Se invocó eliminación física con `confirmed=false` (`TRG-FILE-01`). Guardia de **Invariante 5**. | Mostrar diálogo de confirmación explícita antes de reintentar; jamás autoconfirmar. |
 
 **Categoría C — Sistema de Archivos e I/O Local** *(Invariante 2, [Restricción 2/3])*
@@ -884,7 +898,7 @@ enum class IoCauseCode { NOT_FOUND, ACCESS_DENIED, WRITE_FAILED, DECODE_FAILED, 
 | Código (App) | Sev. | Escenario de Fallo (Trigger origen) | Acción Sugerida (Consumidor) |
 | --- | --- | --- | --- |
 | `ERR_EMPTY_PLAYABLE_QUEUE` | ERROR | Ninguna pista del contexto solicitado es `AVAILABLE` (`TRG-PLAY-01`). | Informar que no hay pistas reproducibles; no entrar en `PREPARING`. |
-| `ERR_NO_ACTIVE_SESSION` | INFO | Se pidió cambiar la cola sin una cargada en el motor (`TRG-QUEUE-01/02`). | Aviso efímero: reproducir algo primero. |
+| `ERR_NO_ACTIVE_SESSION` | INFO | Se pidió cambiar la cola sin una cargada en el motor (`TRG-QUEUE-01/02/03`). | Aviso efímero: reproducir algo primero. |
 | `ERR_TRACK_UNSUPPORTED` | INFO | Pista en formato no decodificable durante la reproducción (`TRG-ENV-04`). | **Salto automático** a la siguiente (P2); aviso efímero "pista omitida". Marca `Track = UNSUPPORTED`. |
 | `ERR_TRACK_MISSING` | INFO | El archivo desapareció al intentar reproducirlo (`TRG-ENV-04`). | **Salto automático** (P2); marca `Track = MISSING` para purga en el próximo escaneo. |
 | `ERR_SCAN_ABORTED` | WARNING | Escaneo interrumpido por permiso revocado o carpeta inaccesible (`TRG-LIB-03`/`TRG-LIB-04`). **Envuelve** la causa subyacente (p. ej. `ERR_PERMISSION_REVOKED`) en `details`. | Emitir `ScanState.Aborted(reason)`; conservar catálogo previo; permitir reintento manual. |

@@ -9,7 +9,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Brings back the outcome of each change of the queue (`TRG-QUEUE-01`, `TRG-QUEUE-02`). Orders reach [PlaybackService]
+ * Brings back the outcome of each change of the queue (`TRG-QUEUE-01` to `03`). Orders reach [PlaybackService]
  * as intents, which keep their order but have no answer, so each one carries the id under which it is answered here.
  */
 @Singleton

@@ -183,6 +183,53 @@ class QueueDaoTest {
         }
 
     @Test
+    fun reorderSavesBothOrdersWhenTheyDiffer() =
+        runTest {
+            // Arrange
+            val ids = insertShuffledQueue()
+
+            // Act
+            dao.reorder(playbackIds = listOf(ids[0], ids[2], ids[1]), originalIds = listOf(ids[1], ids[0], ids[2]))
+
+            // Assert
+            val ordered = dao.getAllByPlaybackOrder()
+            assertThat(ordered.map { it.id }).containsExactly(ids[0], ids[2], ids[1]).inOrder()
+            assertThat(ordered.map { it.playbackPosition }).containsExactly(0, 1, 2).inOrder()
+            assertThat(ordered.map { it.originalPosition }).containsExactly(1, 2, 0).inOrder()
+        }
+
+    @Test
+    fun reorderLeavesNoGapsWhenSomeTracksLeftTheQueue() =
+        runTest {
+            // Arrange
+            val ids = insertShuffledQueue()
+            dao.delete(ids[0])
+
+            // Act
+            dao.reorder(playbackIds = listOf(ids[0], ids[1], ids[2]), originalIds = ids)
+
+            // Assert
+            val ordered = dao.getAllByPlaybackOrder()
+            assertThat(ordered.map { it.id }).containsExactly(ids[1], ids[2]).inOrder()
+            assertThat(ordered.map { it.playbackPosition }).containsExactly(0, 1).inOrder()
+            assertThat(ordered.map { it.originalPosition }).containsExactly(0, 1).inOrder()
+        }
+
+    @Test
+    fun reorderWritesNothingWhenTheQueueWasReplaced() =
+        runTest {
+            // Arrange
+            val ids = insertShuffledQueue()
+            val before = dao.getAllByPlaybackOrder()
+
+            // Act
+            dao.reorder(playbackIds = listOf(ids[1], ids[0]), originalIds = listOf(ids[0], ids[1]))
+
+            // Assert
+            assertThat(dao.getAllByPlaybackOrder()).isEqualTo(before)
+        }
+
+    @Test
     fun observeQueueTracksFollowsThePlaybackOrder() =
         runTest {
             // Arrange

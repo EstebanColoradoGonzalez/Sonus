@@ -1,6 +1,7 @@
 package com.estebancoloradogonzalez.sonus.service.playback
 
 import com.estebancoloradogonzalez.sonus.core.domain.model.QueueInsertion
+import com.estebancoloradogonzalez.sonus.core.domain.model.QueueMove
 import com.estebancoloradogonzalez.sonus.core.domain.model.QueueRemoval
 
 /**
@@ -71,5 +72,12 @@ class QueueProgress {
         lastReadyIndex = lastReadyIndex?.let(removal::relocate)
         registeredIndex = registeredIndex?.let(removal::relocate)
         failedIndexes = failedIndexes.mapNotNull(removal::relocate).toSet()
+    }
+
+    /** A track was moved: every position keeps referring to the same track. */
+    fun onMoved(move: QueueMove) {
+        lastReadyIndex = lastReadyIndex?.let(move::relocate)
+        registeredIndex = registeredIndex?.let(move::relocate)
+        failedIndexes = failedIndexes.map(move::relocate).toSet()
     }
 }

@@ -8,6 +8,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.ShuffleOrder.DefaultShuffleOrder
 import com.estebancoloradogonzalez.sonus.core.domain.model.QueueInsertion
+import com.estebancoloradogonzalez.sonus.core.domain.model.QueueMove
 import com.estebancoloradogonzalez.sonus.core.domain.model.QueueOrder
 import com.estebancoloradogonzalez.sonus.core.domain.model.QueueRemoval
 import com.estebancoloradogonzalez.sonus.core.domain.model.RepeatMode
@@ -96,6 +97,14 @@ class Media3SkipEngine(
 
     /** The player keeps the order of the others by itself, also the random one. */
     override fun remove(removal: QueueRemoval) = player.removeMediaItem(removal.index)
+
+    override fun move(move: QueueMove) {
+        if (player.shuffleModeEnabled) {
+            shuffledOrder = move.order
+        } else {
+            player.moveMediaItem(move.from, move.to)
+        }
+    }
 
     override fun cue(index: Int) = moveTo(index, positionMs = 0L)
 

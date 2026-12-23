@@ -53,7 +53,7 @@ Hasta US-020, el `index.md` y otros archivos traen campos, filas y secciones de 
 
 | Tarea | Leer | Evitar |
 |---|---|---|
-| Crear una historia | Su línea en el mapa, los RF y `TRG-*` relacionados, y `historia.md` de las historias relacionadas. El formato lo define `sonus-flujo` | Leer todas las historias |
+| Crear una historia | Su línea en el mapa, las secciones relacionadas de los cinco documentos base (SDD, requerimientos, modelo de dominio, contrato y blueprint), `historia.md` y `dev-record.md` de las historias relacionadas, y el código. El detalle y el formato, en `sonus-flujo` | Leer todas las historias, o quedarse solo con el mapa |
 | Saber qué ya existe | "Qué existe hoy en el código" de la historia más reciente del área, y después el código | Fiarse solo del contrato: describe también lo que falta construir |
 | Implementar una historia | Su `historia.md` y `qa.md`, los estándares, y `refinamiento.md` y `dev-record.md` de la historia más parecida | Leer el blueprint completo |
 | Entender por qué algo es así | `refinamiento.md` y `dev-record.md` de la historia que lo construyó | - |

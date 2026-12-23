@@ -2,7 +2,7 @@
 
 Resultado: código y pruebas, `refinamiento.md`, `dev-record.md`, y la historia en `Lista para Revisión`.
 
-Si la historia no existe, créala antes con `crear.md`.
+Si la historia no existe o el usuario no la ha aprobado (`cambios.md`), dilo y detente: crearla es otra tarea.
 
 ## 1. Entender
 
@@ -25,7 +25,7 @@ Escribe `refinamiento.md`:
 
 No agregues dependencias salvo que la historia las exija; si hace falta una, dilo en el plan.
 
-Resume el plan en pocas líneas, con las interpretaciones a confirmar, y **espera la aprobación** antes de escribir código.
+Resume el plan en pocas líneas, con las interpretaciones a confirmar, y **espera la aprobación** antes de escribir código. Si solo se pidió planear, termina al aprobarse el plan.
 
 ## 3. Implementar
 
@@ -68,3 +68,5 @@ Si cambiaron las pruebas instrumentadas de un módulo, compílalas también, por
 4. **`story_mapping_index.md`:** estado `Lista para Revisión`.
 5. **`docs/architecture/`:** lo que indique "Diferencias con los documentos técnicos" y lo que haya cambiado el diseño.
 6. **`README.md`:** el avance.
+
+Resume el resultado y termina. No ofrezcas crear ni implementar otra historia.

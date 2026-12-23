@@ -11,6 +11,7 @@ import com.estebancoloradogonzalez.sonus.core.domain.result.OperationResult
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.ObserveNowPlayingUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.ObserveQueueUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.RemoveFromQueueUseCase
+import com.estebancoloradogonzalez.sonus.core.domain.usecase.ReorderQueueUseCase
 import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -39,11 +40,18 @@ class QueueViewModelTest {
     private val queue = MutableSharedFlow<List<QueueTrackView>>(replay = 1)
     private val nowPlaying = MutableStateFlow(playing(currentQueueItemId = 3))
     private val removeFromQueue = mockk<RemoveFromQueueUseCase>()
+    private val reorderQueue = mockk<ReorderQueueUseCase>()
 
     @BeforeEach
     fun setUp() {
         Dispatchers.setMain(StandardTestDispatcher())
         coEvery { removeFromQueue(any()) } returns OperationResult.Success(Unit)
+        // The saved queue changes a bit before the order is answered.
+        coEvery { reorderQueue(any()) } coAnswers {
+            val command = firstArg<PlayerCommand.ReorderQueue>()
+            queue.emit(tracks(*command.orderedQueueItemIds.toLongArray()))
+            OperationResult.Success(Unit)
+        }
     }
 
     @AfterEach
@@ -59,11 +67,24 @@ class QueueViewModelTest {
     private fun TestScope.observedViewModel(): QueueViewModel {
         val observeQueue = mockk<ObserveQueueUseCase> { every { this@mockk() } returns queue }
         val observeNowPlaying = mockk<ObserveNowPlayingUseCase> { every { this@mockk() } returns nowPlaying }
-        val viewModel = QueueViewModel(observeQueue, observeNowPlaying, removeFromQueue)
+        val viewModel = QueueViewModel(observeQueue, observeNowPlaying, removeFromQueue, reorderQueue)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
         runCurrent()
         return viewModel
     }
+
+    /** The queue 1 to 5, with 2 as its current track and 4 picked up. */
+    private suspend fun TestScope.draggingViewModel(): QueueViewModel {
+        nowPlaying.value = playing(currentQueueItemId = 2)
+        queue.emit(tracks(1, 2, 3, 4, 5))
+        val viewModel = observedViewModel()
+        viewModel.onDragStart(4)
+        runCurrent()
+        return viewModel
+    }
+
+    private val QueueViewModel.shownIds: List<Long>
+        get() = uiState.value.tracks.orEmpty().map { it.queueItemId }
 
     @Test
     fun `shows nothing when the queue has not been read yet`() =
@@ -177,5 +198,237 @@ class QueueViewModelTest {
 
             // Assert
             viewModel.events.test { expectNoEvents() }
+        }
+
+    @Test
+    fun `shows where the track would be left without requesting anything when it is dragged`() =
+        runTest {
+            // Arrange
+            val viewModel = draggingViewModel()
+
+            // Act
+            viewModel.onDragMove(place = 0)
+            runCurrent()
+
+            // Assert
+            assertThat(viewModel.uiState.value)
+                .isEqualTo(QueueUiState(tracks(4, 1, 2, 3, 5), currentQueueItemId = 2, draggedQueueItemId = 4))
+            coVerify(exactly = 0) { reorderQueue(any()) }
+        }
+
+    @Test
+    fun `requests a single move when the track is dropped after several places`() =
+        runTest {
+            // Arrange
+            val viewModel = draggingViewModel()
+            listOf(2, 1, 0).forEach(viewModel::onDragMove)
+
+            // Act
+            viewModel.onDrop()
+            advanceUntilIdle()
+
+            // Assert
+            coVerify(exactly = 1) { reorderQueue(any()) }
+            coVerify { reorderQueue(PlayerCommand.ReorderQueue(listOf(4, 1, 2, 3, 5), movedQueueItemId = 4)) }
+            assertThat(viewModel.uiState.value).isEqualTo(QueueUiState(tracks(4, 1, 2, 3, 5), currentQueueItemId = 2))
+            viewModel.events.test { expectNoEvents() }
+        }
+
+    @Test
+    fun `keeps showing the new order when the saved queue has not arrived yet`() =
+        runTest {
+            // Arrange
+            coEvery { reorderQueue(any()) } returns OperationResult.Success(Unit)
+            val viewModel = draggingViewModel()
+            viewModel.onDragMove(place = 0)
+
+            // Act
+            viewModel.onDrop()
+            advanceTimeBy(100)
+
+            // Assert
+            assertThat(viewModel.uiState.value).isEqualTo(QueueUiState(tracks(4, 1, 2, 3, 5), currentQueueItemId = 2))
+        }
+
+    @Test
+    fun `requests nothing when the track is dropped where it started`() =
+        runTest {
+            // Arrange
+            val viewModel = draggingViewModel()
+            listOf(0, 3).forEach(viewModel::onDragMove)
+
+            // Act
+            viewModel.onDrop()
+            advanceUntilIdle()
+
+            // Assert
+            coVerify(exactly = 0) { reorderQueue(any()) }
+            assertThat(viewModel.uiState.value).isEqualTo(QueueUiState(tracks(1, 2, 3, 4, 5), currentQueueItemId = 2))
+        }
+
+    @Test
+    fun `goes on dragging when the current track changes`() =
+        runTest {
+            // Arrange
+            val viewModel = draggingViewModel()
+            viewModel.onDragMove(place = 0)
+
+            // Act
+            nowPlaying.value = playing(currentQueueItemId = 3)
+            runCurrent()
+
+            // Assert
+            assertThat(viewModel.uiState.value)
+                .isEqualTo(QueueUiState(tracks(4, 1, 2, 3, 5), currentQueueItemId = 3, draggedQueueItemId = 4))
+        }
+
+    @Test
+    fun `cancels the drag and requests nothing when the queue changes`() =
+        runTest {
+            // Arrange
+            val changes = listOf(longArrayOf(1, 2, 3, 4), longArrayOf(1, 2, 3, 5), longArrayOf(2, 5, 1, 4, 3))
+            val viewModels =
+                changes.map { change ->
+                    val viewModel = draggingViewModel()
+                    viewModel.onDragMove(place = 0)
+                    queue.emit(tracks(*change))
+                    runCurrent()
+                    viewModel to viewModel.uiState.value
+                }
+
+            // Act
+            viewModels.forEach { (viewModel, _) ->
+                viewModel.onDragMove(place = 1)
+                viewModel.onDrop()
+            }
+            advanceUntilIdle()
+
+            // Assert
+            assertThat(viewModels.map { (_, state) -> state })
+                .isEqualTo(changes.map { QueueUiState(tracks(*it), currentQueueItemId = 2) })
+            coVerify(exactly = 0) { reorderQueue(any()) }
+        }
+
+    @Test
+    fun `shows an empty queue when the session is closed while dragging`() =
+        runTest {
+            // Arrange
+            val viewModel = draggingViewModel()
+
+            // Act
+            nowPlaying.value = NowPlayingState.IDLE
+            runCurrent()
+            viewModel.onDrop()
+            advanceUntilIdle()
+
+            // Assert
+            assertThat(viewModel.uiState.value).isEqualTo(QueueUiState(tracks = emptyList()))
+            coVerify(exactly = 0) { reorderQueue(any()) }
+        }
+
+    @Test
+    fun `puts the track back when the drag is interrupted`() =
+        runTest {
+            // Arrange
+            val viewModel = draggingViewModel()
+            viewModel.onDragMove(place = 0)
+
+            // Act
+            viewModel.onDragCancel()
+            viewModel.onDrop()
+            advanceUntilIdle()
+
+            // Assert
+            assertThat(viewModel.uiState.value).isEqualTo(QueueUiState(tracks(1, 2, 3, 4, 5), currentQueueItemId = 2))
+            coVerify(exactly = 0) { reorderQueue(any()) }
+        }
+
+    @Test
+    fun `ignores the other controls when a track is being dragged`() =
+        runTest {
+            // Arrange
+            val viewModel = draggingViewModel()
+
+            // Act
+            viewModel.onRemove(1)
+            viewModel.onDragStart(2)
+            viewModel.onDragMove(place = 4)
+            viewModel.onDrop()
+            advanceUntilIdle()
+
+            // Assert
+            coVerify(exactly = 0) { removeFromQueue(any()) }
+            assertThat(viewModel.shownIds).containsExactly(1L, 2L, 3L, 5L, 4L).inOrder()
+        }
+
+    @Test
+    fun `shows the current queue without telling anything when the move is rejected`() =
+        runTest {
+            // Arrange
+            coEvery { reorderQueue(any()) } returns OperationResult.Failure(DomainError.ReorderMismatch)
+            val viewModel = draggingViewModel()
+            viewModel.onDragMove(place = 0)
+
+            // Act
+            viewModel.onDrop()
+            advanceUntilIdle()
+
+            // Assert
+            assertThat(viewModel.shownIds).containsExactly(1L, 2L, 3L, 4L, 5L).inOrder()
+            viewModel.events.test { expectNoEvents() }
+        }
+
+    @Test
+    fun `moves the track one place and tells where when it is moved by an action`() =
+        runTest {
+            // Arrange
+            queue.emit(tracks(1, 2, 3, 4, 5))
+            val viewModel = observedViewModel()
+
+            // Act
+            viewModel.onMove(3, step = -1)
+            advanceUntilIdle()
+
+            // Assert
+            assertThat(viewModel.shownIds).containsExactly(1L, 3L, 2L, 4L, 5L).inOrder()
+            viewModel.events.test {
+                assertThat(awaitItem()).isEqualTo(QueueUiEvent.TrackMoved(place = 2, total = 5))
+                expectNoEvents()
+            }
+        }
+
+    @Test
+    fun `moves the track two places when the action is chosen twice in a row`() =
+        runTest {
+            // Arrange
+            queue.emit(tracks(1, 3, 2, 4, 5))
+            val viewModel = observedViewModel()
+
+            // Act
+            repeat(2) { viewModel.onMove(3, step = 1) }
+            advanceUntilIdle()
+
+            // Assert
+            assertThat(viewModel.shownIds).containsExactly(1L, 2L, 4L, 3L, 5L).inOrder()
+            viewModel.events.test {
+                assertThat(awaitItem()).isEqualTo(QueueUiEvent.TrackMoved(place = 3, total = 5))
+                assertThat(awaitItem()).isEqualTo(QueueUiEvent.TrackMoved(place = 4, total = 5))
+            }
+        }
+
+    @Test
+    fun `requests nothing when an action would take the track out of the list`() =
+        runTest {
+            // Arrange
+            queue.emit(tracks(1, 2))
+            val viewModel = observedViewModel()
+
+            // Act
+            viewModel.onMove(1, step = -1)
+            viewModel.onMove(2, step = 1)
+            advanceUntilIdle()
+
+            // Assert
+            coVerify(exactly = 0) { reorderQueue(any()) }
         }
 }

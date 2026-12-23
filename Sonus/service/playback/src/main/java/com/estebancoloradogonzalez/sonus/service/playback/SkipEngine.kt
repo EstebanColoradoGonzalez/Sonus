@@ -1,6 +1,7 @@
 package com.estebancoloradogonzalez.sonus.service.playback
 
 import com.estebancoloradogonzalez.sonus.core.domain.model.QueueInsertion
+import com.estebancoloradogonzalez.sonus.core.domain.model.QueueMove
 import com.estebancoloradogonzalez.sonus.core.domain.model.QueueOrder
 import com.estebancoloradogonzalez.sonus.core.domain.model.QueueRemoval
 import com.estebancoloradogonzalez.sonus.core.domain.model.RepeatMode
@@ -11,6 +12,7 @@ import com.estebancoloradogonzalez.sonus.core.domain.model.RepeatMode
  *
  * The engine holds the queue in its original order, and every index refers to it whatever [order] it plays in.
  */
+@Suppress("TooManyFunctions") // One function per operation of the engine.
 interface SkipEngine {
     val currentIndex: Int
 
@@ -72,6 +74,12 @@ interface SkipEngine {
      * one, unless the engine is stopped.
      */
     fun remove(removal: QueueRemoval)
+
+    /**
+     * Takes a track to another place of the queue as [move] says, without playing, pausing or seeking. The current
+     * track keeps being the same one, even if its index changes.
+     */
+    fun move(move: QueueMove)
 
     /** Moves to [index] and prepares it; whether it can be played is reported later as an engine event. */
     fun cue(index: Int)

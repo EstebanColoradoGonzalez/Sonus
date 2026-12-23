@@ -28,6 +28,7 @@ class PlayerUnderTest(
     val shuffles = coordinators.shuffles
     val enqueues = coordinators.enqueues
     val removals = coordinators.removals
+    val reorders = coordinators.reorders
 
     /** The same session with [mode] already on. */
     fun repeating(mode: RepeatMode): PlayerUnderTest = apply { engine.repeatMode = mode }
@@ -139,10 +140,12 @@ fun TestScope.playerUnderTest(
     val skips = TrackSkipCoordinator(engine, session, scope)
     engine.onCued = { cued ->
         val itemCount = engine.itemCount
+        val moveCount = engine.moveCount
         scope.launch {
             delay(PlayerUnderTest.CHECK_MS)
-            // A track added meanwhile may have moved the one that was cued.
-            val current = if (engine.itemCount == itemCount) cued else engine.currentIndex
+            // A track added or moved meanwhile may have changed the position of the one that was cued.
+            val isSameQueue = engine.itemCount == itemCount && engine.moveCount == moveCount
+            val current = if (isSameQueue) cued else engine.currentIndex
             if (current in engine.damaged) {
                 skips.onTrackFailed(current)
             } else {
@@ -164,6 +167,7 @@ fun TestScope.playerUnderTest(
     val queueLock = Mutex()
     val enqueues = TrackEnqueueCoordinator(engine, skips, loadedQueue, session, queueLock)
     val removals = TrackRemovalCoordinator(engine, skips, seeks, loadedQueue, session, queueLock)
-    val coordinators = PlaybackCoordinators(skips, seeks, repeats, shuffles, enqueues, removals)
+    val reorders = TrackReorderCoordinator(engine, skips, seeks, loadedQueue, session, queueLock)
+    val coordinators = PlaybackCoordinators(skips, seeks, repeats, shuffles, enqueues, removals, reorders)
     return PlayerUnderTest(coordinators, stops, engine, repository, random, loadedQueue).apply { sound() }
 }

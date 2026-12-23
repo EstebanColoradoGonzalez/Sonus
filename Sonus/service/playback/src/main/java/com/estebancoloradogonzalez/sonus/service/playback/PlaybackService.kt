@@ -90,7 +90,8 @@ class PlaybackService : MediaSessionService() {
         val queueLock = Mutex()
         val enqueues = TrackEnqueueCoordinator(engine, skips, loadedQueue, session, queueLock)
         val removals = TrackRemovalCoordinator(engine, skips, seeks, loadedQueue, session, queueLock)
-        val coordinators = PlaybackCoordinators(skips, seeks, repeats, shuffles, enqueues, removals)
+        val reorders = TrackReorderCoordinator(engine, skips, seeks, loadedQueue, session, queueLock)
+        val coordinators = PlaybackCoordinators(skips, seeks, repeats, shuffles, enqueues, removals, reorders)
         val closedSessionPlayer = ClosedSessionPlayer(SkipCommandsPlayer(exoPlayer), skips, stops)
         val persistingPlayer = PersistingPlayer(closedSessionPlayer, session, coordinators, scope)
         val publisher =
@@ -122,6 +123,7 @@ class PlaybackService : MediaSessionService() {
                 val command = PlayerCommand.RemoveFromQueue(intent.getLongExtra(EXTRA_QUEUE_ITEM_ID, 0L))
                 changeQueue(intent, startId) { it.removeFromQueue(command) }
             }
+            ACTION_REORDER_QUEUE -> reorderQueue(intent, startId)
             ACTION_SEEK_TO ->
                 sonusPlayer?.seekTo(
                     positionMs = intent.getLongExtra(EXTRA_POSITION_MS, 0L),
@@ -138,6 +140,18 @@ class PlaybackService : MediaSessionService() {
         val mode = EnqueueMode.entries.firstOrNull { it.name == intent.getStringExtra(EXTRA_ENQUEUE_MODE) } ?: return
         val command = PlayerCommand.Enqueue(intent.getLongExtra(EXTRA_TRACK_ID, 0L), mode)
         changeQueue(intent, startId) { it.enqueue(command) }
+    }
+
+    private fun reorderQueue(
+        intent: Intent,
+        startId: Int,
+    ) {
+        val command =
+            PlayerCommand.ReorderQueue(
+                orderedQueueItemIds = intent.getLongArrayExtra(EXTRA_ORDERED_QUEUE_ITEM_IDS)?.toList().orEmpty(),
+                movedQueueItemId = intent.getLongExtra(EXTRA_QUEUE_ITEM_ID, 0L),
+            )
+        changeQueue(intent, startId) { it.reorderQueue(command) }
     }
 
     /** Runs [change] and answers its request. An order without a session may have started the service just for it. */
@@ -233,6 +247,9 @@ class PlaybackService : MediaSessionService() {
         const val ACTION_ENQUEUE = "com.estebancoloradogonzalez.sonus.service.playback.action.ENQUEUE"
         const val ACTION_REMOVE_FROM_QUEUE =
             "com.estebancoloradogonzalez.sonus.service.playback.action.REMOVE_FROM_QUEUE"
+        const val ACTION_REORDER_QUEUE = "com.estebancoloradogonzalez.sonus.service.playback.action.REORDER_QUEUE"
+        const val EXTRA_ORDERED_QUEUE_ITEM_IDS =
+            "com.estebancoloradogonzalez.sonus.service.playback.extra.ORDERED_QUEUE_ITEM_IDS"
         const val EXTRA_QUEUE_ITEM_ID = "com.estebancoloradogonzalez.sonus.service.playback.extra.QUEUE_ITEM_ID"
         const val EXTRA_START_SHUFFLED = "com.estebancoloradogonzalez.sonus.service.playback.extra.START_SHUFFLED"
         const val EXTRA_POSITION_MS = "com.estebancoloradogonzalez.sonus.service.playback.extra.POSITION_MS"

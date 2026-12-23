@@ -1,5 +1,6 @@
 package com.estebancoloradogonzalez.sonus.service.playback
 
+import com.estebancoloradogonzalez.sonus.core.domain.model.QueueMove
 import com.estebancoloradogonzalez.sonus.core.domain.model.QueueRemoval
 import com.estebancoloradogonzalez.sonus.core.domain.model.RepeatMode
 import com.estebancoloradogonzalez.sonus.core.domain.model.SkipDirection
@@ -49,7 +50,7 @@ class TrackSkipCoordinator(
     val isNavigating: Boolean
         get() = burst != null
 
-    /** Positions an ended queue can go on with since a track was added (US-020 RN-06); empty otherwise. */
+    /** Positions an ended queue can go on with since a track was added (US-020) or moved (US-022 RN-06), if any. */
     val followingAfterEnd: List<Int>
         get() = if (closure.canContinue) engine.order.after(displayedPoint.index) else emptyList()
 
@@ -74,7 +75,8 @@ class TrackSkipCoordinator(
 
     /**
      * Applies one skip; a no-op without a queue, or forward once the queue has ended unless all of it repeats or a
-     * track was added since (US-020 RN-06). Closes the session when the queue was emptied (US-021 RN-11).
+     * track was added (US-020 RN-06) or moved (US-022 RN-06) since. Closes the session when the queue was emptied
+     * (US-021 RN-11).
      */
     fun skip(direction: SkipDirection) {
         val active = burst
@@ -146,6 +148,15 @@ class TrackSkipCoordinator(
         protection.onRemoved(removal)
         closure.stoppedAt?.let { point -> removal.relocate(point.index)?.let(closure::relocateStop) }
         burst?.onRemoved(removal, closure.canContinue)
+    }
+
+    /** A track is moved, maybe the current one: every position keeps referring to the same track (US-022 RN-01). */
+    internal fun onMoved(move: QueueMove) {
+        progress.onMoved(move)
+        protection.onMoved(move)
+        closure.stoppedAt?.let { point -> closure.relocateStop(move.relocate(point.index)) }
+        closure.onReordered()
+        burst?.onMoved(move)
     }
 
     /** Only the current track is left, already out of the library: it goes on until it is left (US-021 RN-11). */

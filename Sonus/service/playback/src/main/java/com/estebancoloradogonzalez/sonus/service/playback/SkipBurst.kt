@@ -1,6 +1,7 @@
 package com.estebancoloradogonzalez.sonus.service.playback
 
 import com.estebancoloradogonzalez.sonus.core.domain.model.QueueInsertion
+import com.estebancoloradogonzalez.sonus.core.domain.model.QueueMove
 import com.estebancoloradogonzalez.sonus.core.domain.model.QueueOrder
 import com.estebancoloradogonzalez.sonus.core.domain.model.QueueRemoval
 import com.estebancoloradogonzalez.sonus.core.domain.model.RepeatMode
@@ -46,6 +47,10 @@ internal class SkipBurst(
     private var resolvedSkips = 0
     private var resolvedMode: RepeatMode? = null
     private var resolvedOrder: QueueOrder? = null
+
+    /** How many times a track was moved, which with shuffle off leaves the order of the positions as it was. */
+    private var moves = 0
+    private var resolvedMoves = 0
     private var quietWindow: Job? = null
     private var pendingCheck: PendingCheck? = null
 
@@ -60,10 +65,13 @@ internal class SkipBurst(
 
     /**
      * Whether more taps arrived, or the repeat mode (US-018 RN-07) or the queue (US-019 RN-09, US-020 RN-07,
-     * US-021 RN-09) changed, after the last [awaitResolution].
+     * US-021 RN-09, US-022 RN-07) changed, after the last [awaitResolution].
      */
     val isOutdated: Boolean
-        get() = skips.size > resolvedSkips || engine.repeatMode != resolvedMode || engine.order != resolvedOrder
+        get() = skips.size > resolvedSkips || engine.repeatMode != resolvedMode || isQueueOutdated
+
+    private val isQueueOutdated: Boolean
+        get() = engine.order != resolvedOrder || moves != resolvedMoves
 
     fun add(direction: SkipDirection) {
         skips += direction
@@ -107,6 +115,24 @@ internal class SkipBurst(
         cut = cut?.copy(index = index)
     }
 
+    /** A track was moved, maybe the origin: the taps count over the new order. An ended queue can go on after it. */
+    fun onMoved(move: QueueMove) {
+        moves++
+        val relocated = checks.mapKeys { (index, _) -> move.relocate(index) }
+        checks.clear()
+        checks.putAll(relocated)
+        pendingCheck?.let { check -> check.index = check.index?.let(move::relocate) }
+        val index = move.relocate(origin.index)
+        origin =
+            origin.copy(
+                index = index,
+                canContinue = origin.isQueueEnded,
+                entryFallback = origin.entryFallback?.let(move::relocate),
+            )
+        point = point.copy(index = index)
+        cut = cut?.copy(index = index)
+    }
+
     /** Stops waiting for a track that was removed while it was being checked; the engine must have lost it already. */
     fun releaseRemovedCheck() {
         pendingCheck?.takeIf { it.index == null }?.isPlayable?.complete(false)
@@ -123,8 +149,9 @@ internal class SkipBurst(
             resolvedSkips = skips.size
             resolvedMode = repeatMode
             resolvedOrder = order
+            resolvedMoves = moves
             val known = readKnown()
-            if (engine.order != order) {
+            if (isQueueOutdated) {
                 continue
             }
             val playability = List(order.positions.size) { checks[it] ?: known.getOrNull(it) }
@@ -158,7 +185,7 @@ internal class SkipBurst(
         pendingCheck = check
         engine.cue(index)
         val isPlayable = check.isPlayable.await()
-        // Read after waiting: a track added or removed meanwhile may have moved it.
+        // Read after waiting: a track added, removed or moved meanwhile may have moved it.
         check.index?.let { checks[it] = isPlayable }
     }
 

@@ -65,4 +65,13 @@ sealed interface PlayerCommand {
     data class RemoveFromQueue(
         val queueItemId: Long,
     ) : PlayerCommand
+
+    /**
+     * Moves the place [movedQueueItemId] within the active queue (`TRG-QUEUE-03`), without altering playback.
+     * [orderedQueueItemIds] is the whole queue as it must play, which only differs from the current one in that place.
+     */
+    data class ReorderQueue(
+        val orderedQueueItemIds: List<Long>,
+        val movedQueueItemId: Long,
+    ) : PlayerCommand
 }

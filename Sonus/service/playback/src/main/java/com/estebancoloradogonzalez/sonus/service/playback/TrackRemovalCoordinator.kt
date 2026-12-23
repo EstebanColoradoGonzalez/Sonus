@@ -16,7 +16,7 @@ import kotlinx.coroutines.sync.withLock
  * track that the pure `resolveSuccessor` policy says, so the [SkipEngine] never loses the track it is at nor chooses
  * another by itself. Without tracks left, the session is closed. Confined to the main thread, like the engine.
  *
- * [queueLock] is shared with [TrackEnqueueCoordinator]: the queue changes once at a time.
+ * [queueLock] is shared with [TrackEnqueueCoordinator] and [TrackReorderCoordinator]: the queue changes once at a time.
  */
 class TrackRemovalCoordinator(
     private val engine: SkipEngine,

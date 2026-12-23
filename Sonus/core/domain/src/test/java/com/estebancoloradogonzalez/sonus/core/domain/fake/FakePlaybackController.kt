@@ -43,6 +43,13 @@ class FakePlaybackController : PlaybackController {
     /** What removing a place answers. */
     var removeResult: OperationResult<Unit> = OperationResult.Success(Unit)
 
+    /** Every place moved, in order. */
+    var reordered: List<PlayerCommand.ReorderQueue> = emptyList()
+        private set
+
+    /** What moving a place answers. */
+    var reorderResult: OperationResult<Unit> = OperationResult.Success(Unit)
+
     override suspend fun prepareAndPlay(startShuffled: Boolean) {
         prepareAndPlayCallCount++
         this.startShuffled = startShuffled
@@ -90,6 +97,14 @@ class FakePlaybackController : PlaybackController {
     override suspend fun removeFromQueue(queueItemId: Long): OperationResult<Unit> {
         removed += queueItemId
         return removeResult
+    }
+
+    override suspend fun reorderQueue(
+        orderedQueueItemIds: List<Long>,
+        movedQueueItemId: Long,
+    ): OperationResult<Unit> {
+        reordered += PlayerCommand.ReorderQueue(orderedQueueItemIds, movedQueueItemId)
+        return reorderResult
     }
 
     override fun observeNowPlaying(): Flow<NowPlayingState> = flowOf(NowPlayingState.IDLE)

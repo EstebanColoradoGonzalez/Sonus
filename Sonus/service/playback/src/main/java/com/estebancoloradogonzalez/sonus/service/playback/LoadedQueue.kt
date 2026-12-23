@@ -3,6 +3,7 @@ package com.estebancoloradogonzalez.sonus.service.playback
 import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.ActivePlaybackDao
 import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.ActivePlaybackItem
 import com.estebancoloradogonzalez.sonus.core.domain.model.ContentType
+import com.estebancoloradogonzalez.sonus.core.domain.model.QueueMove
 import com.estebancoloradogonzalez.sonus.core.domain.model.QueueOrder
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackView
 import kotlinx.coroutines.flow.Flow
@@ -11,8 +12,9 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 /**
  * The persisted queue as the engine loaded it, in its original order. The engine knows its tracks by position,
  * but a track purged from the catalog leaves the persisted queue and shifts the ones after it, so positions are
- * matched through the identity of each `QueueItem`. Adding (US-020) or removing (US-021) a track shifts the
- * positions after it too, so whoever waits before using one must take the [entries] first. Main thread only.
+ * matched through the identity of each `QueueItem`. Adding (US-020), removing (US-021) or
+ * moving (US-022) a track shifts other positions too, so whoever waits before using one must take the [entries] first.
+ * Main thread only.
  */
 class LoadedQueue(
     private val activePlaybackDao: ActivePlaybackDao,
@@ -46,6 +48,13 @@ class LoadedQueue(
         val current = entries.orEmpty()
         entries = current.filterIndexed { position, _ -> position != index }
         return current.getOrNull(index)
+    }
+
+    /** The engine takes a track to another position as [move] says. */
+    fun onMoved(move: QueueMove) {
+        val others = entries.orEmpty().toMutableList()
+        val moved = others.removeAt(move.from)
+        entries = others.apply { add(move.to, moved) }
     }
 
     /** The engine is left without a queue. */

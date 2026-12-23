@@ -29,7 +29,7 @@ class FakeSessionRepository(
     var playbackOrder: List<Long>? = null
     var writeCount: Int = 0
 
-    /** `QueueItem` ids in the last original order saved, after adding a track. */
+    /** `QueueItem` ids in the last original order saved, after adding or moving a track. */
     var originalOrder: List<Long>? = null
 
     override suspend fun resumePositionMsFor(trackId: Long): Long = markers[trackId] ?: 0L
@@ -115,6 +115,15 @@ class FakeSessionRepository(
             currentQueueItemId = successorId
             positionMs = successorPositionMs
         }
+    }
+
+    override suspend fun reorderQueue(
+        playbackIds: List<Long>,
+        originalIds: List<Long>,
+    ) {
+        writeCount++
+        playbackOrder = playbackIds
+        originalOrder = originalIds
     }
 
     override fun observeQueue(): Flow<List<QueueTrackView>> = emptyFlow()

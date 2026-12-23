@@ -77,6 +77,18 @@ class ServicePlaybackController
                 }
             }
 
+        override suspend fun reorderQueue(
+            orderedQueueItemIds: List<Long>,
+            movedQueueItemId: Long,
+        ): OperationResult<Unit> =
+            queueRequests.request { requestId ->
+                context.sendOrder(PlaybackService.ACTION_REORDER_QUEUE) {
+                    putExtra(PlaybackService.EXTRA_ORDERED_QUEUE_ITEM_IDS, orderedQueueItemIds.toLongArray())
+                    putExtra(PlaybackService.EXTRA_QUEUE_ITEM_ID, movedQueueItemId)
+                    putExtra(PlaybackService.EXTRA_REQUEST_ID, requestId)
+                }
+            }
+
         override fun observeNowPlaying(): Flow<NowPlayingState> = nowPlayingBus.state
     }
 

@@ -101,10 +101,34 @@ interface QueueDao {
         return true
     }
 
+    /**
+     * Rewrites both orders without gaps (`[F-8]`): [playbackIds] lists the queue as it plays and [originalIds] in its
+     * original order. The ids no longer in the queue are ignored. Writes nothing when there are rows they do not list,
+     * because the queue was replaced.
+     */
+    @Transaction
+    suspend fun reorder(
+        playbackIds: List<Long>,
+        originalIds: List<Long>,
+    ) {
+        val saved = getAllByPlaybackOrder().associateBy { it.id }
+        if (!playbackIds.toSet().containsAll(saved.keys)) {
+            return
+        }
+        val playbackPositions =
+            playbackIds.filter(saved::containsKey).withIndex().associate { (position, id) -> id to position }
+        releaseAllPositions()
+        updateAll(
+            originalIds.mapNotNull(saved::get).mapIndexed { position, row ->
+                row.copy(originalPosition = position, playbackPosition = playbackPositions.getValue(row.id))
+            },
+        )
+    }
+
     @Query("DELETE FROM queue_item WHERE id = :id")
     suspend fun delete(id: Long): Int
 
-    /** Moves every row to negative positions, which none keeps outside [enqueue] and [remove]: both are unique. */
+    /** Moves every row to negative positions, which none keeps outside a transaction: both are unique. */
     @Query(
         "UPDATE queue_item SET originalPosition = -1 - originalPosition, playbackPosition = -1 - playbackPosition",
     )

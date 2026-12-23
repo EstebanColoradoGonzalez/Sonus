@@ -111,6 +111,41 @@ class QueueOrderTest {
         assertThat(relocated).containsExactly(0, null, 1).inOrder()
     }
 
+    @Test
+    fun `moves the track in the original order when shuffle is off`() {
+        // Arrange
+        val order = QueueOrder.sequential(5)
+
+        // Act
+        val moves =
+            listOf(
+                order.moving(index = 4, successor = 2, isShuffled = false),
+                order.moving(index = 1, successor = 4, isShuffled = false),
+                order.moving(index = 2, successor = null, isShuffled = false),
+            )
+
+        // Assert
+        assertThat(moves)
+            .containsExactly(QueueMove(4, 2, order), QueueMove(1, 3, order), QueueMove(2, 4, order))
+            .inOrder()
+        assertThat(moves.map { move -> (0..4).map(move::relocate) })
+            .containsExactly(listOf(0, 1, 3, 4, 2), listOf(0, 3, 1, 2, 4), listOf(0, 1, 4, 2, 3))
+            .inOrder()
+    }
+
+    @Test
+    fun `moves the track only in the order it plays when shuffle is on`() {
+        // Arrange
+        val order = QueueOrder(listOf(2, 4, 0, 3, 1))
+
+        // Act
+        val move = order.moving(index = 1, successor = 0, isShuffled = true)
+
+        // Assert
+        assertThat(move.order.positions).containsExactly(2, 4, 1, 0, 3).inOrder()
+        assertThat((0..4).map(move::relocate)).containsExactly(0, 1, 2, 3, 4).inOrder()
+    }
+
     private companion object {
         const val SEED = 19
     }

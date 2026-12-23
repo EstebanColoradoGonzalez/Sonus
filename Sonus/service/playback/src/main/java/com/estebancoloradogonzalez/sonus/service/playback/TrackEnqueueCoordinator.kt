@@ -12,7 +12,7 @@ import kotlinx.coroutines.sync.withLock
  * `QueueOrder.inserting` policy, adds them to the [SkipEngine] without altering what is playing and persists them
  * right away through [SessionPersistenceCoordinator]. Confined to the main thread, like the engine.
  *
- * [queueLock] is shared with [TrackRemovalCoordinator]: the queue changes once at a time.
+ * [queueLock] is shared with [TrackRemovalCoordinator] and [TrackReorderCoordinator]: the queue changes once at a time.
  */
 class TrackEnqueueCoordinator(
     private val engine: SkipEngine,

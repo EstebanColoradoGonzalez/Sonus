@@ -47,7 +47,6 @@ Las épicas siguen el orden cronológico de la relación del Oyente con su bibli
 - **[US-010]** Explorar y filtrar el catálogo por dimensiones taxonómicas -> `./US-010_navegacion_taxonomica/historia.md` | **Estado:** `Lista para Revisión`
 - **[US-011]** Buscar mediante filtro textual local -> `./US-011_filtro_textual/historia.md` | **Estado:** `Lista para Revisión`
 - **[US-012]** Ordenar la vista del catálogo -> `./US-012_ordenamiento_catalogo/historia.md` | **Estado:** `Lista para Revisión`
-- **[US-040]** Mostrar la carátula de las pistas (biblioteca, mini-reproductor y pantalla completa) -> `./US-040_mostrar_caratula.md` | **Estado:** `Todo`
 
 ### [EPIC-04] Continuidad del Sonido (Motor de Reproducción)
 
@@ -60,7 +59,7 @@ Las épicas siguen el orden cronológico de la relación del Oyente con su bibli
 - **[US-019]** Alternar el modo aleatorio reversible (shuffle) -> `./US-019-modo-aleatorio-reversible/historia.md` | **Estado:** `Lista para Revisión`
 - **[US-020]** Encolar pistas (reproducir a continuación / añadir al final) -> `./US-020-encolar-pistas/historia.md` | **Estado:** `Lista para Revisión`
 - **[US-021]** Remover una pista de la cola activa -> `./US-021-remover-pista-cola/historia.md` | **Estado:** `Lista para Revisión`
-- **[US-022]** Reordenar la cola activa -> `./US-022_reordenar_cola.md` | **Estado:** `Todo`
+- **[US-022]** Reordenar la cola activa -> `./US-022-reordenar-cola/historia.md` | **Estado:** `Lista para Revisión`
 - **[US-023]** Observar el estado de reproducción (mini-reproductor y pantalla completa) -> `./US-023-mini-reproductor/historia.md` | **Estado:** `Borrador (PO)`
 - **[US-024]** Reanudar podcasts desde su marcador de progreso -> `./US-024_reanudacion_podcast.md` | **Estado:** `Todo`
 
@@ -87,6 +86,10 @@ Las épicas siguen el orden cronológico de la relación del Oyente con su bibli
 ### [EPIC-07] Preferencias y Gobierno del Sistema
 
 - **[US-039]** Fijar la preferencia de tema visual (SYSTEM / LIGHT / DARK) -> `./US-039_preferencia_tema.md` | **Estado:** `Todo`
+
+### [EPIC-08] Estabilización
+
+- **[US-040]** Mostrar la carátula de las pistas (biblioteca, mini-reproductor y pantalla completa) -> `./US-040_mostrar_caratula.md` | **Estado:** `Todo`
 
 ## 3. Restricciones Transversales (RNF Implícitos)
 

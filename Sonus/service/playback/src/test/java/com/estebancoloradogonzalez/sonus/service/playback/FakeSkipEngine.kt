@@ -1,6 +1,7 @@
 package com.estebancoloradogonzalez.sonus.service.playback
 
 import com.estebancoloradogonzalez.sonus.core.domain.model.QueueInsertion
+import com.estebancoloradogonzalez.sonus.core.domain.model.QueueMove
 import com.estebancoloradogonzalez.sonus.core.domain.model.QueueOrder
 import com.estebancoloradogonzalez.sonus.core.domain.model.QueueRemoval
 import com.estebancoloradogonzalez.sonus.core.domain.model.RepeatMode
@@ -40,6 +41,10 @@ class FakeSkipEngine(
     var inserted: List<String> = emptyList()
         private set
 
+    /** How many times a track was moved. */
+    var moveCount: Int = 0
+        private set
+
     /** Every position moved to within a track. */
     var sought: List<Long> = emptyList()
         private set
@@ -74,6 +79,13 @@ class FakeSkipEngine(
         currentIndex = removal.relocate(currentIndex) ?: currentIndex
         damaged = damaged.mapNotNull(removal::relocate).toSet()
         shuffledOrder = shuffledOrder?.let { removal.order }
+    }
+
+    override fun move(move: QueueMove) {
+        moveCount++
+        currentIndex = move.relocate(currentIndex)
+        damaged = damaged.map(move::relocate).toSet()
+        shuffledOrder = shuffledOrder?.let { move.order }
     }
 
     override fun clear() {

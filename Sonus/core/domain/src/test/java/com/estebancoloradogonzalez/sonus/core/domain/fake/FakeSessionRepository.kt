@@ -100,5 +100,11 @@ class FakeSessionRepository(
         podcastMarker: ResumeMarker?,
     ) = Unit
 
+    /** Not used by the use cases: the engine saves what is moved. */
+    override suspend fun reorderQueue(
+        playbackIds: List<Long>,
+        originalIds: List<Long>,
+    ) = Unit
+
     override fun observeQueue(): Flow<List<QueueTrackView>> = flowOf(queue)
 }

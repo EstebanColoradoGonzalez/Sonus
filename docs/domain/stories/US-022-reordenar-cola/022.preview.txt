@@ -1,0 +1,78 @@
+PROTOTIPO: propuesta pendiente de validación con diseño
+
+HU #022: Reordenar la cola activa
+Plataforma: móvil
+
+1. COLA: control "≡" en cada fila
+
++------------------------------------------+
+|  ‹  Cola                                 |
++------------------------------------------+
+|  ≡  Lamento Boliviano              [ ✕ ] |
+|     Enanitos Verdes                      |
+|------------------------------------------|
+|##≡##Mi Primer Día Sin Ti###########[ ✕ ]#|
+|#####Enanitos Verdes · Pista actual#######|
+|------------------------------------------|
+|  ≡  Eterna Soledad                 [ ✕ ] |
+|     Enanitos Verdes                      |
+|------------------------------------------|
+|  ≡  Maqueta 1                      [ ✕ ] |
+|     Sin artista · No reproducible        |
+|------------------------------------------|
+|  ≡  Big Bang                       [ ✕ ] |
+|     Enanitos Verdes                      |
++------------------------------------------+
+
+  Lector de pantalla, en "Eterna Soledad": acciones "Subir" y "Bajar"
+
+2. ARRASTRANDO "Big Bang": la fila sigue al dedo y las demás se apartan
+
++------------------------------------------+
+|  ‹  Cola                                 |
++------------------------------------------+
+|  ≡  Lamento Boliviano              [ ✕ ] |
+|     Enanitos Verdes                      |
+|------------------------------------------|
+|##≡##Mi Primer Día Sin Ti###########[ ✕ ]#|
+|#####Enanitos Verdes · Pista actual#######|
+| +======================================+ |
+| | ≡  Big Bang                    [ ✕ ] | |
+| |    Enanitos Verdes                   | |
+| +======================================+ |
+|  ≡  Eterna Soledad                 [ ✕ ] |
+|     Enanitos Verdes                      |
+|------------------------------------------|
+|  ≡  Maqueta 1                      [ ✕ ] |
+|     Sin artista · No reproducible        |
++------------------------------------------+
+
+3. AL SOLTAR: orden nuevo, sin aviso. Sigue sonando la misma pista
+
++------------------------------------------+
+|  ‹  Cola                                 |
++------------------------------------------+
+|  ≡  Lamento Boliviano              [ ✕ ] |
+|     Enanitos Verdes                      |
+|------------------------------------------|
+|##≡##Mi Primer Día Sin Ti###########[ ✕ ]#|
+|#####Enanitos Verdes · Pista actual#######|
+|------------------------------------------|
+|  ≡  Big Bang                       [ ✕ ] |
+|     Enanitos Verdes                      |
+|------------------------------------------|
+|  ≡  Eterna Soledad                 [ ✕ ] |
+|     Enanitos Verdes                      |
+|------------------------------------------|
+|  ≡  Maqueta 1                      [ ✕ ] |
+|     Sin artista · No reproducible        |
++------------------------------------------+
+
+4. UNA SOLA PISTA: sin "≡"
+
++------------------------------------------+
+|  ‹  Cola                                 |
++------------------------------------------+
+|##Mi Primer Día Sin Ti##############[ ✕ ]#|
+|##Enanitos Verdes · Pista actual##########|
++------------------------------------------+
