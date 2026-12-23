@@ -1,5 +1,6 @@
 package com.estebancoloradogonzalez.sonus.service.playback
 
+import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -15,17 +16,14 @@ import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.ActivePlaybackDao
 import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.PlaybackStateDao
-import com.estebancoloradogonzalez.sonus.core.domain.command.PlayerCommand
-import com.estebancoloradogonzalez.sonus.core.domain.error.DomainError
-import com.estebancoloradogonzalez.sonus.core.domain.model.EnqueueMode
 import com.estebancoloradogonzalez.sonus.core.domain.model.NowPlayingState
 import com.estebancoloradogonzalez.sonus.core.domain.port.SessionRepository
-import com.estebancoloradogonzalez.sonus.core.domain.result.OperationResult
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import javax.inject.Inject
@@ -34,7 +32,8 @@ import kotlin.random.Random
 /**
  * Foreground `mediaPlayback` host of the Playback Engine (blueprint C-02, ADR-007). A Media3
  * [MediaSessionService]: it owns the [ExoPlayer] and publishes a [MediaSession] so the engine survives
- * the UI ([RNF-04]) and Media3 manages the persistent transport notification ([RF-13]). Audio focus
+ * the UI ([RNF-04]) and Media3 manages the persistent transport notification ([RF-13]), which
+ * [PlaybackNotificationManager] configures and [NotificationPolicy] holds back when it must not change. Audio focus
  * and becoming-noisy are handled by ExoPlayer's built-ins ([RF-10]/[RF-11] baseline; full ducking is
  * US-014+). On [ACTION_PLAY_CURRENT] it hydrates and plays the persisted session (`TRG-PLAY-01`).
  */
@@ -58,14 +57,25 @@ class PlaybackService : MediaSessionService() {
     @Inject
     lateinit var random: Random
 
+    @Inject
+    lateinit var notifications: PlaybackNotificationManager
+
+    @Inject
+    lateinit var playerIntentProvider: PlayerIntentProvider
+
     private val scope = CoroutineScope(Dispatchers.Main.immediate + SupervisorJob())
     private var mediaSession: MediaSession? = null
     private var sonusPlayer: SonusPlayer? = null
-    private var closure: SessionClosure? = null
+    private var skips: TrackSkipCoordinator? = null
+    private var notificationPolicy: NotificationPolicy? = null
+    private var orders: PlaybackOrders? = null
+    private var foregroundPromise: ForegroundPromise? = null
     private var isKeptAlive = false
 
+    @OptIn(UnstableApi::class)
     override fun onCreate() {
         super.onCreate()
+        setMediaNotificationProvider(notifications.createProvider())
         val audioAttributes =
             AudioAttributes.Builder()
                 .setUsage(C.USAGE_MEDIA)
@@ -76,6 +86,8 @@ class PlaybackService : MediaSessionService() {
             ExoPlayer.Builder(this)
                 .setAudioAttributes(audioAttributes, true)
                 .setHandleAudioBecomingNoisy(true)
+                // Keeps the processor awake only while a track sounds or is being prepared (US-025 RN-01).
+                .setWakeMode(C.WAKE_MODE_LOCAL)
                 .build()
         // Wrap the engine so every transport order from any surface (C1 or C3 media buttons routed by the
         // MediaSession) goes through a single point (`TRG-PLAY-02` to `08`, §5.1).
@@ -97,9 +109,43 @@ class PlaybackService : MediaSessionService() {
         val persistingPlayer = PersistingPlayer(closedSessionPlayer, session, coordinators, scope)
         val publisher =
             NowPlayingPublisher(persistingPlayer, loadedQueue, nowPlayingBus, skips, seeks, scope)
-        sonusPlayer = SonusPlayer(persistingPlayer, loadedQueue, playbackStateDao, publisher, coordinators)
-        closure = skips.closure
-        mediaSession = MediaSession.Builder(this, persistingPlayer).build()
+        val sonusPlayer = SonusPlayer(persistingPlayer, loadedQueue, playbackStateDao, publisher, coordinators)
+        this.sonusPlayer = sonusPlayer
+        orders = PlaybackOrders(sonusPlayer, queueRequests, scope, onStop = ::stopSelf)
+        this.skips = skips
+        val policy = NotificationPolicy(skips)
+        notificationPolicy = policy
+        foregroundPromise = ForegroundPromise(this, notifications, policy, scope)
+        startSession(LibraryMetadataPlayer(persistingPlayer))
+    }
+
+    @OptIn(UnstableApi::class)
+    private fun startSession(player: LibraryMetadataPlayer) {
+        val openPlayer =
+            PendingIntent.getActivity(
+                this,
+                0,
+                playerIntentProvider.openPlayer(),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+        val session = MediaSession.Builder(this, player).setSessionActivity(openPlayer).build()
+        mediaSession = session
+        // Media3 only manages the notification and the foreground of the sessions it knows, and no controller binds
+        // here.
+        addSession(session)
+        val noTitle = getString(R.string.playback_no_title)
+        val noArtist = getString(R.string.playback_no_artist)
+        scope.launch {
+            nowPlayingBus.state.collect { player.show(it.toSessionTrack(noTitle, noArtist)) }
+        }
+        scope.launch {
+            nowPlayingBus.state.distinctUntilChangedBy { it.status }.collect {
+                // An update held back meanwhile may have been the last event of an engine that is now idle.
+                if (player.playbackState == Player.STATE_IDLE) {
+                    onUpdateNotification(session, startInForegroundRequired = false)
+                }
+            }
+        }
     }
 
     override fun onStartCommand(
@@ -107,71 +153,25 @@ class PlaybackService : MediaSessionService() {
         flags: Int,
         startId: Int,
     ): Int {
-        when (intent?.action) {
-            ACTION_PLAY_CURRENT -> {
-                keepAlive()
-                val startShuffled = intent.getBooleanExtra(EXTRA_START_SHUFFLED, false)
-                scope.launch { sonusPlayer?.prepareAndPlayCurrentSession(startShuffled) }
+        val player = mediaSession?.player
+        when {
+            intent?.action != Intent.ACTION_MEDIA_BUTTON -> {
+                if (intent?.action == ACTION_PLAY_CURRENT) {
+                    keepAlive()
+                }
+                intent?.let { orders?.follow(it, startId) }
             }
-            ACTION_TOGGLE_PLAY_PAUSE -> sonusPlayer?.togglePlayPause()
-            ACTION_SKIP_TO_NEXT -> sonusPlayer?.skipToNext()
-            ACTION_SKIP_TO_PREVIOUS -> sonusPlayer?.skipToPrevious()
-            ACTION_STOP -> sonusPlayer?.stop()
-            ACTION_CYCLE_REPEAT_MODE -> sonusPlayer?.cycleRepeatMode()
-            ACTION_TOGGLE_SHUFFLE -> sonusPlayer?.toggleShuffle()
-            ACTION_SAVE_LISTENING_POINT -> changeQueue(intent, startId) { it.saveListeningPoint() }
-            ACTION_ENQUEUE -> enqueue(intent, startId)
-            ACTION_REMOVE_FROM_QUEUE -> {
-                val command = PlayerCommand.RemoveFromQueue(intent.getLongExtra(EXTRA_QUEUE_ITEM_ID, 0L))
-                changeQueue(intent, startId) { it.removeFromQueue(command) }
-            }
-            ACTION_REORDER_QUEUE -> reorderQueue(intent, startId)
-            ACTION_SEEK_TO ->
-                sonusPlayer?.seekTo(
-                    positionMs = intent.getLongExtra(EXTRA_POSITION_MS, 0L),
-                    playthroughId = intent.getLongExtra(EXTRA_PLAYTHROUGH_ID, 0L),
-                )
-        }
-        return super.onStartCommand(intent, flags, startId)
-    }
-
-    private fun enqueue(
-        intent: Intent,
-        startId: Int,
-    ) {
-        val mode = EnqueueMode.entries.firstOrNull { it.name == intent.getStringExtra(EXTRA_ENQUEUE_MODE) } ?: return
-        val command = PlayerCommand.Enqueue(intent.getLongExtra(EXTRA_TRACK_ID, 0L), mode)
-        changeQueue(intent, startId) { it.enqueue(command) }
-    }
-
-    private fun reorderQueue(
-        intent: Intent,
-        startId: Int,
-    ) {
-        val command =
-            PlayerCommand.ReorderQueue(
-                orderedQueueItemIds = intent.getLongArrayExtra(EXTRA_ORDERED_QUEUE_ITEM_IDS)?.toList().orEmpty(),
-                movedQueueItemId = intent.getLongExtra(EXTRA_QUEUE_ITEM_ID, 0L),
-            )
-        changeQueue(intent, startId) { it.reorderQueue(command) }
-    }
-
-    /**
-     * Runs [change], or what must precede it, and answers its request. An order without a session may have started the
-     * service just for it.
-     */
-    private fun changeQueue(
-        intent: Intent,
-        startId: Int,
-        change: suspend (SonusPlayer) -> OperationResult<Unit>,
-    ) {
-        scope.launch {
-            val result = sonusPlayer?.let { change(it) } ?: OperationResult.Failure(DomainError.NoActiveSession)
-            queueRequests.complete(intent.getLongExtra(EXTRA_REQUEST_ID, 0L), result)
-            if (result == OperationResult.Failure(DomainError.NoActiveSession)) {
+            player == null || player.mediaItemCount == 0 -> {
+                // A button of a session that is gone, because the system closed the app (US-025 Scenario 8).
+                foregroundPromise?.dismissControls()
                 stopSelf(startId)
+                return START_NOT_STICKY
             }
+            else -> foregroundPromise?.keep(player)
         }
+        super.onStartCommand(intent, flags, startId)
+        // The system must not start it again by itself: there would be nothing to play (US-025 RN-07).
+        return START_NOT_STICKY
     }
 
     /**
@@ -186,26 +186,31 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
-    /** Once the app is dismissed only ongoing playback keeps the service, as Media3 does by default. */
+    /**
+     * Once the app is dismissed only a track that sounds or is about to keeps the service (US-025 Scenario 9). Media3
+     * would look at the foreground instead, where a stopped session being resumed is not yet.
+     */
     override fun onTaskRemoved(rootIntent: Intent?) {
         if (isKeptAlive) {
             unbindService(SelfConnection)
             isKeptAlive = false
         }
-        super.onTaskRemoved(rootIntent)
+        if (skips?.isPlaybackExpected != true) {
+            stopSelf()
+        }
     }
 
-    /**
-     * Media3 shows the notification whenever the engine is not idle, but a stopped session checks tracks in
-     * silence before resuming: until one is about to play, the controls stay withdrawn (US-017 RN-02).
-     */
+    /** Media3 shows the notification whenever the engine is not idle; [NotificationPolicy] knows when it must wait. */
     @OptIn(UnstableApi::class)
     override fun onUpdateNotification(
         session: MediaSession,
         startInForegroundRequired: Boolean,
     ) {
         val isIdle = session.player.playbackState == Player.STATE_IDLE
-        if (isIdle || closure?.areControlsWithdrawn != true) {
+        if (notificationPolicy?.allowsUpdate(isIdle) != false) {
+            if (startInForegroundRequired) {
+                foregroundPromise?.onForeground()
+            }
             super.onUpdateNotification(session, startInForegroundRequired)
         }
     }
@@ -217,10 +222,12 @@ class PlaybackService : MediaSessionService() {
         mediaSession = null
         sonusPlayer?.release()
         sonusPlayer = null
+        orders = null
         scope.cancel()
         // The session is gone with the engine: the surfaces must not offer controls that no longer work.
         nowPlayingBus.update(NowPlayingState.IDLE)
         queueRequests.abandonAll()
+        notifications.withdraw()
         super.onDestroy()
     }
 

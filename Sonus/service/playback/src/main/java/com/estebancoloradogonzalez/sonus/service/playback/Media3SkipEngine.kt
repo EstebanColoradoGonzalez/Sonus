@@ -128,9 +128,17 @@ class Media3SkipEngine(
         restoreSound()
     }
 
-    override fun finish(index: Int) {
+    override fun finish(
+        index: Int,
+        isPrepared: Boolean,
+    ) {
         player.playWhenReady = false
-        moveTo(index, positionMs = 0L)
+        if (isPrepared) {
+            moveTo(index, positionMs = 0L)
+        } else {
+            player.stop()
+            player.seekTo(index, 0L)
+        }
         restoreSound()
     }
 

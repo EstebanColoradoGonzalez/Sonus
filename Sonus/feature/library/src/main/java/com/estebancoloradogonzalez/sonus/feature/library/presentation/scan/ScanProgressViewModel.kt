@@ -3,6 +3,7 @@ package com.estebancoloradogonzalez.sonus.feature.library.presentation.scan
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.estebancoloradogonzalez.sonus.core.domain.model.ScanState
+import com.estebancoloradogonzalez.sonus.core.domain.usecase.DismissScanResultUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.ObserveScanStateUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.RescanLibraryUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -21,7 +22,8 @@ import javax.inject.Inject
  *
  * The scan-state channel retains its terminal value (`Finished`/`Aborted` are not reset to `Idle`),
  * so a [ScanProgressCommand.Dismiss] latches [dismissed] to hide the terminal overlay; the latch is
- * released when a fresh `Scanning` arrives, so a later scan presents the overlay again (AC2).
+ * released when a fresh `Scanning` arrives, so a later scan presents the overlay again (AC2). The terminal value is
+ * also discarded, so another instance of this view model does not present it again (US-025).
  */
 @HiltViewModel
 class ScanProgressViewModel
@@ -29,6 +31,7 @@ class ScanProgressViewModel
     constructor(
         observeScanState: ObserveScanStateUseCase,
         private val rescanLibrary: RescanLibraryUseCase,
+        private val dismissScanResult: DismissScanResultUseCase,
     ) : ViewModel() {
         private val _uiState = MutableStateFlow(ScanProgressUiState())
         val uiState: StateFlow<ScanProgressUiState> = _uiState.asStateFlow()
@@ -56,6 +59,7 @@ class ScanProgressViewModel
         private fun dismiss() {
             dismissed = true
             _uiState.update { it.copy(phase = ScanProgressPhase.HIDDEN) }
+            viewModelScope.launch { dismissScanResult() }
         }
 
         private fun reduce(state: ScanState) {

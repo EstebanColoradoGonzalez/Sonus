@@ -1,0 +1,54 @@
+PROTOTIPO: propuesta pendiente de validación con diseño
+
+HU #025: Servicio en primer plano y notificación persistente
+Plataforma: móvil. Android dibuja la notificación: la disposición
+real cambia según la versión y el fabricante.
+
+1. NOTIFICACIÓN CON UNA PISTA SONANDO
+
++------------------------------------------+
+| (S) Sonus                                |  <- icono de Sonus
+|                                +-------+ |
+|  Mi Primer Día Sin Ti          |carátu-| |  <- solo si el archivo
+|  Enanitos Verdes               |  la   | |     la incluye
+|                                +-------+ |
+|  1:14 =======o------------------- 4:05   |  <- botones y barra
+|            [|<]   ( || )   [>|]          |     actuales (US-026)
++------------------------------------------+
+
+  Tocar fuera de los botones abre la reproducción completa.
+
+2. EN PAUSA
+
++------------------------------------------+
+| (S) Sonus                                |
+|  Mi Primer Día Sin Ti                    |
+|  Enanitos Verdes                         |
+|  1:14 =======o------------------- 4:05   |
+|            [|<]   ( |> )   [>|]          |
++------------------------------------------+
+
+  Se puede descartar deslizándola: equivale a detener.
+
+3. PISTA SIN DATOS NI CARÁTULA
+
++------------------------------------------+
+| (S) Sonus                                |
+|  Sin título                              |
+|  Sin artista                             |
+|            [|<]   ( || )   [>|]          |
++------------------------------------------+
+
+4. AL TOCAR LA NOTIFICACIÓN
+
+  Otra aplicación --toque--> Reproducción completa
+                                   |
+                                 atrás
+                                   v
+                  Biblioteca, o la pantalla anterior de Sonus
+
+5. AJUSTES DE ANDROID > NOTIFICACIONES DE SONUS
+
++------------------------------------------+
+|  Reproducción                     [ON]   |
++------------------------------------------+

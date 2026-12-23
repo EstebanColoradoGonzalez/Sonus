@@ -25,6 +25,8 @@ python .claude/skills/sonus-herramientas/scripts/<script>.py
 
 - **Confía en el resultado:** el código de salida es 0 solo si todo pasó. No repitas Gradle a mano, ni filtres la salida con `head` o `grep`, ni releas el registro completo. Si el resumen no basta, busca en el registro que indica.
 - **Lanza `verificar.py` en segundo plano.** Mientras corre, no edites código: el resultado no valdría y el script lo rechaza. Sí puedes escribir documentos.
+- **Tarda entre 1 y 2 minutos (`rapido`), y entre 2 y 6 (`completo`, según lo que haya que recompilar).** Se detiene solo si pasa de 6 (`rapido`) o 10 (`completo`), y una prueba que no termina falla a los 60 s con su nombre. Si se detiene, busca la causa; no lo repitas ni subas el límite. No lo ejecutes con el emulador encendido: tarda el triple.
+- **Antes de lanzarlo, deja `revisar.py` sin hallazgos:** tarda segundos y evita una ejecución perdida.
 - **Corrige todos los fallos del resumen antes de repetir.** Una ejecución los muestra juntos.
 - **`cerrar.py` se niega** si hay tareas sin marcar, huecos en `dev-record.md` o código sin verificar. Resuelve la causa; no edites los archivos a mano para evitarlo.
 - **Lo que no hacen:** no juzgan el diseño, no ejecutan pruebas instrumentadas ni prueban en un dispositivo, y no actualizan `docs/architecture/`.

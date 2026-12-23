@@ -25,9 +25,18 @@ class QueueProgress {
     var registeredIndex: Int? = null
         private set
 
+    /** Whether any track of this queue could be played since it was loaded (US-025 RN-02). */
+    var hasPlayed = false
+        private set
+
+    /** The run of a track is over and the one that follows has not proved to be playable yet (US-025 Scenario 4). */
+    var isBetweenRuns = false
+        private set
+
     /** A new queue replaces the active one, starting at [index]. */
     fun onLoaded(index: Int) {
         lastReadyIndex = null
+        hasPlayed = false
         onStarted(index)
     }
 
@@ -40,6 +49,7 @@ class QueueProgress {
         followsFailure: Boolean = false,
     ) {
         registeredIndex = index
+        isBetweenRuns = false
         if (!followsFailure) {
             failedIndexes = emptySet()
         }
@@ -49,6 +59,8 @@ class QueueProgress {
     /** The track at [index] can be played. Returns whether it is a new run, still to be registered. */
     fun onReady(index: Int): Boolean {
         lastReadyIndex = index
+        hasPlayed = true
+        isBetweenRuns = false
         val isNewRun = index != registeredIndex
         if (isNewRun) {
             registeredIndex = index
@@ -60,12 +72,14 @@ class QueueProgress {
     /** The current track reached its end: whatever follows is a new run, even of the same track (RN-06). */
     fun onFinished() {
         registeredIndex = null
+        isBetweenRuns = true
         failedIndexes = emptySet()
     }
 
     /** The track at [index] failed, whether or not it had started to sound. */
     fun onFailed(index: Int) {
         registeredIndex = null
+        isBetweenRuns = true
         failedIndexes += index
     }
 

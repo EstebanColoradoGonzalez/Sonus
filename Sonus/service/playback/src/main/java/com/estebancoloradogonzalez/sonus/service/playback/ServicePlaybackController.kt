@@ -2,7 +2,6 @@ package com.estebancoloradogonzalez.sonus.service.playback
 
 import android.content.Context
 import android.content.Intent
-import androidx.core.content.ContextCompat
 import com.estebancoloradogonzalez.sonus.core.domain.model.EnqueueMode
 import com.estebancoloradogonzalez.sonus.core.domain.model.NowPlayingState
 import com.estebancoloradogonzalez.sonus.core.domain.model.PlaybackStatus
@@ -16,7 +15,7 @@ import javax.inject.Singleton
 /**
  * Service-host adapter for the domain [PlaybackController] port (blueprint §3 C-02, [RF-07]). Not a
  * data-layer repository (so it does not carry the `Impl` suffix, coding-standards §2.3): it is the
- * bridge that starts the Foreground [PlaybackService] — which hydrates and plays the already-persisted
+ * bridge that starts the [PlaybackService] — which hydrates and plays the already-persisted
  * session (`TRG-PLAY-01`) — and exposes the process-wide [NowPlayingBus] as the now-playing stream
  * (`TRG-OBS-01`).
  */
@@ -29,14 +28,10 @@ class ServicePlaybackController
         private val nowPlayingBus: NowPlayingBus,
         private val queueRequests: QueueRequests,
     ) : PlaybackController {
-        override suspend fun prepareAndPlay(startShuffled: Boolean) {
-            val intent =
-                Intent(context, PlaybackService::class.java).apply {
-                    action = PlaybackService.ACTION_PLAY_CURRENT
-                    putExtra(PlaybackService.EXTRA_START_SHUFFLED, startShuffled)
-                }
-            ContextCompat.startForegroundService(context, intent)
-        }
+        override suspend fun prepareAndPlay(startShuffled: Boolean) =
+            context.sendOrder(PlaybackService.ACTION_PLAY_CURRENT) {
+                putExtra(PlaybackService.EXTRA_START_SHUFFLED, startShuffled)
+            }
 
         /** Without a session there is nothing to save, and the order would start the service just for it. */
         override suspend fun saveListeningPoint() {
@@ -105,9 +100,9 @@ class ServicePlaybackController
     }
 
 /**
- * Uses a plain start: an order may end the queue or do nothing, and then the service never becomes
- * foreground, which `startForegroundService` would punish by crashing the app. It is allowed because
- * the order only comes from a visible screen; Media3 promotes the service when it plays.
+ * Uses a plain start: an order may end the queue, find no track to play or do nothing, and then the service never
+ * becomes foreground, which `startForegroundService` would punish by closing the app. It is allowed because the order
+ * only comes from a visible screen; Media3 promotes the service when it plays.
  */
 private fun Context.sendOrder(
     orderAction: String,

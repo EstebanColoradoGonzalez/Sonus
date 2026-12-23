@@ -103,8 +103,14 @@ interface SkipEngine {
      */
     fun stop()
 
-    /** Stops playback with sound restored, leaving the engine at the start of [index]. */
-    fun finish(index: Int)
+    /**
+     * Stops playback with sound restored, leaving the engine at the start of [index]. Unless [isPrepared], it stays
+     * idle there, without opening the file.
+     */
+    fun finish(
+        index: Int,
+        isPrepared: Boolean = true,
+    )
 
     /** Stops with sound restored and drops the whole queue. The repeat mode and shuffle stay as they are. */
     fun clear()

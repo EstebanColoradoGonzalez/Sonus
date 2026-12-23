@@ -75,6 +75,14 @@ class PlayerUnderTest(
         }
     }
 
+    /** The Listener plays another queue as long as this one, from its first track, which is being prepared. */
+    fun loadAnotherQueue(damaged: Set<Int>) {
+        engine.damaged = damaged
+        skips.onSessionLoaded(startIndex = 0, savedRepeatMode = RepeatMode.OFF)
+        engine.isPlaying = true
+        engine.cue(index = 0)
+    }
+
     /** The current track fails while it is sounding. */
     fun failTrack() = skips.onTrackFailed(engine.currentIndex)
 

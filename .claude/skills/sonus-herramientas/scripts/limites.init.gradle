@@ -1,0 +1,13 @@
+// Limits for the tests run by verificar.py: one that never ends fails with its name instead of hanging the build.
+import java.time.Duration
+
+allprojects {
+    tasks.withType(Test).configureEach {
+        // The architecture test alone takes 20 s on a busy machine, because it reads all the code.
+        // A separate thread, because a busy loop ignores the interruption of its own.
+        systemProperty 'junit.jupiter.execution.timeout.default', '60 s'
+        systemProperty 'junit.jupiter.execution.timeout.thread.mode.default', 'SEPARATE_THREAD'
+        // In case the abandoned thread does not let the process end.
+        timeout = Duration.ofMinutes(4)
+    }
+}

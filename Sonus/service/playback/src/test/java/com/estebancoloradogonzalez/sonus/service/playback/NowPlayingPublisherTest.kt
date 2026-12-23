@@ -1,0 +1,130 @@
+package com.estebancoloradogonzalez.sonus.service.playback
+
+import androidx.media3.common.Player
+import com.estebancoloradogonzalez.sonus.core.domain.model.ContentType.MUSIC
+import com.estebancoloradogonzalez.sonus.core.domain.model.PlaybackStatus
+import com.estebancoloradogonzalez.sonus.core.domain.model.SkipDirection.NEXT
+import com.estebancoloradogonzalez.sonus.service.playback.FakeActivePlaybackDao.Companion.trackId
+import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.plus
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.Test
+import java.lang.reflect.Proxy
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class NowPlayingPublisherTest {
+    private val queue = FakeActivePlaybackDao(List(4) { MUSIC })
+    private val bus = NowPlayingBus()
+    private val shownTrackId: Long?
+        get() = bus.state.value.currentTrack?.id
+
+    /** A [Player] that only answers what the publisher asks, from the in-memory engine. */
+    private fun enginePlayer(engine: FakeSkipEngine): Player =
+        Proxy.newProxyInstance(Player::class.java.classLoader, arrayOf(Player::class.java)) { _, method, _ ->
+            when (method.name) {
+                "getPlaybackState" -> {
+                    if (engine.isReady) {
+                        Player.STATE_READY
+                    } else {
+                        Player.STATE_IDLE
+                    }
+                }
+                "isPlaying", "getPlayWhenReady" -> engine.isPlaying
+                "getRepeatMode" -> Player.REPEAT_MODE_OFF
+                "getShuffleModeEnabled" -> false
+                "isCurrentMediaItemSeekable" -> engine.isSeekable
+                else -> error("Unexpected call to ${method.name}")
+            }
+        } as Player
+
+    private fun TestScope.publisherOf(player: PlayerUnderTest): NowPlayingPublisher {
+        // In the background scope: the publisher ticks for as long as a track sounds, and `runTest` would wait forever.
+        val scope = backgroundScope + UnconfinedTestDispatcher(testScheduler)
+        return NowPlayingPublisher(
+            enginePlayer(player.engine),
+            player.loadedQueue,
+            bus,
+            player.skips,
+            player.seeks,
+            scope,
+        )
+    }
+
+    @Test
+    fun `keeps showing the finished track when the next one is damaged`() =
+        runTest {
+            // Arrange
+            val player = playerUnderTest(queue, index = 0, damaged = setOf(1))
+            val publisher = publisherOf(player)
+            publisher.publish()
+
+            // Act
+            player.finishTrack()
+            publisher.publish()
+            val shownWhileSkipping = shownTrackId
+            advanceTimeBy(PlayerUnderTest.CHECK_MS + 1)
+            publisher.publish()
+
+            // Assert
+            assertThat(shownWhileSkipping).isEqualTo(trackId(0))
+            assertThat(shownTrackId).isEqualTo(trackId(2))
+        }
+
+    @Test
+    fun `shows the next track at once when it follows without a gap`() =
+        runTest {
+            // Arrange
+            val player = playerUnderTest(queue, index = 0)
+            val publisher = publisherOf(player)
+            publisher.publish()
+
+            // Act
+            player.finishTrack()
+            publisher.publish()
+
+            // Assert
+            assertThat(shownTrackId).isEqualTo(trackId(1))
+        }
+
+    @Test
+    fun `goes from the first track to the last one when several skips jump over a damaged one`() =
+        runTest {
+            // Arrange
+            val player = playerUnderTest(queue, index = 0, damaged = setOf(2))
+            val publisher = publisherOf(player)
+            publisher.publish()
+
+            // Act
+            repeat(2) { player.skips.skip(NEXT) }
+            val shown =
+                List(10) {
+                    advanceTimeBy(PlayerUnderTest.CHECK_MS)
+                    publisher.publish()
+                    shownTrackId
+                }
+
+            // Assert
+            assertThat(shown.distinct()).containsExactly(trackId(0), trackId(3)).inOrder()
+        }
+
+    @Test
+    fun `shows the stop when it arrives between two tracks`() =
+        runTest {
+            // Arrange
+            val player = playerUnderTest(queue, index = 0, damaged = setOf(1))
+            val publisher = publisherOf(player)
+            publisher.publish()
+            player.finishTrack()
+
+            // Act
+            player.stops.stop()
+            publisher.publish()
+
+            // Assert
+            assertThat(bus.state.value.status).isEqualTo(PlaybackStatus.STOPPED)
+        }
+}

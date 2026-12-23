@@ -17,6 +17,10 @@ from common import (
 )
 
 MAX_FINDINGS = 40
+# A quick run takes one or two minutes, and a complete one from two to six: beyond this, something hangs.
+LIMITS_S = {"formato": 180, "rapido": 360, "completo": 600}
+TIMED_OUT = 124
+TEST_LIMITS = Path(__file__).with_name("limites.init.gradle")
 FINDING = re.compile(r"^(?:e: )?(?:file:///)?(.+?\.kts?):(\d+):(\d+):? (.+)$")
 
 
@@ -37,14 +41,31 @@ def run_gradle(name: str, tasks: list[str]) -> tuple[int, str]:
     wrapper = PROJECT / ("gradlew.bat" if os.name == "nt" else "gradlew")
     log = STATE_DIR / f"{name}.log"
     started = time.time()
+    limit = LIMITS_S[name.removesuffix("-2")]
     with log.open("wb") as output:
-        code = subprocess.run(
-            [str(wrapper), *tasks, "--parallel", "--continue", "--console=plain"],
+        process = subprocess.Popen(
+            [str(wrapper), *tasks, "--init-script", str(TEST_LIMITS), "--parallel", "--continue", "--console=plain"],
             cwd=PROJECT, env={**os.environ, "JAVA_HOME": java_home()},
-            stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT, check=False,
-        ).returncode
+            stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT,
+        )
+        try:
+            code = process.wait(timeout=limit)
+        except subprocess.TimeoutExpired:
+            stop(process)
+            code = TIMED_OUT
+            print(f"[{name}] DETENIDO: pasó de {limit} s y normalmente tarda bastante menos. Algo se cuelga: no lo repitas "
+                  "sin encontrar la causa.")
     print(f"[{name}] código {code}, {time.time() - started:.0f} s, registro: {log.as_posix()}")
     return code, log.read_text(encoding="utf-8", errors="replace")
+
+
+def stop(process: subprocess.Popen) -> None:
+    """Ends only this run: Gradle cancels the build when its client is gone, and its daemon goes on."""
+    if os.name == "nt":
+        subprocess.run(["taskkill", "/PID", str(process.pid), "/T", "/F"], capture_output=True, check=False)
+    else:
+        process.kill()
+    process.wait()
 
 
 def is_lint_race(log: str) -> bool:

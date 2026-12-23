@@ -3,9 +3,11 @@ package com.estebancoloradogonzalez.sonus.feature.library.presentation.scan
 import com.estebancoloradogonzalez.sonus.core.domain.error.DomainError
 import com.estebancoloradogonzalez.sonus.core.domain.model.ScanState
 import com.estebancoloradogonzalez.sonus.core.domain.model.ScanSummary
+import com.estebancoloradogonzalez.sonus.core.domain.usecase.DismissScanResultUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.ObserveScanStateUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.RescanLibraryUseCase
 import com.google.common.truth.Truth.assertThat
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -23,6 +25,7 @@ import org.junit.jupiter.api.Test
 class ScanProgressViewModelTest {
     private val observeScanState = mockk<ObserveScanStateUseCase>()
     private val rescanLibrary = mockk<RescanLibraryUseCase>(relaxed = true)
+    private val dismissScanResult = mockk<DismissScanResultUseCase>(relaxed = true)
 
     @BeforeEach
     fun setUp() {
@@ -36,7 +39,7 @@ class ScanProgressViewModelTest {
 
     private fun viewModel(states: MutableStateFlow<ScanState>): ScanProgressViewModel {
         every { observeScanState() } returns states
-        return ScanProgressViewModel(observeScanState, rescanLibrary)
+        return ScanProgressViewModel(observeScanState, rescanLibrary, dismissScanResult)
     }
 
     private fun viewModel(state: ScanState): ScanProgressViewModel = viewModel(MutableStateFlow(state))
@@ -139,5 +142,17 @@ class ScanProgressViewModelTest {
 
         // Assert
         assertThat(vm.uiState.value.phase).isEqualTo(ScanProgressPhase.SCANNING)
+    }
+
+    @Test
+    fun `discards the result when the Listener dismisses it`() {
+        // Arrange
+        val vm = viewModel(ScanState.Finished(summary()))
+
+        // Act
+        vm.onCommand(ScanProgressCommand.Dismiss)
+
+        // Assert
+        coVerify(exactly = 1) { dismissScanResult() }
     }
 }

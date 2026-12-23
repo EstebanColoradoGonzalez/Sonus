@@ -10,7 +10,8 @@ import kotlinx.coroutines.launch
 
 /**
  * Projects the live engine onto [NowPlayingBus] (`TRG-OBS-01`): the whole [NowPlayingState] after each
- * engine event and only the position while the track advances, without querying the database.
+ * engine event and only the position while the track advances, without querying the database. Between two tracks the
+ * first one stays until the other can be played (US-025 Scenario 4).
  */
 class NowPlayingPublisher(
     private val player: Player,
@@ -53,6 +54,13 @@ class NowPlayingPublisher(
 
     fun publish() {
         val publishedStatus = status
+        val shown = nowPlayingBus.state.value
+        if (skips.isBetweenTracks && shown.currentTrack != null) {
+            ticker.setAdvancing(false)
+            publication?.cancel()
+            nowPlayingBus.update(shown.copy(status = publishedStatus))
+            return
+        }
         val point = skips.displayedPoint
         val engineDurationMs = point.durationMs.takeIf { it > 0 }
         val isHeldAtEnd = seeks.isHeldAtEnd

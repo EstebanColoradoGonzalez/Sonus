@@ -107,6 +107,107 @@ class TrackSkipCoordinatorTest {
     }
 
     @Nested
+    inner class NothingToPlay {
+        @Test
+        fun `ends the queue without trying the last track again when none can be played`() =
+            runTest {
+                // Arrange
+                val player = playerUnderTest(albumQueue, index = 0)
+
+                // Act
+                player.loadAnotherQueue(damaged = setOf(0, 1, 2, 3, 4))
+                advanceUntilIdle()
+
+                // Assert
+                assertThat(player.skips.closure.isQueueEnded).isTrue()
+                assertThat(player.engine.isIdle).isTrue()
+                assertThat(player.engine.cued).containsExactly(0, 1, 2, 3, 4).inOrder()
+            }
+
+        @Test
+        fun `plays another queue when none of the previous one could be played`() =
+            runTest {
+                // Arrange
+                val player = playerUnderTest(albumQueue, index = 0)
+                player.loadAnotherQueue(damaged = setOf(0, 1, 2, 3, 4))
+                advanceUntilIdle()
+
+                // Act
+                player.loadAnotherQueue(damaged = emptySet())
+                advanceUntilIdle()
+
+                // Assert
+                assertThat(player.skips.closure.isOpen).isTrue()
+                assertThat(player.skips.isPlaybackExpected).isTrue()
+            }
+    }
+
+    @Nested
+    inner class ExpectedPlayback {
+        @Test
+        fun `is expected when a track sounds or is being prepared`() =
+            runTest {
+                // Arrange
+                val player = playerUnderTest(albumQueue, index = 1)
+
+                // Act
+                val whileSounding = player.skips.isPlaybackExpected
+                player.skips.skip(NEXT)
+                runCurrent()
+                val whilePreparing = player.skips.isPlaybackExpected
+
+                // Assert
+                assertThat(whileSounding).isTrue()
+                assertThat(whilePreparing).isTrue()
+            }
+
+        @Test
+        fun `is not expected when the session is paused`() =
+            runTest {
+                // Arrange
+                val player = playerUnderTest(albumQueue, index = 1)
+
+                // Act
+                player.engine.isPlaying = false
+
+                // Assert
+                assertThat(player.skips.isPlaybackExpected).isFalse()
+            }
+
+        @Test
+        fun `is not expected when the session is stopped until it is resumed`() =
+            runTest {
+                // Arrange
+                val player = playerUnderTest(albumQueue, index = 1)
+
+                // Act
+                player.stops.stop()
+                runCurrent()
+                val onceStopped = player.skips.isPlaybackExpected
+                player.stops.resume()
+                val onceResumed = player.skips.isPlaybackExpected
+
+                // Assert
+                assertThat(onceStopped).isFalse()
+                assertThat(onceResumed).isTrue()
+            }
+
+        @Test
+        fun `is not expected when the queue has ended`() =
+            runTest {
+                // Arrange
+                val player = playerUnderTest(albumQueue, index = 4)
+
+                // Act
+                player.finishTrack()
+                advanceUntilIdle()
+
+                // Assert
+                assertThat(player.skips.isPlaybackExpected).isFalse()
+            }
+    }
+
+    @Nested
     inner class Bursts {
         @Test
         fun `only the final track sounds when taps are consecutive`() =

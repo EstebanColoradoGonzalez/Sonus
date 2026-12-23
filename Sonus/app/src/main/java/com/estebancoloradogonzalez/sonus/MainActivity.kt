@@ -1,9 +1,13 @@
 package com.estebancoloradogonzalez.sonus
 
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -20,8 +24,14 @@ import dagger.hilt.android.AndroidEntryPoint
 /** Single hosting Activity for the app (ADR-005); holds the [SonusNavHost] and the Hilt entry point. */
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+    private val appViewModel: SonusAppViewModel by viewModels()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // A restored activity keeps the intent it was created with, already attended.
+        if (savedInstanceState == null) {
+            attend(intent)
+        }
         enableEdgeToEdge()
         setContent {
             SonusTheme {
@@ -30,6 +40,36 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        attend(intent)
+    }
+
+    /** Opening the app from the recents repeats the intent that created it, which must not open the player again. */
+    private fun attend(intent: Intent) {
+        val isFromRecents = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (intent.getBooleanExtra(EXTRA_OPEN_PLAYER, false) && !isFromRecents) {
+            appViewModel.requestPlayer()
+        }
+    }
+
+    companion object {
+        private const val EXTRA_OPEN_PLAYER = "com.estebancoloradogonzalez.sonus.extra.OPEN_PLAYER"
+
+        /**
+         * Opens the full player in the activity that is already open, if any (US-025 RN-05). Otherwise equal to the
+         * intent of the launcher, so the icon always finds the task this one may have created.
+         */
+        fun openPlayerIntent(context: Context): Intent =
+            Intent.makeMainActivity(ComponentName(context, MainActivity::class.java))
+                .addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP,
+                )
+                .putExtra(EXTRA_OPEN_PLAYER, true)
     }
 }
 
@@ -45,8 +85,8 @@ private fun SonusApp(viewModel: SonusAppViewModel = hiltViewModel()) {
     when (startDestination) {
         StartDestinationUiState.Loading -> Unit
         StartDestinationUiState.Onboarding ->
-            SonusNavHost(startAtLibrary = false, onOnboardingCompleted = viewModel::completeOnboarding)
+            SonusNavHost(startAtLibrary = false, viewModel = viewModel)
         StartDestinationUiState.Library ->
-            SonusNavHost(startAtLibrary = true, onOnboardingCompleted = viewModel::completeOnboarding)
+            SonusNavHost(startAtLibrary = true, viewModel = viewModel)
     }
 }

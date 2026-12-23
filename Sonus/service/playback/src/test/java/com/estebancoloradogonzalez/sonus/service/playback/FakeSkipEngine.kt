@@ -124,8 +124,12 @@ class FakeSkipEngine(
         isPlaying = false
     }
 
-    override fun finish(index: Int) {
+    override fun finish(
+        index: Int,
+        isPrepared: Boolean,
+    ) {
         moveTo(index, positionMs = 0)
+        isIdle = !isPrepared
         isSilent = false
         isPlaying = false
     }

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Single-color silhouette of the notes of the Sonus logo; the system tints it. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <group
+        android:pivotX="240"
+        android:pivotY="255"
+        android:scaleX="1.5"
+        android:scaleY="1.5"
+        android:translateX="16"
+        android:translateY="1">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:fillType="evenOdd"
+            android:pathData="M187,153L363,106A16,16 0 0,1 383,122V331A55,55 0 1,1 351,281V211L207,250V350A55,55 0 1,1 175,300V169A16,16 0 0,1 187,153ZM207,182V216L351,178V143Z" />
+    </group>
+</vector>

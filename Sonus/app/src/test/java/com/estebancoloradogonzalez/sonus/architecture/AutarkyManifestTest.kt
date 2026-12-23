@@ -29,6 +29,18 @@ class AutarkyManifestTest {
         assertThat(manifest).contains("android.permission.POST_NOTIFICATIONS")
     }
 
+    @Test
+    fun `declares WAKE_LOCK when the audio must go on with the screen off`() {
+        // Arrange
+        val permission = "android.permission.WAKE_LOCK"
+
+        // Act
+        val declared = manifest
+
+        // Assert
+        assertThat(declared).contains(permission)
+    }
+
     private fun readAppManifest(): String {
         val candidates =
             listOf(

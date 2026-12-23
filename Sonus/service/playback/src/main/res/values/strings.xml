@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playback_channel_name">Reproducción</string>
+    <string name="playback_no_title">Sin título</string>
+    <string name="playback_no_artist">Sin artista</string>
+</resources>

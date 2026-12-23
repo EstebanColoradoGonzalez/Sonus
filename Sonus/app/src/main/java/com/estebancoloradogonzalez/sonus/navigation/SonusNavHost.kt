@@ -6,6 +6,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -41,7 +42,7 @@ private const val TRANSITION_MS = 250
  *
  * The start destination is gated on `AppSettings.onboardingCompleted` (US-004), resolved upstream in
  * [SonusAppViewModel]: on a recurring start [startAtLibrary] is `true` and the graph opens directly
- * on the library, omitting the onboarding steps (Escenario 3). [onOnboardingCompleted] fires once on
+ * on the library, omitting the onboarding steps (Escenario 3). The [viewModel] is told once on
  * the SCAN → LIBRARY transition — the single funnel shared by both US-003 branches (Escenario 1/4) —
  * to close the first-run flow. The library destination renders the taxonomic navigation view
  * (US-010).
@@ -57,7 +58,7 @@ private const val TRANSITION_MS = 250
 @Composable
 fun SonusNavHost(
     startAtLibrary: Boolean,
-    onOnboardingCompleted: () -> Unit,
+    viewModel: SonusAppViewModel,
 ) {
     val navController = rememberNavController()
     val startDestination = if (startAtLibrary) SonusRoute.LIBRARY else SonusRoute.ONBOARDING
@@ -91,11 +92,45 @@ fun SonusNavHost(
         ) {
             sonusDestinations(
                 navController = navController,
-                onOnboardingCompleted = onOnboardingCompleted,
+                onOnboardingCompleted = viewModel::completeOnboarding,
                 mainScreen = mainScreen,
             )
         }
         MainScanProgressOverlay(navController = navController)
+    }
+    PlayerRequests(
+        navController = navController,
+        viewModel = viewModel,
+        scanProgress = hiltViewModel<ScanProgressViewModel>(overlayOwner),
+    )
+}
+
+/**
+ * Leaves the screens of a session that did not survive the process, and follows the touches on the playback
+ * notification (US-025 RN-05).
+ */
+@Composable
+private fun PlayerRequests(
+    navController: NavHostController,
+    viewModel: SonusAppViewModel,
+    scanProgress: ScanProgressViewModel,
+) {
+    LaunchedEffect(navController, viewModel, scanProgress) {
+        if (viewModel.hasLostSession() && SonusRoute.isOfSession(navController.currentDestination?.route)) {
+            navController.popBackStack(SonusRoute.LIBRARY, inclusive = false)
+        }
+        viewModel.playerRequests.collect {
+            val hasSession = viewModel.hasSession()
+            val route = navController.currentDestination?.route
+            when (resolvePlayerRequest(route, hasSession, scanProgress.uiState.value.isVisible)) {
+                PlayerRequestOutcome.STAY -> Unit
+                PlayerRequestOutcome.OPEN_PLAYER -> navController.openPlayer()
+                PlayerRequestOutcome.RETURN_TO_PLAYER ->
+                    navController.popBackStack(SonusRoute.PLAYER, inclusive = false)
+                PlayerRequestOutcome.RETURN_TO_LIBRARY ->
+                    navController.popBackStack(SonusRoute.LIBRARY, inclusive = false)
+            }
+        }
     }
 }
 

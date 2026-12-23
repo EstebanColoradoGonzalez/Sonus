@@ -57,6 +57,17 @@ class TrackSkipCoordinator(
     val isNavigating: Boolean
         get() = burst != null
 
+    /** Whether a track sounds or is about to, also while the system silences it for a moment (US-025 Scenario 9). */
+    val isPlaybackExpected: Boolean
+        get() = burst?.playWhenSettled ?: (closure.isOpen && engine.isPlayRequested)
+
+    /**
+     * Whether what follows the last track is still being prepared, so the surfaces must keep showing that one: if it
+     * cannot be played, it must never be seen (US-025 Scenario 4).
+     */
+    val isBetweenTracks: Boolean
+        get() = progress.isBetweenRuns && closure.isOpen && engine.itemCount > 0
+
     /** Positions an ended queue can go on with since a track was added (US-020) or moved (US-022 RN-06), if any. */
     val followingAfterEnd: List<Int>
         get() = if (closure.canContinue) engine.order.after(displayedPoint.index) else emptyList()
@@ -297,7 +308,10 @@ class TrackSkipCoordinator(
         updateEnd()
     }
 
-    /** Ends the queue at the start of the track at [index]. [isSaved] tells that the session already reflects it. */
+    /**
+     * Ends the queue at the start of the track at [index]. [isSaved] tells that the session already reflects it. When
+     * no track could be played, the engine does not try the last one again (US-025 Scenario 10).
+     */
     private fun finishQueue(
         index: Int,
         isSaved: Boolean,
@@ -305,7 +319,7 @@ class TrackSkipCoordinator(
         progress.onStarted(index)
         protection.release()
         closure.endQueue()
-        engine.finish(index)
+        engine.finish(index, isPrepared = progress.hasPlayed)
         if (!isSaved) {
             scope.launch { session.persistStop(index, positionMs = 0L, cut = null) }
         }

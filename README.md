@@ -2,7 +2,7 @@
 
 > Reproductor de audio **100 % local, soberano y sin red** (*air-gapped*) para Android. Sonus gobierna la relación entre una persona y su colección de audio almacenada en el dispositivo, manteniéndola en orden, con reproducción continua y bajo control absoluto del usuario.
 
-> **Estado:** en desarrollo. Hay 24 de 40 historias implementadas (US-001 a US-024), todas en `Lista para Revisión`: primera ejecución, gestión y escaneo de Carpetas Fuente, exploración del catálogo y reproducción básica. La reproducción real y los controles del sistema **aún no se han validado en un dispositivo**.
+> **Estado:** en desarrollo. Hay 25 de 40 historias implementadas (US-001 a US-025), todas en `Lista para Revisión`: primera ejecución, gestión y escaneo de Carpetas Fuente, exploración del catálogo, y reproducción con cola, controles y notificación en segundo plano. La reproducción en segundo plano y la notificación se han probado en un emulador con Android 15; **aún no se han validado en un dispositivo**, donde falta comprobar el ahorro de batería de MIUI/HyperOS.
 
 ## Qué hace
 
@@ -26,7 +26,7 @@ Principios inquebrantables: **sin conexión a red ni telemetría**, **sin datos 
 | EPIC-02 Indexación y catálogo | US-005 a US-009 | — |
 | EPIC-03 Exploración | US-010 a US-012 | US-040 |
 | EPIC-04 Reproducción | US-013 a US-024 | — |
-| EPIC-05 Segundo plano y resiliencia | — | US-025 a US-030 |
+| EPIC-05 Segundo plano y resiliencia | US-025 | US-026 a US-030 |
 | EPIC-06 Curación de la biblioteca | — | US-031 a US-038 |
 | EPIC-07 Preferencias | — | US-039 |
 

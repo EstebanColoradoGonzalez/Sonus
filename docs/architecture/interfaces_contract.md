@@ -41,6 +41,7 @@ Materializa las cinco interfaces Sistema ↔ Entorno del SDD (§2.1) sobre mecan
   - **Permisos de media *runtime* deliberadamente NO requeridos:** al descubrir por SAF (no por *MediaStore*), el sistema **no declara ni solicita** `READ_MEDIA_AUDIO` (API 33+) ni `READ_EXTERNAL_STORAGE` (legado). El permiso de árbol persistido es la única concesión de acceso a los archivos de audio; añadir permisos de media runtime sería redundante y divergiría del modelo SAF adoptado en el dominio.
   - **`POST_NOTIFICATIONS`** (API 33+) para la notificación persistente del control en segundo plano ([RF-13]).
   - **`FOREGROUND_SERVICE`** + **`FOREGROUND_SERVICE_MEDIA_PLAYBACK`** para el proceso de alta prioridad del Motor de Reproducción ([RNF-04]).
+  - **`WAKE_LOCK`** para mantener activo el procesador solo mientras una pista suena o se prepara para sonar. Es de instalación y no se pide al Oyente. Nunca se mantiene activa la red.
   - **Ausencia deliberada y verificable de `android.permission.INTERNET`:** su no declaración en el manifiesto es la garantía estructural de la autarquía y debe auditarse como criterio de aceptación ([RNF-06] / Invariante 1). Ningún canal de este documento requiere red.
 
   En síntesis: la "frontera de autorización" de Sonus **no es un intercambio de credenciales, sino el conjunto de permisos concedidos por el SO**; revocarlos (p. ej. el permiso de almacenamiento) cierra el canal C5 y degrada el sistema de forma grácil y comunicada, nunca de forma silenciosa ([Restricción 6], §5.3 del modelo de dominio).
@@ -376,6 +377,7 @@ sealed interface PlaybackSource {
 - **Estado / Efecto:** cola persistida + `PlaybackState.currentQueueItemId` apuntando a la pista inicial; emisión de audio (C6) en tiempo sub-segundo ([RNF-02]).
 - **Aleatorio activo o pedido:** la pista inicial queda primera y todas las demás después, al azar. Con `startShuffled = true` y sin `startTrackId`, la inicial es una pista `AVAILABLE` al azar. El motor baraja al cargar la cola, porque tiene el modo más reciente.
 - **Punto de escucha (`PODCAST`):** antes de reemplazar la cola se guarda el de la pista que se abandona, con las reglas de `Next` (`TRG-PLAY-03`); con pulsaciones pendientes, el de la pista de partida. Solo después se lee el de la primera pista, que puede ser la misma. Si el contexto no tiene pistas reproducibles, no se guarda ni cambia nada.
+- **Ninguna pista llega a sonar:** si todas figuran como `AVAILABLE` pero sus archivos fallan, la cola queda terminada (`QUEUE_ENDED`), sin notificación y con el servicio fuera del primer plano. La orden no promete al sistema un primer plano que quizá no llegue.
 - **Evento emitido:** `OperationResult<Unit>` — `Failure(DomainError.EmptyPlayableQueue)` si ninguna pista del contexto es `AVAILABLE`.
 
 #### `TRG-PLAY-02`: Alternar Play / Pausa
@@ -745,6 +747,8 @@ enum class TrackSort { TITLE_ASC, TITLE_DESC, ALBUM_ASC, ARTIST_ASC, DATE_ADDED_
 
 - **Tipo de Trigger (Entrada):** Suscripción C2 `PlayerQuery.ObserveNowPlaying` (canal de salida continuo).
 - **Descripción:** Expone el estado en tiempo real del Motor de Reproducción a la presentación (mini-reproductor y pantalla completa) y, en paralelo, alimenta el `MediaSession` (C3) para la notificación/lockscreen ([RF-13]). Alimenta el Bucle de Control de Reproducción (SDD §4.1).
+- **Entre dos pistas:** cuando una termina o falla, `currentTrack` sigue siendo la anterior, en `PREPARING`, hasta que la siguiente se puede reproducir. Las pistas que se omiten no se publican.
+- **Notificación (C3):** muestra el mismo título y artista que este estado, con "Sin título" o "Sin artista" si faltan. Tocarla abre la pantalla de reproducción completa; con el aviso de un escaneo en pantalla se ve el aviso, y si el sistema cerró Sonus, la biblioteca. Un botón pulsado sin sesión no reproduce nada y retira la notificación.
 
 **Payload / Parámetros (Input):** *(N/A — solo salida)*
 

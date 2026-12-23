@@ -57,7 +57,7 @@ graph TB
   - **Sesión de Medios — C3:** `MediaSession` (androidx.media3.session) para publicar estado y recibir comandos de transporte en segundo plano ([RF-13]).
   - **Supervivencia del proceso — C4:** `Foreground Service` de tipo `mediaPlayback` anclado a notificación persistente, en tensión con las políticas de terminación de MIUI/HyperOS (Perturbación 3; [RNF-04]). El SO puede terminar el proceso por OOM, disparando la restauración de sesión (`TRG-ENV-05` / [RNF-05]).
   - **Decodificación de medios — C6:** `MediaCodec` / `AudioTrack` (vía el reproductor de AndroidX Media3) para decodificar y emitir audio ([RF-07]; [RNF-02, RNF-09]).
-  - **Permisos declarados:** `POST_NOTIFICATIONS` (API 33+), `FOREGROUND_SERVICE` + `FOREGROUND_SERVICE_MEDIA_PLAYBACK`. Sin permisos de red ni de media runtime (ver §1.3).
+  - **Permisos declarados:** `POST_NOTIFICATIONS` (API 33+), `FOREGROUND_SERVICE` + `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, y `WAKE_LOCK`, de instalación, para que el audio no se corte con la pantalla apagada. Sin permisos de red ni de media runtime (ver §1.3).
 - **Sistema de Archivos Local (Almacenamiento del dispositivo) — C5:** repositorio físico de los Archivos de Audio y sus Metadatos Embebidos (ID3). Fuente única de verdad del catálogo: el `Track` existe si y solo si su archivo existe (Invariante 2). Sonus lo lee (descubrimiento, extracción ID3, carátulas *on-demand*), escribe sobre él (etiquetas) y elimina archivos por orden explícita del Oyente, pero no gobierna su estructura general ([RF-02, RF-03, RF-04, RF-06]). Se accede siempre vía SAF, nunca por rutas textuales ni `MediaStore` (ver §1.3). Su volatilidad externa se absorbe por re-escaneo (Perturbaciones 4/5).
 - **Hardware de Audio del dispositivo — C6:** destino físico del flujo de audio decodificado (PCM): altavoz, auriculares con cable y Bluetooth. Sonus emite hacia él a través del *pipeline* de audio del SO y reacciona a su desconexión (`BECOMING_NOISY` — [RF-11]); la mediación es del SO.
 
@@ -318,8 +318,13 @@ graph TB
   - **Interfaces Expuestas:** `MediaSession` hacia el SO (C3) y hacia `MediaController` de C-01; ciclo de vida de servicio.
   - **Dependencias Internas:** `SonusPlayer`, `MediaSessionCallback`, `AudioFocusManager`, `SessionPersistenceCoordinator`, `RestoreSessionUseCase`.
   - **Estructuras Atómicas Clave (Clases/Tipos):**
-    - `PlaybackService` (`MediaSessionService`): orquesta el arranque en primer plano, la restauración inicial y el retiro de la notificación al `STOP`. Se enlaza a sí mismo para que la sesión detenida siga viva mientras la aplicación siga abierta; suelta el enlace al quitarla de recientes.
-    - `PlaybackNotificationManager`: construye la notificación de transporte (refleja `NowPlayingState`).
+    - `PlaybackService` (`MediaSessionService`): orquesta el arranque en primer plano, la restauración inicial y el retiro de la notificación al `STOP`. Registra la `MediaSession` con `addSession`: sin ello, Media3 no muestra la notificación ni activa el primer plano. Se enlaza a sí mismo para que la sesión detenida siga viva mientras la aplicación siga abierta; al quitarla de recientes suelta el enlace y se cierra, salvo que una pista suene o se prepare para sonar. Android no lo recrea por su cuenta (`START_NOT_STICKY`).
+    - `PlaybackNotificationManager`: configura la notificación, que construye Media3: icono, canal "Reproducción" y retiro cuando ya no hay sesión, también al iniciar el proceso.
+    - `NotificationPolicy`: decide cuándo la notificación puede seguir al motor. No aparece hasta que una pista está lista y no se retira mientras se comprueban pistas en silencio.
+    - `LibraryMetadataPlayer`: capa sobre `PersistingPlayer`, usada solo por la `MediaSession`, que muestra el título y el artista de `NowPlayingState` en lugar de las etiquetas del archivo. La carátula es la que Media3 lee del archivo.
+    - `PlaybackOrders`: traduce en operaciones del motor las órdenes que llegan de la interfaz como *intents*.
+    - `ForegroundPromise`: cumple la promesa de pasar a primer plano que hacen los botones de la notificación cuando nada va a sonar: cola terminada, sin foco de audio o sin sesión. Sin ello, Android cierra la aplicación.
+    - `PlayerIntentProvider`: interfaz que implementa `:app` para abrir la pantalla de reproducción completa al tocar la notificación.
 - **Módulo / Componente:** `Motor de Reproducción (Núcleo Runtime)`
   - **Responsabilidad (SRP):** Ejecutar la máquina de estados `PlaybackStatus` (§5.1): decodificar, emitir PCM (C6), avanzar la cola y absorber fallos de pista (Invariante 6 / [RF-09]).
   - **Interfaces Expuestas:** Estado observable `Flow<NowPlayingState>` y operaciones de transporte (consumidas por `MediaSessionCallback`).
@@ -342,7 +347,7 @@ graph TB
     - `TrackReorderCoordinator`: dueño de mover pistas (`TRG-QUEUE-03`). Comprueba que la cola sea la que se reordenó, aplica la política pura `QueueOrder.moving` del dominio, corrige las posiciones que se desplazan, incluida la de la pista actual, y persiste los dos órdenes sin alterar la reproducción.
     - `QueueRequests`: devuelve a `PlaybackController` el resultado de cada orden que cambia la cola, que viaja al servicio como *intent* y no tiene respuesta propia.
     - `TrackSeekCoordinator`: dueño de toda búsqueda dentro de la pista (`TRG-PLAY-05`). Aplica la política pura `resolveSeek` del dominio, guarda la posición y recuerda la pista que quedó en pausa al final.
-    - `NowPlayingPublisher`: proyecta el motor en `NowPlayingState`; mientras suena, `PositionTicker` actualiza la posición cada 500 ms.
+    - `NowPlayingPublisher`: proyecta el motor en `NowPlayingState`; mientras suena, `PositionTicker` actualiza la posición cada 500 ms. Entre dos pistas mantiene la anterior hasta que la siguiente se puede reproducir.
     - `LoadedQueue`: relaciona cada posición del motor con su `QueueItem` por identificador. El motor carga la cola en `originalPosition` y la recorre en el orden vigente, así que alternar el aleatorio, o mover una pista con él activo, no cambia ninguna posición. Mover una pista con el aleatorio desactivado sí las cambia (`QueueMove`), como encolar y quitar. Se usa el identificador porque una pista purgada del catálogo corre las posiciones de la cola guardada.
     - `SessionPersistenceCoordinator`: único punto donde el motor escribe la sesión (`PlaybackState`/`PlaybackProgress`), a través de `SessionRepository`. Escribe en serie ante cada pausa, búsqueda, detención, cambio de pista, fin de cola y cambio de modo de repetición o de aleatorio. El punto de escucha se guarda además al cambiar de cola, cada 10 s y ante interrupciones, y se borra al terminar la pista; el orden en serie impide que un guardado anterior lo recupere.
     - `ListeningPointCoordinator`: dueño de los guardados del punto de escucha que no nacen de una orden sobre la pista: cada 10 s mientras suena, cuando el sistema calla el audio y antes de que otra cola reemplace a la actual.
@@ -382,7 +387,7 @@ graph TB
 | **[RF-10]** Gestión activa del foco de audio | `TRG-ENV-01` | `AudioFocusManager` (`AudioFocusRequest` → *ducking*/pausa) | C-02 |
 | **[RF-11]** Corte de seguridad periférica | `TRG-ENV-02` | `BecomingNoisyReceiver` (pausa instantánea, reanudación manual) | C-02 |
 | **[RF-12]** Navegación taxonómica multicapa | `TRG-NAV-01` | `LibraryViewModel` → `BrowseCatalogUseCase` → `CatalogRepositoryImpl` → `TrackDao` (índices) | C-01 / Datos / C-03 |
-| **[RF-13]** Control persistente en 2º plano | `TRG-OBS-01`, `TRG-ENV-03` | `PlaybackService` + `MediaSessionCallback` + `PlaybackNotificationManager` | C-02 |
+| **[RF-13]** Control persistente en 2º plano | `TRG-OBS-01`, `TRG-ENV-03` | `PlaybackService` + `MediaSessionCallback` + `PlaybackNotificationManager` + `LibraryMetadataPlayer` | C-02 |
 | **[RF-14]** Persistencia del estado de sesión | `TRG-ENV-05` | `SessionPersistenceCoordinator` + `RestoreSessionUseCase` → `SessionRepository` | C-02 / Dominio / C-03 |
 | **Configuración y Onboarding** *(soporta Apalancamiento 5, SDD §4.1; sin RF asociado)* | `TRG-CFG-01/02` | `SetThemeUseCase` · `CompleteOnboardingUseCase` → `SettingsRepository` → `SettingsDao`; `SettingsViewModel`/`OnboardingViewModel` | C-01 / C-03 |
 
@@ -496,7 +501,8 @@ graph TB
 - **Consecuencias:**
   - **(+)** Maximiza la continuidad (Invariante 6) dentro de lo que el SO permite; la restauración evita perder el contexto de sesión.
   - **(+)** Aislar la estrategia permite adaptarla a futuras versiones del SO sin tocar el resto.
-  - **(−)** La notificación persistente es obligatoria y visible; requiere `POST_NOTIFICATIONS` (API 33+).
+  - **(−)** La notificación persistente es obligatoria. Android exime a las notificaciones multimedia de `POST_NOTIFICATIONS` (API 33+), así que puede verse sin ese permiso; el audio no depende de él.
+  - **(−)** En pausa, el servicio no se retiene en primer plano: Android puede cerrarlo, y hasta que exista la restauración la sesión se pierde.
   - **(−)** No hay garantía absoluta de supervivencia; se acepta la tensión con el entorno como propiedad inherente (SDD Emergencia 4).
 
 ### ADR-008: Hilt para inyección de dependencias

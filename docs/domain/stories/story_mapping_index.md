@@ -65,7 +65,7 @@ Las épicas siguen el orden cronológico de la relación del Oyente con su bibli
 
 ### [EPIC-05] Persistencia y Resiliencia en Segundo Plano
 
-- **[US-025]** Supervivencia mediante servicio en primer plano y notificación persistente -> `./US-025_foreground_service.md` | **Estado:** `Todo`
+- **[US-025]** Supervivencia mediante servicio en primer plano y notificación persistente -> `./US-025-servicio-primer-plano/historia.md` | **Estado:** `Lista para Revisión`
 - **[US-026]** Comandos de transporte desde notificación y pantalla de bloqueo -> `./US-026_controles_media_session.md` | **Estado:** `Todo`
 - **[US-027]** Gestión activa del foco de audio (ducking / pausa) -> `./US-027_foco_audio.md` | **Estado:** `Todo`
 - **[US-028]** Corte de seguridad ante desconexión de la salida de audio -> `./US-028_becoming_noisy.md` | **Estado:** `Todo`

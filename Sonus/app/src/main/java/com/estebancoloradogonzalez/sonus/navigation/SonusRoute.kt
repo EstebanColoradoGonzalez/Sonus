@@ -15,4 +15,7 @@ internal object SonusRoute {
      * the full player. A touch that arrives once it is open must not open another one (US-023 RN-06).
      */
     fun isMain(route: String?): Boolean = route == LIBRARY || route == SETTINGS_SOURCE_FOLDERS
+
+    /** Whether [route] shows the active session, so it makes no sense once the system closed the app (US-025 RN-05). */
+    fun isOfSession(route: String?): Boolean = route == PLAYER || route == QUEUE
 }
