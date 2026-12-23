@@ -1,0 +1,170 @@
+"""Formats, compiles, checks and tests the project. Prints only what matters; the full log stays on disk.
+
+Usage: python verificar.py [rapido|completo]
+"""
+
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+import xml.etree.ElementTree as ElementTree
+from pathlib import Path
+
+from common import (
+    PROJECT, STAMP, STATE_DIR, changed_files, fail, fingerprint, gradle_path, module_of, modules, test_totals,
+)
+
+MAX_FINDINGS = 40
+FINDING = re.compile(r"^(?:e: )?(?:file:///)?(.+?\.kts?):(\d+):(\d+):? (.+)$")
+
+
+def java_home() -> str:
+    """The JAVA_HOME of the machine is too old for Gradle, and it is lost between calls anyway."""
+    homes = sorted(Path("C:/Program Files/Eclipse Adoptium").glob("jdk-17*"))
+    if homes:
+        return str(homes[-1])
+    current = os.environ.get("JAVA_HOME", "")
+    release = Path(current) / "release"
+    if current and release.exists() and 'JAVA_VERSION="17' in release.read_text(encoding="utf-8"):
+        return current
+    fail("No se encontró un JDK 17 en C:/Program Files/Eclipse Adoptium ni en JAVA_HOME.")
+
+
+def run_gradle(name: str, tasks: list[str]) -> tuple[int, str]:
+    """Never pipe Gradle through `head` or `grep`: its exit code is lost and the build may be cut short."""
+    wrapper = PROJECT / ("gradlew.bat" if os.name == "nt" else "gradlew")
+    log = STATE_DIR / f"{name}.log"
+    started = time.time()
+    with log.open("wb") as output:
+        code = subprocess.run(
+            [str(wrapper), *tasks, "--parallel", "--continue", "--console=plain"],
+            cwd=PROJECT, env={**os.environ, "JAVA_HOME": java_home()},
+            stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT, check=False,
+        ).returncode
+    print(f"[{name}] código {code}, {time.time() - started:.0f} s, registro: {log.as_posix()}")
+    return code, log.read_text(encoding="utf-8", errors="replace")
+
+
+def is_lint_race(log: str) -> bool:
+    """In a cold build, lint may read a temporary folder of KSP while it is being deleted. Nothing to do with the code."""
+    failed = set(re.findall(r"> Task (\S+) FAILED", log))
+    return bool(failed) and all(":lintAnalyze" in task for task in failed) and (
+        "Unexpected failure during lint analysis" in log and "FileNotFoundException" in log and "byRounds" in log
+    )
+
+
+def findings(log: str) -> list[str]:
+    """Errors of the compiler, ktlint and detekt, once each: debug and release repeat them."""
+    found = {}
+    for line in log.splitlines():
+        match = FINDING.match(line.strip())
+        if match and not line.startswith("w: "):
+            path = match[1].replace("\\", "/").split("/Sonus/Sonus/")[-1]
+            # detekt repeats the whole path within the message.
+            message = re.sub(r"'[^']*[\\/]([^'\\/]+\.kt)'", r"\1", match[4])
+            found[f"{path}:{match[2]} {message}"] = None
+    return list(found)
+
+
+def failed_tests(log: str) -> list[str]:
+    """Failures of the test tasks that failed in this run."""
+    failures = {}
+    for module, task in re.findall(r"> Task :(\S+):(test\w*) FAILED", log):
+        results = PROJECT / module.replace(":", "/") / "build" / "test-results" / task
+        for file in results.glob("*.xml"):
+            for case in ElementTree.parse(file).iter("testcase"):
+                failure = case.find("failure")
+                if failure is None:
+                    continue
+                suite = case.get("classname", "").split(".")[-1]
+                message = " / ".join((failure.get("message") or "").strip().splitlines()[:4])
+                source = re.search(rf"\({re.escape(suite.split('$')[0])}\.kt:(\d+)\)", failure.text or "")
+                place = f" (línea {source[1]})" if source else ""
+                failures[f"{suite} > {case.get('name')}{place}: {message[:400]}"] = None
+    return list(failures)
+
+
+def report(log: str) -> None:
+    problems = findings(log) + failed_tests(log)
+    for problem in problems[:MAX_FINDINGS]:
+        print(f"  - {problem}")
+    if len(problems) > MAX_FINDINGS:
+        print(f"  … y {len(problems) - MAX_FINDINGS} más en el registro")
+    print("Tareas fallidas: " + (", ".join(dict.fromkeys(re.findall(r"> Task (\S+) FAILED", log))) or "ninguna"))
+    if not problems:
+        # A failure of another kind, like Android lint or Gradle itself.
+        for block in re.findall(r"\* What went wrong:\n(.+?)\n\n", log.replace("\r\n", "\n"), re.DOTALL)[:5]:
+            print("  " + block[:1500].replace("\n", "\n  "))
+        if "What went wrong" not in log:
+            print("  " + log[-1500:].replace("\n", "\n  "))
+
+
+def unit_tests(module: str) -> str:
+    is_android = (PROJECT / module / "src" / "main" / "AndroidManifest.xml").exists() or "android" in (
+        PROJECT / module / "build.gradle.kts"
+    ).read_text(encoding="utf-8")
+    return f"{gradle_path(module)}:{'testDebugUnitTest' if is_android else 'test'}"
+
+
+def instrumented_tests() -> list[str]:
+    """They need a device, so they are only compiled."""
+    return [
+        f"{gradle_path(module)}:compileDebugAndroidTestKotlin"
+        for module in modules()
+        if any((PROJECT / module / "src" / "androidTest").rglob("*.kt"))
+    ]
+
+
+def tasks_for(mode: str, changed: list[str]) -> list[str]:
+    if mode == "completo":
+        return ["check", ":app:assembleDebug", *instrumented_tests()]
+    # Everyone uses the core: a new port function or error breaks the fakes and the exhaustive `when` of others.
+    affected = modules() if any(module.startswith("core/") for module in changed) else changed
+    detekt = [f"{gradle_path(module)}:detekt" for module in changed]
+    return [":app:compileDebugKotlin", *map(unit_tests, affected), *detekt, *instrumented_tests()]
+
+
+def main() -> int:
+    mode = sys.argv[1] if len(sys.argv) > 1 else "rapido"
+    if mode not in ("rapido", "completo") or len(sys.argv) > 2:
+        fail("Uso: verificar.py [rapido|completo]")
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    changed = sorted({module for path in changed_files() if (module := module_of(path))})
+    if mode == "rapido" and not changed:
+        print("No hay módulos con cambios sin commit. Usa 'completo' para verificar todo.")
+        return 0
+
+    is_formatted = True
+    if changed:
+        code, log = run_gradle("formato", [f"{gradle_path(module)}:ktlintFormat" for module in changed])
+        if code != 0:
+            # Goes on, so a single run shows everything there is to fix.
+            is_formatted = False
+            report(log)
+
+    before = fingerprint()
+    code, log = run_gradle(mode, tasks_for(mode, changed))
+    if code != 0 and is_lint_race(log):
+        print("Lint falló al leer una carpeta temporal de KSP, no por el código. Se repite una sola vez.")
+        code, log = run_gradle(f"{mode}-2", tasks_for(mode, changed))
+    if code != 0:
+        report(log)
+    if code != 0 or not is_formatted:
+        print("RESULTADO: EN ROJO")
+        return 1
+    if fingerprint() != before:
+        print("RESULTADO: SIN VALOR. El código cambió durante la verificación: repítela sin editar.")
+        return 1
+    total, _ = test_totals()
+    if mode == "completo":
+        STAMP.write_text(json.dumps({"fingerprint": before, "tests": total}), encoding="utf-8")
+        print(f"RESULTADO: EN VERDE. {total} pruebas unitarias en el proyecto, 0 fallos.")
+    else:
+        print(f"RESULTADO: EN VERDE en {', '.join(changed)}. Antes de cerrar falta 'completo'.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

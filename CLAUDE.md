@@ -33,15 +33,14 @@ El proyecto Android está en `Sonus/`, dentro de la raíz del repositorio:
 
 ## Compilar y probar
 
-`JAVA_HOME` apunta a un JDK 1.7 que no sirve para Gradle. Usa el JDK 17 solo en la sesión:
+Usa el skill `sonus-herramientas`, no Gradle directamente: `JAVA_HOME` apunta a un JDK 1.7 que no sirve, y el script elige el JDK 17, formatea y resume los fallos.
 
-```powershell
-$env:JAVA_HOME = (Get-ChildItem "C:\Program Files\Eclipse Adoptium\jdk-17*" | Select-Object -Last 1).FullName
-Set-Location Sonus
-.\gradlew.bat :core:domain:test   # rápido, solo las reglas
-.\gradlew.bat check               # pruebas, lint, detekt, ktlint y arquitectura
-.\gradlew.bat :app:assembleDebug
+```bash
+python .claude/skills/sonus-herramientas/scripts/verificar.py            # lo afectado por los cambios
+python .claude/skills/sonus-herramientas/scripts/verificar.py completo   # pruebas, lint, detekt, ktlint, arquitectura y APK
 ```
+
+Cuando algo falle y se entienda la causa, regístralo con el skill `sonus-aprendizajes`.
 
 ## Reglas que no se rompen
 

@@ -52,3 +52,6 @@ Sonus/.idea/compiler.xml
 .claude/skills/*
 !.claude/skills/sonus-docs/
 !.claude/skills/sonus-flujo/
+!.claude/skills/sonus-herramientas/
+!.claude/skills/sonus-aprendizajes/
+__pycache__/
