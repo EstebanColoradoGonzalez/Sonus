@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -43,7 +42,7 @@ private val SECONDARY_CONTROL_SIZE = 48.dp
 /**
  * Full player screen (US-013 Escenario 1). Reached automatically when playback starts; shows the
  * current track's artwork placeholder, title, artist/album, the engine status, the progress bar (US-016) and
- * the transport controls (US-014/US-015/US-017/US-018).
+ * the transport controls (US-014/US-015/US-017/US-018/US-019).
  */
 @Composable
 fun FullPlayerScreen(
@@ -63,6 +62,7 @@ fun FullPlayerScreen(
                 onSkipToPrevious = viewModel::onSkipToPrevious,
                 onStop = viewModel::onStop,
                 onCycleRepeatMode = viewModel::onCycleRepeatMode,
+                onToggleShuffle = viewModel::onToggleShuffle,
                 seek =
                     SeekActions(
                         onStart = viewModel::onSeekStart,
@@ -134,7 +134,7 @@ private fun FullPlayerScaffold(
             )
             seekBar?.let { SeekBar(state = it, actions = actions.seek) }
             TransportControls(status = state.status, repeatMode = state.repeatMode, actions = actions)
-            SecondaryControls(status = state.status, repeatMode = state.repeatMode, actions = actions)
+            SecondaryControls(state = state, actions = actions)
         }
     }
 }
@@ -146,6 +146,7 @@ private data class TransportActions(
     val onSkipToPrevious: () -> Unit,
     val onStop: () -> Unit,
     val onCycleRepeatMode: () -> Unit,
+    val onToggleShuffle: () -> Unit,
     val seek: SeekActions,
 )
 
@@ -183,32 +184,35 @@ private fun TransportControls(
 }
 
 /**
- * Row below the transport one, with smaller buttons: stop (US-017) in the center and repeat (US-018) at its right.
- * The left side is kept free for shuffle (US-019). Hidden without a session.
+ * Row below the transport one, with smaller buttons: stop (US-017) in the center, shuffle (US-019) at its left and
+ * repeat (US-018) at its right. Hidden without a session.
  */
 @Composable
 private fun SecondaryControls(
-    status: PlaybackStatus,
-    repeatMode: RepeatMode,
+    state: NowPlayingState,
     actions: TransportActions,
 ) {
-    if (!status.hasSession()) {
+    if (!state.status.hasSession()) {
         return
     }
     Row(
         horizontalArrangement = Arrangement.spacedBy(40.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Spacer(modifier = Modifier.size(SECONDARY_CONTROL_SIZE))
+        ShuffleButton(
+            isEnabled = state.shuffleEnabled,
+            onClick = actions.onToggleShuffle,
+            modifier = Modifier.size(SECONDARY_CONTROL_SIZE),
+        )
         SecondaryButton(
             glyph = stringResource(R.string.player_glyph_stop),
             description = stringResource(R.string.player_action_stop),
-            enabled = status.canStop(),
+            enabled = state.status.canStop(),
             onClick = actions.onStop,
             size = SECONDARY_CONTROL_SIZE,
         )
         RepeatButton(
-            mode = repeatMode,
+            mode = state.repeatMode,
             onClick = actions.onCycleRepeatMode,
             modifier = Modifier.size(SECONDARY_CONTROL_SIZE),
         )

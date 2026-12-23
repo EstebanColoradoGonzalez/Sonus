@@ -1,14 +1,21 @@
 package com.estebancoloradogonzalez.sonus.service.playback
 
+import androidx.annotation.OptIn
+import androidx.media3.common.C
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.ShuffleOrder.DefaultShuffleOrder
+import com.estebancoloradogonzalez.sonus.core.domain.model.QueueOrder
 import com.estebancoloradogonzalez.sonus.core.domain.model.RepeatMode
 
 /**
- * [SkipEngine] over the raw Media3 [Player] (ADR-002). Operates below [PersistingPlayer], so its pauses
+ * [SkipEngine] over the raw Media3 [ExoPlayer] (ADR-002). Operates below [PersistingPlayer], so its pauses
  * and seeks are internal moves and not intentions of the Listener.
  */
+@OptIn(UnstableApi::class)
 class Media3SkipEngine(
-    private val player: Player,
+    private val player: ExoPlayer,
 ) : SkipEngine {
     override val currentIndex: Int
         get() = player.currentMediaItemIndex
@@ -35,6 +42,25 @@ class Media3SkipEngine(
         get() = player.repeatMode.toRepeatMode()
         set(value) {
             player.repeatMode = value.toMedia3RepeatMode()
+        }
+
+    /** Kept only by the player, which reports it through its timeline. */
+    override var shuffledOrder: QueueOrder?
+        get() {
+            if (!player.shuffleModeEnabled) {
+                return null
+            }
+            val timeline = player.currentTimeline
+            val positions =
+                generateSequence(timeline.getFirstWindowIndex(true)) {
+                    timeline.getNextWindowIndex(it, Player.REPEAT_MODE_OFF, true)
+                }.takeWhile { it != C.INDEX_UNSET }
+            return QueueOrder(positions.toList())
+        }
+        set(value) {
+            // The order goes first, so the player never follows a random one of its own.
+            value?.let { player.setShuffleOrder(DefaultShuffleOrder(it.positions.toIntArray(), SHUFFLE_SEED)) }
+            player.shuffleModeEnabled = value != null
         }
 
     override fun silence() {
@@ -85,5 +111,8 @@ class Media3SkipEngine(
     private companion object {
         const val SILENT_VOLUME = 0f
         const val FULL_VOLUME = 1f
+
+        /** Only used by the player to place tracks added later, which never happens. */
+        const val SHUFFLE_SEED = 0L
     }
 }

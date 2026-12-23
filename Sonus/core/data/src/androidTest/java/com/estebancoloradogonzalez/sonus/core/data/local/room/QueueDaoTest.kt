@@ -64,6 +64,42 @@ class QueueDaoTest {
         }
 
     @Test
+    fun reorderPlaybackSwapsPositionsKeepingTheOriginalOrder() =
+        runTest {
+            // Arrange
+            dao.insertAll(
+                listOf(
+                    QueueItemBuilder().build(),
+                    QueueItemBuilder().withTrackId(2).withPosition(1).build(),
+                ),
+            )
+            val ids = dao.getAllByPlaybackOrder().map { it.id }
+
+            // Act
+            dao.reorderPlayback(ids.reversed())
+
+            // Assert
+            val ordered = dao.getAllByPlaybackOrder()
+            assertThat(ordered.map { it.trackId }).containsExactly(2L, 1L).inOrder()
+            assertThat(ordered.map { it.playbackPosition }).containsExactly(0, 1).inOrder()
+            assertThat(ordered.map { it.originalPosition }).containsExactly(1, 0).inOrder()
+        }
+
+    @Test
+    fun reorderPlaybackIgnoresTheItemsThatLeftTheQueue() =
+        runTest {
+            // Arrange
+            dao.insertAll(listOf(QueueItemBuilder().build()))
+            val id = dao.getAllByPlaybackOrder().single().id
+
+            // Act
+            dao.reorderPlayback(listOf(id + 1, id))
+
+            // Assert
+            assertThat(dao.getAllByPlaybackOrder().map { it.id }).containsExactly(id)
+        }
+
+    @Test
     fun clearEmptiesTheQueue() =
         runTest {
             dao.insertAll(listOf(QueueItem(trackId = 1, originalPosition = 0, playbackPosition = 0)))

@@ -21,11 +21,11 @@ import kotlin.math.abs
 
 /**
  * Drives the full player screen (US-013 `TRG-OBS-01` + US-014 `TRG-PLAY-02` + US-015
- * `TRG-PLAY-03`/`04` + US-016 `TRG-PLAY-05` + US-017 `TRG-PLAY-06` + US-018 `TRG-PLAY-07`). Projects the real-time
- * [NowPlayingState] from the Playback Engine as immutable state and relays the Listener's transport
- * intentions; holds no business rule nor I/O — both are delegated to use cases (blueprint §3 C-01). The no-op
- * guard and the session persistence live in the engine, not here. The seek in progress is transient UI state:
- * the engine only hears about it when the Listener releases the bar.
+ * `TRG-PLAY-03`/`04` + US-016 `TRG-PLAY-05` + US-017 `TRG-PLAY-06` + US-018 `TRG-PLAY-07` + US-019
+ * `TRG-PLAY-08`). Projects the real-time [NowPlayingState] from the Playback Engine as immutable state and relays
+ * the Listener's transport intentions; holds no business rule nor I/O — both are delegated to use cases
+ * (blueprint §3 C-01). The no-op guard and the session persistence live in the engine, not here. The seek in
+ * progress is transient UI state: the engine only hears about it when the Listener releases the bar.
  */
 @HiltViewModel
 class PlayerViewModel
@@ -39,7 +39,7 @@ class PlayerViewModel
 
         val uiState: StateFlow<NowPlayingState> =
             observeNowPlaying()
-                .onEach(::settlePendingSeek)
+                .onEach { state -> pendingSeek.update { it?.settledBy(state) } }
                 .stateIn(
                     scope = viewModelScope,
                     started = SharingStarted.WhileSubscribed(SUBSCRIPTION_TIMEOUT_MS),
@@ -80,6 +80,11 @@ class PlayerViewModel
             viewModelScope.launch { transport.cycleRepeatMode() }
         }
 
+        /** Relays the Listener's "shuffle" tap to the engine (`TRG-PLAY-08`), which resolves the new state. */
+        fun onToggleShuffle() {
+            viewModelScope.launch { transport.toggleShuffle() }
+        }
+
         /** The Listener touched the bar at [positionMs]; ignored while it is not available. */
         fun onSeekStart(positionMs: Long) {
             val state = uiState.value
@@ -110,26 +115,24 @@ class PlayerViewModel
             pendingSeek.update { pending -> pending?.takeIf { it.isReleased } }
         }
 
-        /**
-         * Drops the pending seek when the track changed, restarted or no longer admits it (US-016
-         * Scenario 12), or when it was released and the engine already reached it.
-         */
-        private fun settlePendingSeek(state: NowPlayingState) {
-            pendingSeek.update { pending ->
-                pending?.takeIf {
-                    val isReached = abs(state.positionMs - it.targetMs) <= SEEK_REACHED_TOLERANCE_MS
-                    it.playthroughId == state.playthroughId &&
-                        state.toSeekBarUiState()?.isEnabled == true &&
-                        !(it.isReleased && isReached)
-                }
-            }
-        }
-
         private data class PendingSeek(
             val targetMs: Long,
             val playthroughId: Long,
             val isReleased: Boolean = false,
-        )
+        ) {
+            /**
+             * This seek, or `null` when the track changed, restarted or no longer admits it (US-016 Scenario 12),
+             * or when it was released and the engine already reached it.
+             */
+            fun settledBy(state: NowPlayingState): PendingSeek? {
+                val isReached = abs(state.positionMs - targetMs) <= SEEK_REACHED_TOLERANCE_MS
+                return takeIf {
+                    playthroughId == state.playthroughId &&
+                        state.toSeekBarUiState()?.isEnabled == true &&
+                        !(isReleased && isReached)
+                }
+            }
+        }
 
         companion object {
             private const val SUBSCRIPTION_TIMEOUT_MS = 5_000L

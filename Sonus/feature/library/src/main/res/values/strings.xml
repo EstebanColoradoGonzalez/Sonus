@@ -64,5 +64,6 @@
     <string name="library_sort_artist_asc">Artista A→Z</string>
     <string name="library_sort_date_added_desc">Más recientes primero</string>
     <string name="library_sort_track_number_asc">Número de pista</string>
+    <string name="library_shuffle_album">Reproducir en aleatorio</string>
     <string name="player_empty_playable_queue">No hay pistas reproducibles en este contexto.</string>
 </resources>

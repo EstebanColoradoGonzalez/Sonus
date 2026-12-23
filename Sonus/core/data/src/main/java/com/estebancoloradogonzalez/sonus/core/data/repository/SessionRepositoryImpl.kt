@@ -93,6 +93,16 @@ class SessionRepositoryImpl
 
         override suspend fun persistRepeatMode(repeatMode: RepeatMode) = playbackStateDao.updateRepeatMode(repeatMode)
 
+        override suspend fun persistShuffle(
+            isEnabled: Boolean,
+            queueItemIds: List<Long>,
+        ) {
+            database.withTransaction {
+                queueDao.reorderPlayback(queueItemIds)
+                playbackStateDao.updateShuffleEnabled(isEnabled)
+            }
+        }
+
         private suspend fun saveMarker(marker: ResumeMarker?) {
             marker?.let { playbackProgressDao.upsert(PlaybackProgress(it.trackId, it.positionMs)) }
         }

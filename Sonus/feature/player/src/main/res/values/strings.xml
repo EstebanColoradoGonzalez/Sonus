@@ -22,6 +22,9 @@
     <string name="player_repeat_off">desactivada</string>
     <string name="player_repeat_all">toda la cola</string>
     <string name="player_repeat_one">una pista</string>
+    <string name="player_action_shuffle">Aleatorio</string>
+    <string name="player_shuffle_on">activado</string>
+    <string name="player_shuffle_off">desactivado</string>
     <string name="player_seek_bar">Posición de la pista</string>
     <string name="player_seek_progress">%1$s de %2$s</string>
     <string name="player_unknown_duration">--:--</string>

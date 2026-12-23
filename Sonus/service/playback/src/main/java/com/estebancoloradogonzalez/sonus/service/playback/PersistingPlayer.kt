@@ -23,16 +23,18 @@ import kotlinx.coroutines.launch
  *   (`TRG-PLAY-06`).
  * - **Seeking** within the current track is resolved by [TrackSeekCoordinator] (`TRG-PLAY-05`).
  * - **Repeat mode** changes are resolved by [TrackRepeatCoordinator] (`TRG-PLAY-07`).
+ * - **Shuffle** is resolved by [TrackShuffleCoordinator] (`TRG-PLAY-08`).
  */
 @OptIn(UnstableApi::class)
 class PersistingPlayer(
     delegate: Player,
     private val session: SessionPersistenceCoordinator,
-    private val skips: TrackSkipCoordinator,
-    private val seeks: TrackSeekCoordinator,
-    private val repeats: TrackRepeatCoordinator,
+    private val coordinators: PlaybackCoordinators,
     private val scope: CoroutineScope,
 ) : ForwardingPlayer(delegate) {
+    private val skips = coordinators.skips
+    private val seeks = coordinators.seeks
+
     override fun pause() {
         // During a burst the destination is still unknown: the coordinator persists the pause over it.
         val persists = playWhenReady && !skips.isNavigating
@@ -54,7 +56,9 @@ class PersistingPlayer(
 
     override fun seekToPreviousMediaItem() = skips.skip(SkipDirection.PREVIOUS)
 
-    override fun setRepeatMode(repeatMode: Int) = repeats.changeTo(repeatMode.toRepeatMode())
+    override fun setRepeatMode(repeatMode: Int) = coordinators.repeats.changeTo(repeatMode.toRepeatMode())
+
+    override fun setShuffleModeEnabled(shuffleModeEnabled: Boolean) = coordinators.shuffles.changeTo(shuffleModeEnabled)
 
     override fun seekTo(positionMs: Long) = seeks.seek(positionMs)
 

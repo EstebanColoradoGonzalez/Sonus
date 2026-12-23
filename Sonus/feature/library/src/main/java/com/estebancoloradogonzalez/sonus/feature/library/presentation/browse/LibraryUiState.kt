@@ -33,6 +33,16 @@ data class LibraryUiState(
     val canNavigateUp: Boolean get() = backStack.size > 1
 
     val isSearchActive: Boolean get() = textFilter.isNotBlank()
+
+    /**
+     * Album that can be played shuffled, or `null` outside an album or until its tracks are loaded. It is offered
+     * even if none of them can be played or matches the search (US-019 RN-10).
+     */
+    val shuffleAlbumId: Long?
+        get() =
+            (currentNode as? LibraryNode.AlbumTracks)
+                ?.takeIf { !isLoading && content is LibraryContent.Tracks }
+                ?.albumId
 }
 
 /**

@@ -67,15 +67,19 @@ class TrackSkipCoordinator(
     internal fun startBurst(direction: SkipDirection?) {
         val point = displayedPoint
         val origin = SkipOrigin(point.index, point.positionMs, closure.isQueueEnded)
-        // The file may have disappeared since the session was stopped, so it is checked again.
-        val isReady = progress.lastReadyIndex == origin.index && closure.stoppedAt == null
+        // The file may have disappeared since the session was closed, so it is checked again.
+        val isReady = progress.lastReadyIndex == origin.index && closure.isOpen
         val cut =
             TrackCut(origin.index, origin.positionMs)
-                .takeIf { isReady && closure.isOpen && !point.isAtEnd && !protection.covers(it) }
+                .takeIf { isReady && !point.isAtEnd && !protection.covers(it) }
         val started = SkipBurst(origin, point, cut, isOriginPlayable = isReady, engine, scope)
         direction?.let(started::add)
         // Set before touching the engine: the event it raises publishes the navigating state.
         burst = started
+        if (closure.isQueueEnded) {
+            // The engine still holds its last track loaded: the check must open the file again.
+            engine.stop()
+        }
         engine.silence()
         navigation = scope.launch { navigate(started) }
     }
@@ -160,7 +164,7 @@ class TrackSkipCoordinator(
             active != null -> active.completeCheck(index, isPlayable = false)
             closure.isOpen -> {
                 progress.onFailed(index)
-                nextIndexAfterFailure(index, engine.itemCount, engine.repeatMode, progress.failedIndexes)
+                nextIndexAfterFailure(index, engine.order, engine.repeatMode, progress.failedIndexes)
                     ?.let(engine::cue)
                     ?: finishQueue(progress.lastReadyIndex ?: index, isSaved = false)
             }
@@ -177,7 +181,7 @@ class TrackSkipCoordinator(
             active != null -> active.completeCheck(index, isPlayable = true)
             closure.isOpen -> {
                 progress.onFinished()
-                nextIndexAfterEnd(index, engine.itemCount, engine.repeatMode)
+                nextIndexAfterEnd(index, engine.order, engine.repeatMode)
                     ?.let(engine::cue)
                     ?: finishQueue(index, isSaved = false)
             }

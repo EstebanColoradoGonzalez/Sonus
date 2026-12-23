@@ -16,6 +16,10 @@ class FakeSessionRepository(
     var positionMs: Long = 0
     var resumeStatus: ResumeStatus? = null
     var repeatMode: RepeatMode? = null
+    var isShuffled: Boolean? = null
+
+    /** `QueueItem` ids in the last order saved. */
+    var playbackOrder: List<Long>? = null
     var writeCount: Int = 0
 
     override suspend fun resumePositionMsFor(trackId: Long): Long = markers[trackId] ?: 0L
@@ -59,6 +63,15 @@ class FakeSessionRepository(
     override suspend fun persistRepeatMode(repeatMode: RepeatMode) {
         writeCount++
         this.repeatMode = repeatMode
+    }
+
+    override suspend fun persistShuffle(
+        isEnabled: Boolean,
+        queueItemIds: List<Long>,
+    ) {
+        writeCount++
+        isShuffled = isEnabled
+        playbackOrder = queueItemIds
     }
 
     private fun save(marker: ResumeMarker?) {

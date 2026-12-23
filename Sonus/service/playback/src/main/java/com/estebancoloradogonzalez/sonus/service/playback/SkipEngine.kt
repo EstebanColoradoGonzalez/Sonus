@@ -1,10 +1,13 @@
 package com.estebancoloradogonzalez.sonus.service.playback
 
+import com.estebancoloradogonzalez.sonus.core.domain.model.QueueOrder
 import com.estebancoloradogonzalez.sonus.core.domain.model.RepeatMode
 
 /**
- * What the coordinators of tracks, seeks, stops and repetition need from the audio engine. Keeps their
+ * What the coordinators of tracks, seeks, stops, repetition and shuffle need from the audio engine. Keeps their
  * orchestration independent from Media3 so it can be verified on the JVM (coding-standards §5.3). Main thread only.
+ *
+ * The engine holds the queue in its original order, and every index refers to it whatever [order] it plays in.
  */
 interface SkipEngine {
     val currentIndex: Int
@@ -30,6 +33,16 @@ interface SkipEngine {
      * plays, pauses nor moves.
      */
     var repeatMode: RepeatMode
+
+    /**
+     * Random order the whole queue plays in, or `null` when shuffle is off. The engine follows it on its own,
+     * without a gap; changing it neither plays, pauses nor moves.
+     */
+    var shuffledOrder: QueueOrder?
+
+    /** Order the queue plays in. */
+    val order: QueueOrder
+        get() = shuffledOrder ?: QueueOrder.sequential(itemCount)
 
     /** Stops emitting sound without pausing, so the service keeps its foreground state. */
     fun silence()

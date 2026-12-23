@@ -6,7 +6,8 @@ import com.estebancoloradogonzalez.sonus.core.domain.model.TrackView
 
 /**
  * Read-only DAO the Playback Engine uses to hydrate the active session (blueprint §3 C-02→C-03):
- * the persisted queue joined with track data ([activeQueue], in effective `playbackPosition` order)
+ * the persisted queue joined with track data ([activeQueue], in its stable `originalPosition` order, so
+ * that changing the order it plays in moves no track within the engine, US-019)
  * and the presentation projection of a single track for the now-playing state ([trackViewById]).
  * `MISSING` filtering is not applied here — the queue is played as persisted and unplayable positions
  * are skipped at runtime ([RF-09]).
@@ -17,7 +18,7 @@ interface ActivePlaybackDao {
         "SELECT qi.id AS queueItemId, qi.trackId AS trackId, t.uri AS uri, t.availability AS availability " +
             "FROM queue_item qi " +
             "JOIN track t ON t.id = qi.trackId " +
-            "ORDER BY qi.playbackPosition ASC",
+            "ORDER BY qi.originalPosition ASC",
     )
     suspend fun activeQueue(): List<ActivePlaybackItem>
 

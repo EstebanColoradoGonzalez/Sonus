@@ -6,14 +6,14 @@ import com.estebancoloradogonzalez.sonus.core.domain.model.TrackId
 /**
  * Transport intentions of the Listener over the Playback Engine (C1/C3, interfaces_contract §2.3).
  * `sealed` so the dispatch is exhaustive (`when` without `else`). Only the subtype required so far is
- * declared; the hierarchy grows story by story (stop, repeat, shuffle,
- * enqueue… arrive in US-014+).
+ * declared; the hierarchy grows story by story. Orders without parameters (stop, repeat, shuffle) go straight
+ * through their use case.
  */
 sealed interface PlayerCommand {
     /**
      * Build the Playback Queue from a [source] and start playing from [startTrackId] (`TRG-PLAY-01`).
-     * [startTrackId] `null` means the first track of the context. [startShuffled] is carried for
-     * contract fidelity; reversible shuffle is implemented in US-019, so Slice A only honors `false`.
+     * [startTrackId] `null` means the first track of the context, or a random one with [startShuffled], which
+     * also leaves shuffle on. Without it, the queue follows the mode that is already on (US-019).
      */
     data class PlayContext(
         val source: PlaybackSource,

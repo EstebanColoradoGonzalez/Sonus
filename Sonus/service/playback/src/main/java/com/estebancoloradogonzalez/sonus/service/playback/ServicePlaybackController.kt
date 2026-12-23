@@ -24,10 +24,11 @@ class ServicePlaybackController
         @ApplicationContext private val context: Context,
         private val nowPlayingBus: NowPlayingBus,
     ) : PlaybackController {
-        override suspend fun prepareAndPlay() {
+        override suspend fun prepareAndPlay(startShuffled: Boolean) {
             val intent =
                 Intent(context, PlaybackService::class.java).apply {
                     action = PlaybackService.ACTION_PLAY_CURRENT
+                    putExtra(PlaybackService.EXTRA_START_SHUFFLED, startShuffled)
                 }
             ContextCompat.startForegroundService(context, intent)
         }
@@ -41,6 +42,8 @@ class ServicePlaybackController
         override suspend fun stop() = send(PlaybackService.ACTION_STOP)
 
         override suspend fun cycleRepeatMode() = send(PlaybackService.ACTION_CYCLE_REPEAT_MODE)
+
+        override suspend fun toggleShuffle() = send(PlaybackService.ACTION_TOGGLE_SHUFFLE)
 
         override suspend fun seekTo(
             positionMs: Long,

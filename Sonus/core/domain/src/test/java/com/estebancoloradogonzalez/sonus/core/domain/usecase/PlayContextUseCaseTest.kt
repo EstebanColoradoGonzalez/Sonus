@@ -1,5 +1,6 @@
 package com.estebancoloradogonzalez.sonus.core.domain.usecase
 
+import com.estebancoloradogonzalez.sonus.core.domain.builder.PlayContextBuilder
 import com.estebancoloradogonzalez.sonus.core.domain.builder.ResolvedTrackBuilder
 import com.estebancoloradogonzalez.sonus.core.domain.command.PlayerCommand
 import com.estebancoloradogonzalez.sonus.core.domain.error.DomainError
@@ -14,6 +15,7 @@ import com.estebancoloradogonzalez.sonus.core.domain.result.OperationResult
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
+import kotlin.random.Random
 
 class PlayContextUseCaseTest {
     private fun available(id: Long): ResolvedTrack = ResolvedTrackBuilder().withTrackId(id).build()
@@ -28,7 +30,7 @@ class PlayContextUseCaseTest {
         resolver: FakeQueueSourceResolver,
         session: FakeSessionRepository = FakeSessionRepository(),
         controller: FakePlaybackController = FakePlaybackController(),
-    ) = PlayContextUseCase(resolver, session, controller)
+    ) = PlayContextUseCase(resolver, session, controller, Random(SEED))
 
     @Test
     fun `builds the whole album queue and starts at the tapped track when playing from an album`() =
@@ -186,4 +188,77 @@ class PlayContextUseCaseTest {
             assertThat(session.replaceCallCount).isEqualTo(1)
             assertThat(session.replacedEntries).hasSize(2)
         }
+
+    @Test
+    fun `starts at a random available track of the whole album when shuffled from the start`() =
+        runTest {
+            // Arrange
+            val resolver =
+                FakeQueueSourceResolver(listOf(available(10), unsupported(20), available(30), available(40)))
+            val session = FakeSessionRepository()
+            val controller = FakePlaybackController()
+            val playContext = useCase(resolver, session, controller)
+
+            // Act
+            val starts =
+                List(20) {
+                    playContext(SHUFFLED_ALBUM)
+                    session.replacedStartPlaybackPosition
+                }
+
+            // Assert
+            assertThat(starts.toSet()).containsExactly(0, 2, 3)
+            assertThat(session.replacedEntries!!.map { it.trackId }).containsExactly(10L, 20L, 30L, 40L).inOrder()
+            assertThat(controller.startShuffled).isTrue()
+        }
+
+    @Test
+    fun `resumes from the podcast marker when shuffle chooses a podcast`() =
+        runTest {
+            // Arrange
+            val resolver = FakeQueueSourceResolver(listOf(unsupported(10), podcast(20)))
+            val session = FakeSessionRepository(resumeMarkers = mapOf(20L to 2_400_000L))
+
+            // Act
+            useCase(resolver, session)(SHUFFLED_ALBUM)
+
+            // Assert
+            assertThat(session.replacedStartPlaybackPosition).isEqualTo(1)
+            assertThat(session.replacedStartPositionMs).isEqualTo(2_400_000L)
+        }
+
+    @Test
+    fun `touches nothing when shuffle finds no available track`() =
+        runTest {
+            // Arrange
+            val session = FakeSessionRepository()
+            val controller = FakePlaybackController()
+
+            // Act
+            val result = useCase(FakeQueueSourceResolver(listOf(unsupported(10))), session, controller)(SHUFFLED_ALBUM)
+
+            // Assert
+            assertThat(result).isEqualTo(OperationResult.Failure(DomainError.EmptyPlayableQueue))
+            assertThat(session.replaceCallCount).isEqualTo(0)
+            assertThat(controller.prepareAndPlayCallCount).isEqualTo(0)
+        }
+
+    @Test
+    fun `follows the active mode when a track is chosen`() =
+        runTest {
+            // Arrange
+            val controller = FakePlaybackController()
+            val playContext = useCase(FakeQueueSourceResolver(listOf(available(10))), controller = controller)
+
+            // Act
+            playContext(PlayContextBuilder().withStartTrackId(10).build())
+
+            // Assert
+            assertThat(controller.startShuffled).isFalse()
+        }
+
+    private companion object {
+        const val SEED = 19
+        val SHUFFLED_ALBUM = PlayContextBuilder().withStartShuffled().build()
+    }
 }

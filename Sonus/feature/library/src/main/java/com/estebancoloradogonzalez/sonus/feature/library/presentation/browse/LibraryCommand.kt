@@ -31,4 +31,7 @@ sealed interface LibraryCommand {
      * from the tapped track (US-013 `TRG-PLAY-01`, Escenario 1).
      */
     data class PlayTrack(val trackId: Long, val albumId: Long) : LibraryCommand
+
+    /** Plays the whole album shuffled, whatever the search shows (US-019 `TRG-PLAY-01`, Scenario 4 / RN-10). */
+    data class ShuffleAlbum(val albumId: Long) : LibraryCommand
 }

@@ -51,4 +51,8 @@ interface PlaybackStateDao {
     /** Saves the repeat mode (`TRG-PLAY-07`, US-018 RN-10), leaving the session untouched. */
     @Query("UPDATE playback_state SET repeatMode = :repeatMode WHERE id = 1")
     suspend fun updateRepeatMode(repeatMode: RepeatMode)
+
+    /** Saves whether shuffle is on (`TRG-PLAY-08`, US-019 RN-11), leaving the session untouched. */
+    @Query("UPDATE playback_state SET shuffleEnabled = :isEnabled WHERE id = 1")
+    suspend fun updateShuffleEnabled(isEnabled: Boolean)
 }

@@ -1,0 +1,106 @@
+╔══════════════════════════════════════════════════════════════╗
+║  ⚠️  PROTOTIPO — PROPUESTA PENDIENTE DE VALIDACIÓN CON DISEÑO  ║
+╚══════════════════════════════════════════════════════════════╝
+
+HU #019: Alternar el modo aleatorio reversible
+Plataforma: móvil (390 px)
+
+1. PANTALLA DE REPRODUCCIÓN COMPLETA — Aleatorio activo
+
++------------------------------------------+
+|  ‹   Reproduciendo                       |
++------------------------------------------+
+|  +------------------------------------+  |
+|  |                                    |  |
+|  |            [  Carátula  ]          |  |
+|  |                                    |  |
+|  +------------------------------------+  |
+|                                          |
+|              Eterna Soledad              |
+|       Enanitos Verdes · Big Bang         |
+|              Reproduciendo               |
+|                                          |
+|  ============(●)-----------------------  |
+|  1:14                              4:20  |
+|                                          |
+|       [ |< ]     [[  ||  ]]     [ >| ]   |
+|                                          |
+|      [*⤨*]       [ ■ ]          [ ↻ ]    |
+|        •                                 |
++------------------------------------------+
+
+  [*⤨*]  botón "Aleatorio", a la izquierda de "Detener"
+  [ ■ ]  botón "Detener", centrado
+  [ ↻ ]  botón "Repetición" (US-018)
+  Los tres tienen el mismo tamaño
+
+2. ASPECTOS DEL BOTÓN "ALEATORIO" (cada toque alterna)
+
+    Desactivado            Activo
+
+      [ ⤨ ]      <->       [*⤨*]
+                             •
+
+  *x*  resaltado      •  punto debajo
+
+  Lector de pantalla: "Aleatorio, desactivado"
+                      "Aleatorio, activado"
+
+  Sin sesión está oculto. Con sesión, siempre habilitado.
+
+3. VISTA DE ÁLBUM — "Reproducir en aleatorio"
+
++------------------------------------------+
+|  Mi Biblioteca          Carpetas fuente  |
++------------------------------------------+
+|  Música  Podcasts  Géneros  Artistas  Ál |
+|  [ Buscar por título, artista o álbum… ] |
+|  Ordenar: Título A→Z                     |
+|  ‹ Volver    Big Bang                    |
+|                                          |
+|  [ ⤨  Reproducir en aleatorio ]          |
+|------------------------------------------|
+|  Lamento Boliviano                       |
+|  Enanitos Verdes · Big Bang              |
+|------------------------------------------|
+|  Mi Primer Día Sin Ti                    |
+|  Enanitos Verdes · Big Bang              |
+|------------------------------------------|
+|  Eterna Soledad                          |
+|  Enanitos Verdes · Big Bang              |
++------------------------------------------+
+
+  Al pulsarlo se abre la pantalla 1 con el aleatorio activo.
+  El botón queda fijo: no se desplaza con la lista ni desaparece
+  durante una búsqueda.
+
+4. ÁLBUM SIN PISTAS DISPONIBLES (tras pulsar el botón)
+
++------------------------------------------+
+|  ‹ Volver    Rarezas                     |
+|                                          |
+|  [ ⤨  Reproducir en aleatorio ]          |
+|------------------------------------------|
+|  Maqueta 1               No reproducible |
+|  Sin artista · Rarezas                   |
+|                                          |
+|  +------------------------------------+  |
+|  | No hay pistas reproducibles en     |  |
+|  | este contexto.                     |  |
+|  +------------------------------------+  |
++------------------------------------------+
+
+5. QUÉ PASA CON LA COLA (ejemplo)
+
+  Situación                      Orden de la cola       Suena
+  -----------------------------  ---------------------  -----
+  Aleatorio desactivado          P1 P2 [P3] P4 P5       P3
+  Se activa                      [P3] P5 P1 P4 P2       P3
+  Siguiente, tres veces          P3 P5 P1 [P4] P2       P4
+  Se desactiva                   P1 P2 P3 [P4] P5       P4
+
+  [Px]  pista actual
+
+╔══════════════════════════════════════════════════════════════╗
+║  ⚠️  PROTOTIPO — PROPUESTA PENDIENTE DE VALIDACIÓN CON DISEÑO  ║
+╚══════════════════════════════════════════════════════════════╝

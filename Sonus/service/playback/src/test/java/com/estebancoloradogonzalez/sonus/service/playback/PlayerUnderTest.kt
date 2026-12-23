@@ -1,5 +1,6 @@
 package com.estebancoloradogonzalez.sonus.service.playback
 
+import com.estebancoloradogonzalez.sonus.core.domain.model.QueueOrder
 import com.estebancoloradogonzalez.sonus.core.domain.model.RepeatMode
 import com.estebancoloradogonzalez.sonus.core.domain.model.ResumeStatus
 import com.estebancoloradogonzalez.sonus.service.playback.FakeActivePlaybackDao.Companion.queueItemId
@@ -13,26 +14,40 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 
 /** The real coordinators over an in-memory engine and in-memory ports. */
 class PlayerUnderTest(
-    val skips: TrackSkipCoordinator,
-    val seeks: TrackSeekCoordinator,
+    coordinators: PlaybackCoordinators,
     val stops: TrackStopCoordinator,
-    val repeats: TrackRepeatCoordinator,
     val engine: FakeSkipEngine,
     val repository: FakeSessionRepository,
+    val random: FakeRandom,
 ) {
+    val skips = coordinators.skips
+    val seeks = coordinators.seeks
+    val repeats = coordinators.repeats
+    val shuffles = coordinators.shuffles
+
     /** The same session with [mode] already on. */
     fun repeating(mode: RepeatMode): PlayerUnderTest = apply { engine.repeatMode = mode }
+
+    /** The same session already playing in [order]. */
+    fun shuffled(order: QueueOrder): PlayerUnderTest = apply { engine.shuffledOrder = order }
+
+    /** Turns shuffle on, and [order] comes out. */
+    fun shuffleInto(order: QueueOrder) {
+        random.yieldNext(order)
+        shuffles.changeTo(isEnabled = true)
+    }
 
     /** The current track plays to its end and the engine goes on by itself, like Media3 reports it. */
     fun finishTrack() {
         val index = engine.currentIndex
+        val following = engine.order.positions.dropWhile { it != index }.drop(1)
         val next =
             when (engine.repeatMode) {
-                RepeatMode.OFF -> index + 1
+                RepeatMode.OFF -> following.firstOrNull()
                 RepeatMode.ONE -> index
-                RepeatMode.ALL -> (index + 1) % engine.itemCount
+                RepeatMode.ALL -> following.firstOrNull() ?: engine.order.positions.first()
             }
-        if (next == engine.itemCount) {
+        if (next == null) {
             skips.onTrackCompleted(index)
             return
         }
@@ -117,7 +132,7 @@ fun TestScope.playerUnderTest(
     engine.onCued = { cued ->
         scope.launch {
             delay(PlayerUnderTest.CHECK_MS)
-            if (cued in damaged) {
+            if (cued in engine.damaged) {
                 skips.onTrackFailed(cued)
             } else {
                 skips.onTrackReady(cued)
@@ -132,5 +147,8 @@ fun TestScope.playerUnderTest(
     val seeks = TrackSeekCoordinator(engine, skips, session, scope)
     val stops = TrackStopCoordinator(engine, skips, session, scope)
     val repeats = TrackRepeatCoordinator(engine, session, scope)
-    return PlayerUnderTest(skips, seeks, stops, repeats, engine, repository).apply { sound() }
+    val random = FakeRandom()
+    val shuffles = TrackShuffleCoordinator(engine, skips, session, scope, random)
+    val coordinators = PlaybackCoordinators(skips, seeks, repeats, shuffles)
+    return PlayerUnderTest(coordinators, stops, engine, repository, random).apply { sound() }
 }

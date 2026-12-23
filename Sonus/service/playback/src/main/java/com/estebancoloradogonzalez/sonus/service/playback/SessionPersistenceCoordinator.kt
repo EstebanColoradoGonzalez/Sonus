@@ -1,7 +1,7 @@
 package com.estebancoloradogonzalez.sonus.service.playback
 
 import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.ActivePlaybackItem
-import com.estebancoloradogonzalez.sonus.core.domain.model.ContentType
+import com.estebancoloradogonzalez.sonus.core.domain.model.QueueOrder
 import com.estebancoloradogonzalez.sonus.core.domain.model.RepeatMode
 import com.estebancoloradogonzalez.sonus.core.domain.model.ResumeMarker
 import com.estebancoloradogonzalez.sonus.core.domain.model.SkipOrigin
@@ -13,7 +13,7 @@ import kotlinx.coroutines.sync.withLock
 
 /**
  * Single place where the engine writes the durable session (blueprint §3 C-02, [RF-14]): the cut of a
- * pause, a seek or a stop, the current track after any change, the end of the queue and the repeat mode.
+ * pause, a seek or a stop, the current track after any change, the end of the queue, the repeat mode and shuffle.
  * Every surface (C1 and C3) funnels here. Resolves queue positions to their `QueueItem` and whether the
  * track is a `PODCAST`, the only type with a listening point, then delegates the transactional write to the
  * [SessionRepository] port.
@@ -40,7 +40,7 @@ class SessionPersistenceCoordinator(
         val item = loadedQueue.items().getOrNull(currentIndex) ?: return@withLock
         sessionRepository.persistPause(
             positionMs = positionMs,
-            podcastTrackId = item.trackId.takeIf { !isAtEnd && isPodcast(it) },
+            podcastTrackId = item.trackId.takeIf { !isAtEnd && loadedQueue.isPodcast(it) },
         )
     }
 
@@ -107,7 +107,7 @@ class SessionPersistenceCoordinator(
             val marker = queue.markerFor(cut)
             val startPositionMs =
                 when {
-                    fromStart || !isPodcast(item.trackId) -> 0L
+                    fromStart || !loadedQueue.isPodcast(item.trackId) -> 0L
                     marker?.trackId == item.trackId -> marker.positionMs
                     else -> sessionRepository.resumePositionMsFor(item.trackId)
                 }
@@ -137,11 +137,18 @@ class SessionPersistenceCoordinator(
     suspend fun persistRepeatMode(repeatMode: RepeatMode) =
         writeLock.withLock { sessionRepository.persistRepeatMode(repeatMode) }
 
-    private suspend fun List<ActivePlaybackItem?>.markerFor(cut: TrackCut?): ResumeMarker? {
-        val trackId = cut?.let { getOrNull(it.index) }?.trackId ?: return null
-        return ResumeMarker(trackId, cut.positionMs).takeIf { isPodcast(trackId) }
+    /** Saves whether shuffle is on and the [order] of the queue loaded now, after any other write already requested. */
+    suspend fun persistShuffle(
+        isEnabled: Boolean,
+        order: QueueOrder,
+    ) {
+        // Read before waiting: another queue may be loaded meanwhile.
+        val queueItemIds = loadedQueue.idsIn(order)
+        writeLock.withLock { sessionRepository.persistShuffle(isEnabled, queueItemIds) }
     }
 
-    private suspend fun isPodcast(trackId: Long): Boolean =
-        loadedQueue.trackView(trackId)?.contentType == ContentType.PODCAST
+    private suspend fun List<ActivePlaybackItem?>.markerFor(cut: TrackCut?): ResumeMarker? {
+        val trackId = cut?.let { getOrNull(it.index) }?.trackId ?: return null
+        return ResumeMarker(trackId, cut.positionMs).takeIf { loadedQueue.isPodcast(trackId) }
+    }
 }

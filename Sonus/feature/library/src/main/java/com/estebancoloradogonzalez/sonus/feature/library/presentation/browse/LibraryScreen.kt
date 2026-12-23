@@ -37,8 +37,9 @@ import com.estebancoloradogonzalez.sonus.feature.library.R
  * with localized labels (Escenario 8), flags `UNSUPPORTED` tracks as non-playable (Escenario 9) and
  * shows informative empty states without errors (Escenario 10/11). Inside an album, tapping a track
  * starts playback and navigates to the full player (US-013 Escenario 1); an empty playable context
- * surfaces a non-blocking snackbar (Escenario 9). The system back button navigates up the hierarchy
- * before leaving. The list rows and their label helpers live in `LibraryRows.kt`.
+ * surfaces a non-blocking snackbar (Scenario 9). An album can also be played shuffled (US-019). The system
+ * back button navigates up the hierarchy before leaving. The list rows and their label helpers live in
+ * `LibraryRows.kt`.
  */
 @Composable
 fun LibraryScreen(
@@ -120,6 +121,9 @@ private fun LibraryScaffold(
                     node = uiState.currentNode,
                     onNavigateUp = { onCommand(LibraryCommand.NavigateUp) },
                 )
+            }
+            uiState.shuffleAlbumId?.let { albumId ->
+                ShuffleAlbumButton(onClick = { onCommand(LibraryCommand.ShuffleAlbum(albumId)) })
             }
             LibraryBody(uiState = uiState, onCommand = onCommand)
         }

@@ -11,7 +11,27 @@ class QueueAdvanceTest {
         private fun nextAfter(
             index: Int,
             mode: RepeatMode,
-        ) = nextIndexAfterEnd(index, QUEUE_SIZE, mode)
+            order: QueueOrder = ORIGINAL,
+        ) = nextIndexAfterEnd(index, order, mode)
+
+        @Test
+        fun `follows the random order when shuffle is on`() {
+            // Arrange
+            val fifth = 4
+            val second = 1
+
+            // Act
+            val next =
+                listOf(
+                    nextAfter(fifth, RepeatMode.OFF, SHUFFLED),
+                    nextAfter(second, RepeatMode.OFF, SHUFFLED),
+                    nextAfter(second, RepeatMode.ALL, SHUFFLED),
+                    nextAfter(fifth, RepeatMode.ONE, SHUFFLED),
+                )
+
+            // Assert
+            assertThat(next).containsExactly(0, null, 2, 4).inOrder()
+        }
 
         @Test
         fun `follows the queue when there is a track after and one track does not repeat`() {
@@ -68,7 +88,20 @@ class QueueAdvanceTest {
             index: Int,
             mode: RepeatMode,
             failed: Set<Int> = setOf(index),
-        ) = nextIndexAfterFailure(index, QUEUE_SIZE, mode, failed)
+            order: QueueOrder = ORIGINAL,
+        ) = nextIndexAfterFailure(index, order, mode, failed)
+
+        @Test
+        fun `passes over the tracks that failed when the order changed meanwhile`() {
+            // Arrange
+            val failed = setOf(2, 4)
+
+            // Act
+            val next = RepeatMode.entries.map { nextAfter(index = 2, it, failed, SHUFFLED) }
+
+            // Assert
+            assertThat(next).containsExactly(0, 0, 0)
+        }
 
         @Test
         fun `tries the following track when one track repeats`() {
@@ -120,6 +153,9 @@ class QueueAdvanceTest {
     }
 
     private companion object {
-        const val QUEUE_SIZE = 5
+        val ORIGINAL = QueueOrder.sequential(size = 5)
+
+        /** P3, P5, P1, P4, P2. */
+        val SHUFFLED = QueueOrder(listOf(2, 4, 0, 3, 1))
     }
 }

@@ -1,0 +1,27 @@
+{
+  "schema_version": "aportes-proyecto-v1",
+  "story_id": "US-019-modo-aleatorio-reversible",
+  "decisiones": [
+    {
+      "decision_key": "frontier:sistema operativo android",
+      "tipo": "frontera",
+      "estado": "resuelta",
+      "conclusion": "El sistema operativo Android es externo; solo hay integración con él.",
+      "evidencia": "SDD §2.1 Fuera del sistema; alcance confirmado por el PO.",
+      "origen": "po_confirmado",
+      "confirmed_at": "2026-12-22"
+    }
+  ],
+  "decisiones_hu": [
+    {
+      "decision_key": "continuidad:US-019-modo-aleatorio-reversible",
+      "tipo": "continuidad",
+      "estado": "resuelta",
+      "conclusion": "Extiende la reproducción de un contexto (US-013, incluido su Escenario 5 aplazado, solo para álbumes), el cambio de pista (US-015) y el modo de repetición (US-018); la orden de aleatorio es nueva.",
+      "evidencia": "Revisión de código del motor de reproducción y de las historias US-013 a US-018; alcance confirmado por el PO.",
+      "origen": "po_confirmado",
+      "confirmed_at": "2026-12-22"
+    }
+  ],
+  "enmiendas": []
+}

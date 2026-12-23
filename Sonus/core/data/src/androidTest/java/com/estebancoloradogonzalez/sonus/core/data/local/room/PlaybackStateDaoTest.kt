@@ -133,4 +133,18 @@ class PlaybackStateDaoTest {
             // Assert
             assertThat(dao.get()).isEqualTo(before.copy(repeatMode = RepeatMode.ONE))
         }
+
+    @Test
+    fun updateShuffleEnabledKeepsTheSessionUntouched() =
+        runTest {
+            // Arrange
+            dao.markStopped(queueItemId = 9, positionMs = 120_000, resumeStatus = ResumeStatus.STOPPED)
+            val before = dao.get()!!
+
+            // Act
+            dao.updateShuffleEnabled(isEnabled = true)
+
+            // Assert
+            assertThat(dao.get()).isEqualTo(before.copy(shuffleEnabled = true))
+        }
 }

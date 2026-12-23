@@ -1,12 +1,14 @@
 package com.estebancoloradogonzalez.sonus.feature.library.presentation.browse
 
 import app.cash.turbine.test
+import com.estebancoloradogonzalez.sonus.core.domain.command.PlayerCommand
 import com.estebancoloradogonzalez.sonus.core.domain.error.DomainError
 import com.estebancoloradogonzalez.sonus.core.domain.model.AlbumView
 import com.estebancoloradogonzalez.sonus.core.domain.model.ArtistView
 import com.estebancoloradogonzalez.sonus.core.domain.model.BrowseQuery
 import com.estebancoloradogonzalez.sonus.core.domain.model.ContentType
 import com.estebancoloradogonzalez.sonus.core.domain.model.GenreView
+import com.estebancoloradogonzalez.sonus.core.domain.model.PlaybackSource
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackAvailability
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackSort
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackView
@@ -19,6 +21,7 @@ import com.estebancoloradogonzalez.sonus.core.domain.usecase.ObserveCatalogEmpty
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.PlayContextUseCase
 import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
@@ -359,6 +362,44 @@ class LibraryViewModelTest {
             // Act + Assert
             vm.events.test {
                 vm.onCommand(LibraryCommand.PlayTrack(trackId = 40, albumId = 30))
+                assertThat(awaitItem()).isEqualTo(LibraryUiEvent.PlaybackUnavailable)
+            }
+        }
+
+    @Test
+    fun `plays the whole album shuffled when it is requested during a search`() =
+        runTest(dispatcher) {
+            // Arrange
+            val vm = viewModel()
+            keepSubscribed(vm)
+            vm.onCommand(LibraryCommand.SetTextFilter("zzz"))
+            coEvery { playContext(any()) } returns OperationResult.Success(Unit)
+
+            vm.events.test {
+                // Act
+                vm.onCommand(LibraryCommand.ShuffleAlbum(albumId = 30))
+
+                // Assert
+                assertThat(awaitItem()).isEqualTo(LibraryUiEvent.NavigateToPlayer)
+                coVerify(exactly = 1) {
+                    playContext(PlayerCommand.PlayContext(PlaybackSource.Album(30), null, startShuffled = true))
+                }
+            }
+        }
+
+    @Test
+    fun `emits PlaybackUnavailable when the album to shuffle has no playable track`() =
+        runTest(dispatcher) {
+            // Arrange
+            val vm = viewModel()
+            keepSubscribed(vm)
+            coEvery { playContext(any()) } returns OperationResult.Failure(DomainError.EmptyPlayableQueue)
+
+            vm.events.test {
+                // Act
+                vm.onCommand(LibraryCommand.ShuffleAlbum(albumId = 30))
+
+                // Assert
                 assertThat(awaitItem()).isEqualTo(LibraryUiEvent.PlaybackUnavailable)
             }
         }

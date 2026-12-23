@@ -16,6 +16,7 @@ import com.estebancoloradogonzalez.sonus.core.domain.usecase.SkipToNextUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.SkipToPreviousUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.StopPlaybackUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.TogglePlayPauseUseCase
+import com.estebancoloradogonzalez.sonus.core.domain.usecase.ToggleShuffleUseCase
 import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -45,6 +46,7 @@ class PlayerViewModelTest {
     private val seekTo = mockk<SeekToUseCase>(relaxed = true)
     private val stopPlayback = mockk<StopPlaybackUseCase>(relaxed = true)
     private val cycleRepeatMode = mockk<CycleRepeatModeUseCase>(relaxed = true)
+    private val toggleShuffle = mockk<ToggleShuffleUseCase>(relaxed = true)
     private val dispatcher = UnconfinedTestDispatcher()
 
     @BeforeEach
@@ -142,6 +144,20 @@ class PlayerViewModelTest {
 
             // Assert
             coVerify(exactly = 3) { cycleRepeatMode() }
+        }
+
+    @Test
+    fun `relays every tap when shuffle is tapped several times`() =
+        runTest {
+            // Arrange
+            every { observeNowPlaying() } returns emptyFlow()
+            val viewModel = playerViewModel()
+
+            // Act
+            repeat(3) { viewModel.onToggleShuffle() }
+
+            // Assert
+            coVerify(exactly = 3) { toggleShuffle() }
         }
 
     @Test
@@ -359,7 +375,14 @@ class PlayerViewModelTest {
     private fun playerViewModel() =
         PlayerViewModel(
             observeNowPlaying,
-            TransportUseCases(togglePlayPause, skipToNext, skipToPrevious, stopPlayback, cycleRepeatMode),
+            TransportUseCases(
+                togglePlayPause,
+                skipToNext,
+                skipToPrevious,
+                stopPlayback,
+                cycleRepeatMode,
+                toggleShuffle,
+            ),
             seekTo,
         )
 }

@@ -1,5 +1,6 @@
 package com.estebancoloradogonzalez.sonus.service.playback
 
+import com.estebancoloradogonzalez.sonus.core.domain.model.QueueOrder
 import com.estebancoloradogonzalez.sonus.core.domain.model.RepeatMode
 
 /** In-memory [SkipEngine]. [onCued] lets the test answer whether each cued track can be played. */
@@ -12,6 +13,7 @@ class FakeSkipEngine(
     override var isReady: Boolean = true
     override var isSeekable: Boolean = true
     override var repeatMode: RepeatMode = RepeatMode.OFF
+    override var shuffledOrder: QueueOrder? = null
     override val isPlayRequested: Boolean
         get() = isPlaying
     var isSilent: Boolean = false

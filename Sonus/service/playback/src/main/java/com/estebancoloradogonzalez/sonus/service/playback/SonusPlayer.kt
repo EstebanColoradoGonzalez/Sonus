@@ -12,7 +12,7 @@ import com.estebancoloradogonzalez.sonus.core.domain.model.toToggleAction
 /**
  * Facade over the Media3 [Player] (ADR-002) that hosts the runtime side of the Playback Engine
  * (blueprint §3 C-02, [RF-07]). Operates on the [PersistingPlayer] wrapper, so pausing, skipping, seeking,
- * stopping or repeating from here behaves exactly like a C3 media button does. Hydrates the persisted
+ * stopping, repeating or shuffling from here behaves exactly like a C3 media button does. Hydrates the persisted
  * session into the player playlist, publishes the state through [NowPlayingPublisher] as the engine
  * transitions, and reports ready, failed and finished tracks to [TrackSkipCoordinator], which enforces
  * **continuity over correctness** (Invariant 6 / [RF-09]). Constructed by [PlaybackService] on the main
@@ -23,20 +23,22 @@ class SonusPlayer(
     private val loadedQueue: LoadedQueue,
     private val playbackStateDao: PlaybackStateDao,
     private val publisher: NowPlayingPublisher,
-    private val skips: TrackSkipCoordinator,
-    private val seeks: TrackSeekCoordinator,
+    private val coordinators: PlaybackCoordinators,
 ) {
+    private val skips = coordinators.skips
+    private val seeks = coordinators.seeks
+
     init {
         player.addListener(EngineListener())
     }
 
     /**
-     * Loads the persisted queue (in `playbackPosition` order) into the player, positioned at
+     * Loads the persisted queue (in its original order) into the player, positioned at
      * `PlaybackState.currentQueueItemId` and `positionMs`, and starts playback sub-second ([RNF-02],
      * §5.1). A `PODCAST` start resumes from its persisted `positionMs` (Scenario 6). The Listener's repeat mode
-     * is restored too (US-018 RN-10).
+     * is restored too (US-018 RN-10), and shuffle, which [startShuffled] turns on (US-019).
      */
-    suspend fun prepareAndPlayCurrentSession() {
+    suspend fun prepareAndPlayCurrentSession(startShuffled: Boolean) {
         val queue = loadedQueue.persisted()
         if (queue.isEmpty()) {
             return
@@ -45,9 +47,12 @@ class SonusPlayer(
         val startIndex = queue.indexOfFirst { it.queueItemId == state?.currentQueueItemId }.coerceAtLeast(0)
         val startPositionMs = state?.positionMs ?: 0L
         val items = queue.map { MediaItem.fromUri(it.uri) }
+        val isShuffled =
+            coordinators.shuffles.isEnabledForNewQueue(startShuffled, state?.shuffleEnabled ?: false)
         loadedQueue.onLoaded(queue)
         skips.onSessionLoaded(startIndex, state?.repeatMode ?: RepeatMode.OFF)
         player.setMediaItems(items, startIndex, startPositionMs)
+        coordinators.shuffles.onQueueLoaded(startIndex, isShuffled)
         player.prepare()
         player.playWhenReady = true
     }
@@ -86,6 +91,11 @@ class SonusPlayer(
     /** Advances the live repeat mode (`TRG-PLAY-07`) through the path shared by every surface. */
     fun cycleRepeatMode() {
         player.repeatMode = player.repeatMode.toRepeatMode().next().toMedia3RepeatMode()
+    }
+
+    /** Turns shuffle on or off from the live mode (`TRG-PLAY-08`) through the path shared by every surface. */
+    fun toggleShuffle() {
+        player.shuffleModeEnabled = !player.shuffleModeEnabled
     }
 
     fun release() {

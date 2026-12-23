@@ -67,4 +67,14 @@ interface SessionRepository {
 
     /** Saves the Listener's repeat mode (US-018 RN-10), a preference independent from the queue and position. */
     suspend fun persistRepeatMode(repeatMode: RepeatMode)
+
+    /**
+     * Saves whether shuffle is on together with the order the queue plays in, in a single transaction (US-019
+     * RN-11): [queueItemIds] lists the whole queue in that order. The original order is left untouched, and so are
+     * the ids that are no longer in the queue.
+     */
+    suspend fun persistShuffle(
+        isEnabled: Boolean,
+        queueItemIds: List<Long>,
+    )
 }

@@ -14,9 +14,10 @@ interface PlaybackController {
      * [SessionRepository]). Transition `IDLE/STOPPED → PREPARING → PLAYING`, sub-second ([RNF-02],
      * §5.1). When the current track is `PODCAST` with a resume marker, playback starts from the
      * persisted `positionMs` (Escenario 6); tracks that turn out non-`AVAILABLE` are auto-skipped
-     * ([RF-09], Escenario 10).
+     * ([RF-09], Scenario 10). With shuffle on, the current track goes first and the rest follow in a random
+     * order (US-019); [startShuffled] turns it on.
      */
-    suspend fun prepareAndPlay()
+    suspend fun prepareAndPlay(startShuffled: Boolean)
 
     /**
      * Toggles the engine between `PLAYING` and `PAUSED` over the current track (`TRG-PLAY-02`, §5.1).
@@ -65,6 +66,14 @@ interface PlaybackController {
      * moves. The mode is persisted and outlives the queue. A safe no-op when there is no session.
      */
     suspend fun cycleRepeatMode()
+
+    /**
+     * Turns shuffle on or off (`TRG-PLAY-08`, US-019). Resolved from the live mode, so no tap of a rapid series is
+     * lost. On, the current track goes first and the rest follow in a new random order; off, the queue recovers
+     * its original one. It never plays, pauses or moves. The mode is persisted with the order and outlives the
+     * queue. A safe no-op when there is no session.
+     */
+    suspend fun toggleShuffle()
 
     /** Real-time engine projection (`TRG-OBS-01`, §2.5). */
     fun observeNowPlaying(): Flow<NowPlayingState>

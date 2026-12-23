@@ -108,20 +108,19 @@ class LibraryViewModel
                 is LibraryCommand.SetTextFilter -> setTextFilter(command.query)
                 LibraryCommand.ClearTextFilter -> setTextFilter("")
                 is LibraryCommand.SetSort -> setSort(command.sort)
-                is LibraryCommand.PlayTrack -> playTrack(command)
+                is LibraryCommand.PlayTrack -> playAlbum(command.albumId, startTrackId = command.trackId)
+                is LibraryCommand.ShuffleAlbum -> playAlbum(command.albumId, startShuffled = true)
             }
 
-        private fun playTrack(command: LibraryCommand.PlayTrack) {
+        private fun playAlbum(
+            albumId: Long,
+            startTrackId: Long? = null,
+            startShuffled: Boolean = false,
+        ) {
             viewModelScope.launch {
-                val result =
-                    playContext(
-                        PlayerCommand.PlayContext(
-                            source = PlaybackSource.Album(albumId = command.albumId),
-                            startTrackId = command.trackId,
-                        ),
-                    )
+                val source = PlaybackSource.Album(albumId)
                 val event =
-                    when (result) {
+                    when (playContext(PlayerCommand.PlayContext(source, startTrackId, startShuffled))) {
                         is OperationResult.Success -> LibraryUiEvent.NavigateToPlayer
                         is OperationResult.Failure -> LibraryUiEvent.PlaybackUnavailable
                     }

@@ -2,7 +2,8 @@ package com.estebancoloradogonzalez.sonus.feature.player.presentation
 
 import com.estebancoloradogonzalez.sonus.core.domain.model.PlaybackStatus
 
-/** Whether there is a session, even stopped or ended: the repeat control is available (US-018 Scenario 14). */
+/** Whether there is a session, even stopped or ended: the repeat (US-018 Scenario 14) and shuffle
+ * (US-019 Scenario 13) controls are available. */
 internal fun PlaybackStatus.hasSession(): Boolean =
     when (this) {
         PlaybackStatus.PLAYING,

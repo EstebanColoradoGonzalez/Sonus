@@ -16,13 +16,19 @@ class FakePlaybackController : PlaybackController {
     var skipToPreviousCallCount: Int = 0
     var stopCallCount: Int = 0
     var cycleRepeatModeCallCount: Int = 0
+    var toggleShuffleCallCount: Int = 0
+
+    /** Whether the last `prepareAndPlay` asked for shuffle. */
+    var startShuffled: Boolean? = null
+        private set
 
     /** Every seek, as `positionMs to playthroughId`. */
     var seeks: List<Pair<Long, Long>> = emptyList()
         private set
 
-    override suspend fun prepareAndPlay() {
+    override suspend fun prepareAndPlay(startShuffled: Boolean) {
         prepareAndPlayCallCount++
+        this.startShuffled = startShuffled
     }
 
     override suspend fun togglePlayPause() {
@@ -50,6 +56,10 @@ class FakePlaybackController : PlaybackController {
 
     override suspend fun cycleRepeatMode() {
         cycleRepeatModeCallCount++
+    }
+
+    override suspend fun toggleShuffle() {
+        toggleShuffleCallCount++
     }
 
     override fun observeNowPlaying(): Flow<NowPlayingState> = flowOf(NowPlayingState.IDLE)

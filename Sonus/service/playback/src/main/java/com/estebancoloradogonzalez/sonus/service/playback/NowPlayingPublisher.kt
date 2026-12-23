@@ -51,6 +51,7 @@ class NowPlayingPublisher(
                 player.isCurrentMediaItemSeekable
         val playthroughId = skips.playthroughId
         val repeatMode = player.repeatMode.toRepeatMode()
+        val isShuffled = player.shuffleModeEnabled
         ticker.setAdvancing(publishedStatus == PlaybackStatus.PLAYING)
         // Only the latest event matters: an older one must not land after it.
         publication?.cancel()
@@ -66,7 +67,7 @@ class NowPlayingPublisher(
                         positionMs = if (isHeldAtEnd) durationMs else point.positionMs,
                         durationMs = durationMs,
                         repeatMode = repeatMode,
-                        shuffleEnabled = false,
+                        shuffleEnabled = isShuffled,
                         queueSize = queue.count { it != null },
                         isSeekable = isSeekable,
                         playthroughId = playthroughId,

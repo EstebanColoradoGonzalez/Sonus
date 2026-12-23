@@ -358,7 +358,7 @@ data class DeleteFile(
 data class PlayContext(
     val source: PlaybackSource,      // Obligatorio. Define el conjunto y su orden secuencial base.
     val startTrackId: TrackId?,      // Opcional. Pista inicial; NULL => primera del contexto.
-    val startShuffled: Boolean = false
+    val startShuffled: Boolean = false   // true => activa el aleatorio; false => rige el modo ya activo.
 )
 sealed interface PlaybackSource {
     data class Album(val albumId: Long) : PlaybackSource
@@ -372,6 +372,7 @@ sealed interface PlaybackSource {
 **Respuesta / Salida (Output Esperado):**
 
 - **Estado / Efecto:** cola persistida + `PlaybackState.currentQueueItemId` apuntando a la pista inicial; emisión de audio (C6) en tiempo sub-segundo ([RNF-02]).
+- **Aleatorio activo o pedido:** la pista inicial queda primera y todas las demás después, al azar. Con `startShuffled = true` y sin `startTrackId`, la inicial es una pista `AVAILABLE` al azar. El motor baraja al cargar la cola, porque tiene el modo más reciente.
 - **Evento emitido:** `OperationResult<Unit>` — `Failure(DomainError.EmptyPlayableQueue)` si ninguna pista del contexto es `AVAILABLE`.
 
 #### `TRG-PLAY-02`: Alternar Play / Pausa
@@ -391,14 +392,14 @@ sealed interface PlaybackSource {
 
 - **Tipo de Trigger (Entrada):** Comandos C1/C3 `PlayerCommand.Next` / `PlayerCommand.Previous`.
 - **Descripción:** Avanza/retrocede según `playbackPosition` respetando `RepeatMode`/`shuffle` ([RF-08]). `Previous` reinicia la pista actual si `positionMs > 3000`; con 3 s o menos salta a la anterior. Transición `→ PREPARING` (§5.1). Todo salto o reinicio termina en reproducción, aunque se partiera de `PAUSED`, salvo que agote la cola.
-- **Pistas no reproducibles:** se omiten **en el sentido del movimiento** y no consumen una pulsación. `Previous` nunca lleva hacia adelante, salvo de la primera pista a la última con `RepeatMode.ALL`.
+- **Pistas no reproducibles:** se omiten **en el sentido del movimiento** y no consumen una pulsación. `Previous` nunca lleva hacia adelante, salvo de la primera pista a la última con `RepeatMode.ALL` o con la cola terminada.
 - **Bordes de la cola (`RepeatMode.OFF` y `ONE`):** `ONE` solo repite cuando la pista termina; el modo se mantiene sobre la pista que quede sonando.
 
   | Situación | Comando | Resultado |
   | --- | --- | --- |
   | Sin pista reproducible anterior | `Previous` | Reinicia la pista actual |
   | Sin pista reproducible posterior | `Next` | Cola terminada: `QUEUE_ENDED` |
-  | Cola terminada | `Previous` | La última pista reproducible suena desde 0, aunque sea `PODCAST` con marcador |
+  | Cola terminada | `Previous` | La pista en la que terminó suena desde 0, aunque sea `PODCAST` con marcador. Si ya no se puede reproducir, la reproducible más cercana hacia atrás; si no hay, la última reproducible del orden vigente |
   | Cola terminada, o sin cola | `Next` | *No-op* seguro |
   | Sin cola | `Previous` | *No-op* seguro |
 
@@ -486,16 +487,16 @@ data class SeekTo(
 
 #### `TRG-PLAY-08`: Fijar Aleatorio (Shuffle)
 
-- **Tipo de Trigger (Entrada):** Comando C1/C3 `PlayerCommand.SetShuffle`.
-- **Descripción:** Activa/desactiva shuffle de forma **reversible** ([F-3]): al activar recalcula `playbackPosition` (permutación) preservando `originalPosition`; al desactivar restaura `playbackPosition ← originalPosition`. Persiste `shuffleEnabled`.
+- **Tipo de Trigger (Entrada):** C1: orden de alternar, sin parámetros. C3: orden de fijar un valor concreto.
+- **Descripción:** Activa/desactiva shuffle de forma **reversible** ([F-3]): al activar recalcula `playbackPosition` preservando `originalPosition`; al desactivar restaura `playbackPosition ← originalPosition`. Persiste `shuffleEnabled` y el orden en una sola transacción.
+- **Orden al activar:** la pista actual queda primera y todas las demás después, al azar, incluidas las ya escuchadas. Cada activación genera un orden nuevo, que no cambia entre vueltas de `RepeatMode.ALL`.
+- **Alternancia (C1):** la resuelve el motor sobre el modo vigente, para no perder pulsaciones rápidas.
+- **No interrumpe:** no reproduce, pausa ni mueve la posición, tampoco con la sesión detenida o la cola terminada. Durante una ráfaga de saltos, todas las pulsaciones se cuentan sobre el orden vigente al terminar.
+- **Independiente de `RepeatMode`.** En una racha de fallos, cambiar el orden no permite reintentar las pistas que ya fallaron.
+- **Se conserva** al cambiar de contenido, al detener y al cerrar la aplicación.
+- ***No-op* seguro:** sin sesión, o si el modo pedido ya es el activo (no se vuelve a barajar).
 
-**Payload / Parámetros (Input):**
-
-```kotlin
-data class SetShuffle(
-    val enabled: Boolean   // Obligatorio. true = permutar la cola; false = volver al orden secuencial estable.
-)
-```
+**Payload / Parámetros (Input):** C1: ninguno. C3: `enabled: Boolean`.
 
 **Respuesta / Salida (Output Esperado):**
 
@@ -599,7 +600,7 @@ sealed interface AudioFocusEvent {
 #### `TRG-ENV-03`: Comando de Transporte de Medios (MediaButton)
 
 - **Tipo de Trigger (Entrada):** Evento C3 — `MediaSession.Callback` desde la notificación persistente, la pantalla de bloqueo o auriculares con botón ([RF-13]).
-- **Descripción:** Traduce comandos de transporte del SO a los comandos internos del módulo 2.3 (play/pause/next/previous/seek/stop/repeat). Es el **espejo en segundo plano** del Canal C1.
+- **Descripción:** Traduce comandos de transporte del SO a los comandos internos del módulo 2.3 (play/pause/next/previous/seek/stop/repeat/shuffle). Es el **espejo en segundo plano** del Canal C1.
 
 **Payload / Parámetros (Input):**
 
@@ -611,6 +612,7 @@ sealed interface MediaButtonCommand {
     data class SeekTo(val positionMs: Long) : MediaButtonCommand  // -> TRG-PLAY-05
     data object Stop : MediaButtonCommand        // -> TRG-PLAY-06
     data class SetRepeatMode(val mode: RepeatMode) : MediaButtonCommand  // -> TRG-PLAY-07
+    data class SetShuffle(val enabled: Boolean) : MediaButtonCommand     // -> TRG-PLAY-08
 }
 ```
 
