@@ -47,6 +47,26 @@ class NotificationPolicyTest {
         }
 
     @Test
+    fun `shows nothing when the system rejects the first track of a new session`() =
+        runTest {
+            // Arrange
+            val player = playerUnderTest(queue, index = 0)
+            player.stops.stop()
+            player.loadAnotherQueue(damaged = emptySet())
+            player.engine.isPlaying = false
+
+            // Act
+            advanceUntilIdle()
+            val onceRejected = player.allowsUpdate()
+            player.resume()
+            val onceSounding = player.allowsUpdate()
+
+            // Assert
+            assertThat(onceRejected).isFalse()
+            assertThat(onceSounding).isTrue()
+        }
+
+    @Test
     fun `withdraws the notification when no track of the queue could be played`() =
         runTest {
             // Arrange

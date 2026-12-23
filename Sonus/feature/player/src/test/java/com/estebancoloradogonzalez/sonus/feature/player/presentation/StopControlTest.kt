@@ -14,6 +14,7 @@ class StopControlTest {
         assertThat(stoppable).containsExactly(
             PlaybackStatus.PREPARING,
             PlaybackStatus.PLAYING,
+            PlaybackStatus.INTERRUPTED,
             PlaybackStatus.PAUSED,
             PlaybackStatus.ERROR,
         )

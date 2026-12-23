@@ -1,0 +1,74 @@
+PROTOTIPO: propuesta pendiente de validación con diseño
+
+HU #027: Gestión activa del foco de audio
+Plataforma: móvil
+
+1. REPRODUCCIÓN COMPLETA, EN ESPERA (hasta 2 minutos)
+
++------------------------------------------+
+|  ‹            Reproduciendo              |
+|                                          |
+|           +------------------+           |
+|           |                  |           |
+|           |        M         |           |
+|           |                  |           |
+|           +------------------+           |
+|                                          |
+|  Mi Primer Día Sin Ti                    |
+|  Enanitos Verdes · Big Bang              |
+|  Interrumpido por otra aplicación        |  <- antes "Preparando…"
+|                                          |
+|  1:14 =======o------------------- 4:05   |  <- detenida; se puede mover
+|                                          |
+|        [|<]      ( || )      [>|]        |  <- "Pausar" evita que
+|        [=>]       [■]        [->]        |     continúe sola
++------------------------------------------+
+
+2. LÍMITE SUPERADO, O INTERRUPCIÓN DEFINITIVA
+
+|  Mi Primer Día Sin Ti                    |
+|  Enanitos Verdes · Big Bang              |
+|  En pausa                                |
+|                                          |
+|  1:14 =======o------------------- 4:05   |
+|                                          |
+|        [|<]      ( |> )      [>|]        |
+
+3. ORDEN RECHAZADA EN LA REPRODUCCIÓN COMPLETA
+   "Siguiente" durante una llamada
+
+|  Eterna Soledad                          |  <- la pista elegida
+|  Enanitos Verdes · Big Bang              |
+|  En pausa                                |
+|                                          |
+|  0:00 o-------------------------- 4:20   |
+|                                          |
+|        [|<]      ( |> )      [>|]        |
+|  +------------------------------------+  |
+|  | No se puede reproducir ahora: otra |  |
+|  | aplicación está usando el audio    |  |
+|  +------------------------------------+  |
++------------------------------------------+
+
+4. ORDEN RECHAZADA EN LA BIBLIOTECA
+
+|  +------------------------------------+  |
+|  | No se puede reproducir ahora: otra |  |
+|  | aplicación está usando el audio    |  |
+|  +------------------------------------+  |
++------------------------------------------+
+| [E]  Eterna Soledad          ( |> ) [>|] |
+|      Enanitos Verdes                     |
++------------------------------------------+
+
+5. NOTIFICACIÓN, EN ESPERA (la dibuja Android)
+
++------------------------------------------+
+| (S) Sonus                                |
+|  Mi Primer Día Sin Ti                    |
+|  Enanitos Verdes                         |
+|  1:14 =======o------------------- 4:05   |
+|  [=>]   [|<]   ( || )   [>|]   [->]      |
++------------------------------------------+
+
+Volumen reducido: ninguna pantalla cambia.

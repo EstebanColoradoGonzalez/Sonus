@@ -8,6 +8,7 @@ package com.estebancoloradogonzalez.sonus.core.domain.model
  * - [IDLE]: no track loaded (nominal boot state).
  * - [PREPARING]: decoding/initializing the stream before sound is emitted ([RNF-02]).
  * - [PLAYING]: emitting the audio stream to the hardware.
+ * - [INTERRUPTED]: silenced by another app, which is expected to finish; goes on by itself if it is short (US-027).
  * - [PAUSED]: paused by the Listener, focus loss, or peripheral disconnect.
  * - [STOPPED]: explicitly stopped by the Listener; session closed, but it can be resumed (US-017).
  * - [QUEUE_ENDED]: no track is left to play; the session stays at the start of the last one (US-015).
@@ -17,6 +18,7 @@ enum class PlaybackStatus {
     IDLE,
     PREPARING,
     PLAYING,
+    INTERRUPTED,
     PAUSED,
     STOPPED,
     QUEUE_ENDED,

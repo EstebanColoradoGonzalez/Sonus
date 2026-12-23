@@ -16,9 +16,9 @@ class TransportControlsTest {
     ): TransportControls = status.toTransportControls(repeatMode, canContinue, isSeekable)
 
     @Test
-    fun `offers to pause when a track sounds or is being prepared`() {
+    fun `offers to pause when a track sounds, is being prepared or waits for another app`() {
         // Arrange
-        val statuses = listOf(PlaybackStatus.PLAYING, PlaybackStatus.PREPARING)
+        val statuses = listOf(PlaybackStatus.PLAYING, PlaybackStatus.PREPARING, PlaybackStatus.INTERRUPTED)
 
         // Act
         val toggles = statuses.map { controlsOf(it).toggle }
@@ -72,7 +72,7 @@ class TransportControlsTest {
     }
 
     @Test
-    fun `allows seeking only when a seekable track sounds or is paused`() {
+    fun `allows seeking only when a seekable track sounds, is paused or waits for another app`() {
         // Arrange
         val statuses = PlaybackStatus.entries
 
@@ -81,18 +81,22 @@ class TransportControlsTest {
         val notSeekable = statuses.filter { controlsOf(it, isSeekable = false).canSeek }
 
         // Assert
-        assertThat(seekable).containsExactly(PlaybackStatus.PLAYING, PlaybackStatus.PAUSED)
+        assertThat(seekable)
+            .containsExactly(PlaybackStatus.PLAYING, PlaybackStatus.PAUSED, PlaybackStatus.INTERRUPTED)
         assertThat(notSeekable).isEmpty()
     }
 
     @Test
-    fun `shows an active track that does not advance when it is being prepared`() {
+    fun `shows an active track that does not advance when it is being prepared or waits for another app`() {
+        // Arrange
+        val statuses = listOf(PlaybackStatus.PREPARING, PlaybackStatus.INTERRUPTED)
+
         // Act
-        val controls = controlsOf(PlaybackStatus.PREPARING)
+        val controls = statuses.map { controlsOf(it) }
 
         // Assert
-        assertThat(controls.isTrackActive).isTrue()
-        assertThat(controls.isAdvancing).isFalse()
+        assertThat(controls.map { it.isTrackActive }.distinct()).containsExactly(true)
+        assertThat(controls.map { it.isAdvancing }.distinct()).containsExactly(false)
     }
 
     @Test

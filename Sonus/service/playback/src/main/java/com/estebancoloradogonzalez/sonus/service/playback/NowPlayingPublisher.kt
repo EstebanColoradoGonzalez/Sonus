@@ -17,16 +17,18 @@ class NowPlayingPublisher(
     private val player: Player,
     private val loadedQueue: LoadedQueue,
     private val nowPlayingBus: NowPlayingBus,
-    private val skips: TrackSkipCoordinator,
-    private val seeks: TrackSeekCoordinator,
+    private val coordinators: PlaybackCoordinators,
     private val scope: CoroutineScope,
 ) {
+    private val skips = coordinators.skips
+    private val seeks = coordinators.seeks
     private val ticker = PositionTicker(scope, onTick = ::publishPosition)
     private var publication: Job? = null
 
     val status: PlaybackStatus
         get() =
             when {
+                coordinators.interruptions.isWaiting -> PlaybackStatus.INTERRUPTED
                 skips.isNavigating -> PlaybackStatus.PREPARING
                 skips.closure.isQueueEnded -> PlaybackStatus.QUEUE_ENDED
                 skips.closure.stoppedAt != null -> PlaybackStatus.STOPPED

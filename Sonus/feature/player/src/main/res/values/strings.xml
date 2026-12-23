@@ -7,9 +7,11 @@
     <string name="player_status_idle">Inactivo</string>
     <string name="player_status_preparing">Preparando…</string>
     <string name="player_status_playing">Reproduciendo</string>
+    <string name="player_status_interrupted">Interrumpido por otra aplicación</string>
     <string name="player_status_paused">En pausa</string>
     <string name="player_status_stopped">Detenido</string>
     <string name="player_status_error">Error de reproducción</string>
+    <string name="player_order_rejected">No se puede reproducir ahora: otra aplicación está usando el audio</string>
     <string name="player_action_play">Reproducir</string>
     <string name="player_action_pause">Pausar</string>
     <string name="player_action_previous">Pista anterior</string>

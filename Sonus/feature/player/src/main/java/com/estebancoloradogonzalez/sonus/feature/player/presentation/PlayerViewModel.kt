@@ -5,9 +5,11 @@ import androidx.lifecycle.viewModelScope
 import com.estebancoloradogonzalez.sonus.core.domain.command.PlayerCommand
 import com.estebancoloradogonzalez.sonus.core.domain.model.NowPlayingState
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.ObserveNowPlayingUseCase
+import com.estebancoloradogonzalez.sonus.core.domain.usecase.ObserveRejectedOrdersUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.SeekToUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -32,6 +34,7 @@ class PlayerViewModel
     @Inject
     constructor(
         observeNowPlaying: ObserveNowPlayingUseCase,
+        observeRejectedOrders: ObserveRejectedOrdersUseCase,
         private val transport: TransportUseCases,
         private val seekTo: SeekToUseCase,
     ) : ViewModel() {
@@ -54,6 +57,9 @@ class PlayerViewModel
                     started = SharingStarted.WhileSubscribed(SUBSCRIPTION_TIMEOUT_MS),
                     initialValue = null,
                 )
+
+        /** Each order that could not sound because another app has the audio (US-027 RN-07). */
+        val rejectedOrders: Flow<Unit> = observeRejectedOrders()
 
         /** Relays the Listener's play/pause tap to the engine (`TRG-PLAY-02`, Escenario 1/2). */
         fun onTogglePlayPause() {

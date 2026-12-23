@@ -16,12 +16,12 @@ enum class ToggleAction {
 }
 
 /**
- * Resolves the [ToggleAction] for the current [PlaybackStatus]. `PREPARING` counts as a play intent
- * (so toggling pauses it); the transient/terminal states without a resumable session are a no-op.
+ * Resolves the [ToggleAction] for the current [PlaybackStatus]. `PREPARING` and `INTERRUPTED` count as a
+ * play intent (so toggling pauses them); the transient/terminal states without a resumable session are a no-op.
  */
 fun PlaybackStatus.toToggleAction(): ToggleAction =
     when (this) {
-        PlaybackStatus.PLAYING, PlaybackStatus.PREPARING -> ToggleAction.PAUSE
+        PlaybackStatus.PLAYING, PlaybackStatus.PREPARING, PlaybackStatus.INTERRUPTED -> ToggleAction.PAUSE
         PlaybackStatus.PAUSED, PlaybackStatus.STOPPED -> ToggleAction.PLAY
         PlaybackStatus.IDLE, PlaybackStatus.QUEUE_ENDED, PlaybackStatus.ERROR -> ToggleAction.NONE
     }

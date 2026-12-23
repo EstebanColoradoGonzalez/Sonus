@@ -27,6 +27,15 @@ class SeekBarUiStateTest {
     }
 
     @Test
+    fun `can be moved when the track waits for another app`() {
+        // Act
+        val bar = playing.copy(status = PlaybackStatus.INTERRUPTED).toSeekBarUiState()
+
+        // Assert
+        assertThat(bar).isEqualTo(SeekBarUiState(74_000, 222_000, isEnabled = true))
+    }
+
+    @Test
     fun `is hidden when there is no session`() {
         // Act
         val bar = NowPlayingState.IDLE.toSeekBarUiState()

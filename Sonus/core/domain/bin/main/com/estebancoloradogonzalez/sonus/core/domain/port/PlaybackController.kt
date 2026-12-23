@@ -117,4 +117,10 @@ interface PlaybackController {
 
     /** Real-time engine projection (`TRG-OBS-01`, §2.5). */
     fun observeNowPlaying(): Flow<NowPlayingState>
+
+    /**
+     * Emits once each time the system does not let an order of the screens sound, because another app has the audio
+     * (US-027 RN-07). A rapid series of skips counts as one order. Nothing is kept for whoever observes it later.
+     */
+    fun observeRejectedOrders(): Flow<Unit>
 }

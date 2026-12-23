@@ -4,6 +4,7 @@ package com.estebancoloradogonzalez.sonus.service.playback
  * How the active session is closed, if it is: stopped by the Listener, who can resume it (US-017), or with
  * its queue exhausted (US-015 RN-08). Runtime state shared by the coordinators, confined to the main thread.
  */
+@Suppress("TooManyFunctions") // One function per event that closes, opens or changes the session.
 class SessionClosure {
     /** Where the Listener stopped the session, or `null` when it is not stopped. */
     var stoppedAt: PlaybackPoint? = null
@@ -30,8 +31,8 @@ class SessionClosure {
     var isQueueEmptied = false
         private set
 
-    /** The system controls were withdrawn and must not come back until a track is about to play. */
-    var areControlsWithdrawn = false
+    /** The system controls are not shown and must not be until a track is about to play (US-027 RN-06). */
+    var areControlsWithdrawn = true
         private set
 
     val isOpen: Boolean
@@ -78,12 +79,22 @@ class SessionClosure {
         isQueueEmptied = true
     }
 
+    /** The session goes on; its controls come back when a track is about to play. */
     fun reopen() {
         stoppedAt = null
         isQueueEnded = false
         forgetChangesAfterEnd()
         isQueueEmptied = false
+    }
+
+    /** A track is about to play. */
+    fun showControls() {
         areControlsWithdrawn = false
+    }
+
+    /** Nothing is left to control. */
+    fun withdrawControls() {
+        areControlsWithdrawn = true
     }
 
     private fun forgetChangesAfterEnd() {

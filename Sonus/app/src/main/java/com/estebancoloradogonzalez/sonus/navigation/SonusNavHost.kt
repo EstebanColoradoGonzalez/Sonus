@@ -5,6 +5,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -27,6 +28,7 @@ import com.estebancoloradogonzalez.sonus.feature.player.presentation.FullPlayerS
 import com.estebancoloradogonzalez.sonus.feature.player.presentation.MiniPlayerActions
 import com.estebancoloradogonzalez.sonus.feature.player.presentation.PlayerViewModel
 import com.estebancoloradogonzalez.sonus.feature.player.presentation.QueueScreen
+import com.estebancoloradogonzalez.sonus.feature.player.presentation.RejectedOrderNotice
 import com.estebancoloradogonzalez.sonus.feature.player.presentation.toMiniPlayerUiState
 import com.estebancoloradogonzalez.sonus.feature.settings.presentation.onboarding.NotificationPermissionScreen
 import com.estebancoloradogonzalez.sonus.feature.settings.presentation.onboarding.SourceFoldersScreen
@@ -53,7 +55,8 @@ private const val TRANSITION_MS = 250
  * foundational scan route (US-003).
  *
  * The main screens also carry the mini-player (US-023). The playback state is observed here, even while the bar is
- * not shown, so it never reappears with an outdated track.
+ * not shown, so it never reappears with an outdated track. So are the orders that could not sound (US-027), because
+ * one given in the library may be answered once the full player is open.
  */
 @Composable
 fun SonusNavHost(
@@ -64,6 +67,8 @@ fun SonusNavHost(
     val startDestination = if (startAtLibrary) SonusRoute.LIBRARY else SonusRoute.ONBOARDING
     val playerViewModel: PlayerViewModel = hiltViewModel()
     val nowPlaying = playerViewModel.uiState.collectAsState()
+    val notices = remember { SnackbarHostState() }
+    RejectedOrderNotice(playerViewModel.rejectedOrders, notices)
     // The scan overlay lives outside the destinations: this is the owner of its view model.
     val overlayOwner = checkNotNull(LocalViewModelStoreOwner.current)
     val miniPlayerActions =
@@ -80,6 +85,7 @@ fun SonusNavHost(
             state = nowPlaying.value.toMiniPlayerUiState(),
             isCovered = scanProgress.isVisible,
             actions = miniPlayerActions,
+            notices = notices,
             content = content,
         )
     }
@@ -95,6 +101,7 @@ fun SonusNavHost(
                 onOnboardingCompleted = viewModel::completeOnboarding,
                 mainScreen = mainScreen,
             )
+            sessionDestinations(navController, notices)
         }
         MainScanProgressOverlay(navController = navController)
     }
@@ -137,7 +144,7 @@ private fun PlayerRequests(
 /**
  * Declares the Single-Activity destinations (ADR-005). Extracted from [SonusNavHost] so each function
  * stays small: onboarding → source folders → foundational scan → library; the library reaches the
- * settings folders and, on tap-to-play, the full player (US-013), which opens the queue (US-021). [mainScreen] wraps
+ * settings folders and, on tap-to-play, the [sessionDestinations]. [mainScreen] wraps
  * the destinations that show the mini-player (US-023): inside each one, so its list keeps its size, and with it its
  * position, while the full player opens.
  */
@@ -192,10 +199,18 @@ private fun NavGraphBuilder.sonusDestinations(
             SettingsSourceFoldersScreen(onNavigateBack = { navController.popBackStack() })
         }
     }
+}
+
+/** The full player (US-013), which shows the [notices] about playback, and the queue it opens (US-021). */
+private fun NavGraphBuilder.sessionDestinations(
+    navController: NavHostController,
+    notices: SnackbarHostState,
+) {
     composable(SonusRoute.PLAYER) {
         FullPlayerScreen(
             onNavigateBack = { navController.popBackStack() },
             onNavigateToQueue = { navController.navigate(SonusRoute.QUEUE) { launchSingleTop = true } },
+            notices = notices,
         )
     }
     composable(SonusRoute.QUEUE) {

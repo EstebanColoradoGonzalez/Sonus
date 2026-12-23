@@ -43,6 +43,11 @@ class Media3SkipEngine(
     override val isPlayRequested: Boolean
         get() = player.playWhenReady
 
+    override val isInterrupted: Boolean
+        get() =
+            player.playWhenReady &&
+                player.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_TRANSIENT_AUDIO_FOCUS_LOSS
+
     override var repeatMode: RepeatMode
         get() = player.repeatMode.toRepeatMode()
         set(value) {
@@ -109,7 +114,14 @@ class Media3SkipEngine(
     override fun cue(index: Int) = moveTo(index, positionMs = 0L)
 
     override fun play() {
-        player.playWhenReady = true
+        // The player claims the audio back even when the value does not change.
+        if (!isInterrupted) {
+            player.playWhenReady = true
+        }
+    }
+
+    override fun pause() {
+        player.playWhenReady = false
     }
 
     override fun start(
@@ -119,7 +131,11 @@ class Media3SkipEngine(
     ) {
         moveTo(index, positionMs)
         restoreSound()
-        player.playWhenReady = play
+        if (play) {
+            play()
+        } else {
+            pause()
+        }
     }
 
     override fun stop() {

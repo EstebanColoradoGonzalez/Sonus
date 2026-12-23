@@ -6,6 +6,7 @@ import com.estebancoloradogonzalez.sonus.core.domain.model.NowPlayingState
 import com.estebancoloradogonzalez.sonus.core.domain.port.PlaybackController
 import com.estebancoloradogonzalez.sonus.core.domain.result.OperationResult
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
 
 /**
@@ -54,6 +55,9 @@ class FakePlaybackController : PlaybackController {
 
     /** What the engine does when it is asked to save the listening point. */
     var onSaveListeningPoint: suspend () -> Unit = {}
+
+    /** Every order rejected by the system. */
+    var rejectedOrders: Flow<Unit> = emptyFlow()
 
     override suspend fun saveListeningPoint() {
         saveListeningPointCallCount++
@@ -118,4 +122,6 @@ class FakePlaybackController : PlaybackController {
     }
 
     override fun observeNowPlaying(): Flow<NowPlayingState> = flowOf(NowPlayingState.IDLE)
+
+    override fun observeRejectedOrders(): Flow<Unit> = rejectedOrders
 }

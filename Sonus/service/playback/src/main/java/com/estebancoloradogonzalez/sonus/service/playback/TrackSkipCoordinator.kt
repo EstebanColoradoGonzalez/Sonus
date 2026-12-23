@@ -24,6 +24,9 @@ import kotlinx.coroutines.launch
  *
  * During a burst nothing sounds: candidates are prepared in silence and only the final track starts.
  * Confined to the main thread, like the engine.
+ *
+ * [onOrderRejected] is told when the system does not let the destination of a burst sound, if a screen asked for it
+ * (US-027 RN-07).
  */
 @Suppress("TooManyFunctions") // Every change of track goes through here; the set grows story by story.
 class TrackSkipCoordinator(
@@ -31,6 +34,7 @@ class TrackSkipCoordinator(
     private val loadedQueue: LoadedQueue,
     private val session: SessionPersistenceCoordinator,
     private val scope: CoroutineScope,
+    private val onOrderRejected: () -> Unit = {},
 ) {
     /** The burst in progress, if any. */
     internal var burst: SkipBurst? = null
@@ -103,10 +107,29 @@ class TrackSkipCoordinator(
         when {
             engine.itemCount == 0 -> Unit
             closure.isQueueEmptied -> closeSession()
-            active != null -> active.add(direction)
+            active != null -> {
+                yieldToOrder()
+                active.add(direction)
+            }
             closure.isQueueEnded && !canLeaveEnd -> Unit
             else -> startBurst(direction)
         }
+    }
+
+    /**
+     * The Listener asks to play while another app keeps the engine silent. The audio is claimed only once, when the
+     * destination is known: it may be the end of the queue (US-027 RN-06). An interruption that comes later finds the
+     * engine still playing, so the destination waits for it.
+     */
+    private fun yieldToOrder() {
+        if (engine.isInterrupted) {
+            engine.pause()
+        }
+    }
+
+    /** The order that has just been given, if it is still in progress, came from a screen. */
+    fun onScreenOrder() {
+        burst?.isFromScreen = true
     }
 
     /** Starts a burst with [direction], or resumes the stopped session when it is `null`. */
@@ -117,6 +140,7 @@ class TrackSkipCoordinator(
         direction?.let(started::add)
         // Set before touching the engine: the event it raises publishes the navigating state.
         burst = started
+        yieldToOrder()
         if (closure.isQueueEnded) {
             // The engine still holds its last track loaded: the check must open the file again.
             engine.stop()
@@ -266,6 +290,7 @@ class TrackSkipCoordinator(
         abandonBurst()
         protection.release()
         closure.reopen()
+        closure.withdrawControls()
         session.forgetQueue()
         engine.clear()
     }
@@ -292,13 +317,25 @@ class TrackSkipCoordinator(
                     protection.protect(index)
                 }
                 closure.reopen()
-                val isListeningPoint = engine.isSeekable
+                // Only a pause of the Listener chooses a new listening point.
+                val isListeningPoint = engine.isSeekable && !play
                 engine.start(index, startPositionMs, play)
-                if (!play) {
+                if (play) {
+                    onStartRequested(active)
+                }
+                if (!engine.isPlayRequested || engine.isInterrupted) {
                     session.persistPause(startPositionMs, index, isListeningPoint)
                 }
             }
             is SkipResolution.EndQueue -> finishQueue(resolution.lastPlayableIndex, isSaved = true)
+        }
+    }
+
+    /** The destination of [settled] was asked to play, which the system may have rejected. */
+    private fun onStartRequested(settled: SkipBurst) {
+        when {
+            engine.isPlayRequested -> closure.showControls()
+            settled.isFromScreen -> onOrderRejected()
         }
     }
 
@@ -319,6 +356,9 @@ class TrackSkipCoordinator(
         progress.onStarted(index)
         protection.release()
         closure.endQueue()
+        if (!progress.hasPlayed) {
+            closure.withdrawControls()
+        }
         engine.finish(index, isPrepared = progress.hasPlayed)
         if (!isSaved) {
             scope.launch { session.persistStop(index, positionMs = 0L, cut = null) }
@@ -347,6 +387,9 @@ class TrackSkipCoordinator(
             protection.release()
             scope.launch { session.persistTrackEntered(index) }
         }
+        if (engine.isPlayRequested) {
+            closure.showControls()
+        }
         confirmStart(index, engine.isPlayRequested)
     }
 
@@ -362,6 +405,11 @@ class TrackSkipCoordinator(
      */
     fun onTrackFailed(index: Int) {
         val active = burst
+        if (engine.isInterrupted) {
+            // Preparing another track would take the audio away from the other app: the wait finishes (US-027 RN-01).
+            active?.playWhenSettled = false
+            engine.pause()
+        }
         when {
             active != null -> active.completeCheck(index, isPlayable = false)
             closure.isQueueEmptied -> closeSession()
@@ -399,6 +447,9 @@ class TrackSkipCoordinator(
      */
     fun onPlayRequestChanged(isRequested: Boolean) {
         burst?.playWhenSettled = isRequested
+        if (isRequested && burst == null && closure.isOpen) {
+            closure.showControls()
+        }
         if (!isRequested && (burst != null || closure.stoppedAt == null)) {
             protection.release()
         }

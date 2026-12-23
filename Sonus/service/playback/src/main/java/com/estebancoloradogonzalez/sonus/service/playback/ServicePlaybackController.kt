@@ -27,6 +27,7 @@ class ServicePlaybackController
         @ApplicationContext private val context: Context,
         private val nowPlayingBus: NowPlayingBus,
         private val queueRequests: QueueRequests,
+        private val rejectedOrderBus: RejectedOrderBus,
     ) : PlaybackController {
         override suspend fun prepareAndPlay(startShuffled: Boolean) =
             context.sendOrder(PlaybackService.ACTION_PLAY_CURRENT) {
@@ -97,6 +98,8 @@ class ServicePlaybackController
             }
 
         override fun observeNowPlaying(): Flow<NowPlayingState> = nowPlayingBus.state
+
+        override fun observeRejectedOrders(): Flow<Unit> = rejectedOrderBus.orders
     }
 
 /**

@@ -316,11 +316,11 @@ graph TB
 - **Módulo / Componente:** `PlaybackService (Host de Sesión de Medios)`
   - **Responsabilidad (SRP):** Ser el `Foreground Service` de tipo `mediaPlayback` que mantiene vivo el Motor de Reproducción con independencia de la UI ([RNF-04]); publica la `MediaSession` y la notificación persistente ([RF-13]). Al arranque invoca `RestoreSessionUseCase` para rehidratar la sesión ([RNF-05]).
   - **Interfaces Expuestas:** `MediaSession` hacia el SO (C3) y hacia `MediaController` de C-01; ciclo de vida de servicio.
-  - **Dependencias Internas:** `SonusPlayer`, `MediaSessionCallback`, `AudioFocusManager`, `SessionPersistenceCoordinator`, `RestoreSessionUseCase`.
+  - **Dependencias Internas:** `SonusPlayer`, `MediaSessionCallback`, `InterruptionCoordinator`, `SessionPersistenceCoordinator`, `RestoreSessionUseCase`.
   - **Estructuras Atómicas Clave (Clases/Tipos):**
     - `PlaybackService` (`MediaSessionService`): orquesta el arranque en primer plano, la restauración inicial y el retiro de la notificación al `STOP`. Registra la `MediaSession` con `addSession`: sin ello, Media3 no muestra la notificación ni activa el primer plano. Se enlaza a sí mismo para que la sesión detenida siga viva mientras la aplicación siga abierta; al quitarla de recientes suelta el enlace y se cierra, salvo que una pista suene o se prepare para sonar. Android no lo recrea por su cuenta (`START_NOT_STICKY`).
     - `PlaybackNotificationManager`: configura la notificación, que construye Media3: icono, canal "Reproducción" y retiro cuando ya no hay sesión, también al iniciar el proceso. `PlaybackNotificationProvider` pone los botones en orden; desde Android 13 lo decide el sistema.
-    - `NotificationPolicy`: decide cuándo la notificación puede seguir al motor. No aparece hasta que una pista está lista y no se retira mientras se comprueban pistas en silencio.
+    - `NotificationPolicy`: decide cuándo la notificación puede seguir al motor. No aparece hasta que una pista va a sonar, tampoco si el SO rechaza el foco de audio, y no se retira mientras se comprueban pistas en silencio.
     - `LibraryMetadataPlayer`: capa sobre `PersistingPlayer`, usada solo por la `MediaSession`, que muestra el título y el artista de `NowPlayingState` en lugar de las etiquetas del archivo. La carátula es la que Media3 lee del archivo.
     - `TransportControlsPlayer`: capa sobre `PersistingPlayer`, usada solo por la `MediaSession`, que muestra al sistema el mismo estado que la pantalla y ofrece únicamente las órdenes permitidas que tienen efecto en él. Media3 rechaza las demás, vengan de donde vengan. `TransportControls` contiene la regla, pura; "Siguiente" se resuelve en el dominio (`toSkipControls`), igual que en la pantalla.
     - `PlaybackOrders`: traduce en operaciones del motor las órdenes que llegan de la interfaz como *intents*. El servicio no se exporta, así que solo la aplicación puede enviarlas.
@@ -333,7 +333,8 @@ graph TB
   - **Estructuras Atómicas Clave (Clases/Tipos):**
     - `SonusPlayer`: fachada sobre `ExoPlayer` (Media3). Traduce eventos del reproductor (`TrackEndEvent`: `Completed`/`DecodeError`/`FileMissing`) en transiciones de estado y actualización de `Track.availability` (§5.2).
     - `QueueManager`: gestiona `QueueItem` con doble orden (`originalPosition`/`playbackPosition`), reversibilidad de shuffle ([F-3]) y mutación en caliente ([F-13]); mantiene contigüidad ([F-8]) en transacción única.
-    - `AudioFocusManager`: encapsula `AudioFocusRequest`; mapea `AudioFocusEvent` a *ducking*/pausa ([RF-10], `TRG-ENV-01`).
+    - Foco de audio ([RF-10], `TRG-ENV-01`): lo gestiona Media3, que lo pide, atenúa el volumen, calla y vuelve a sonar. `InterruptionCoordinator` decide lo demás: guarda la sesión al callar y limita la espera a 2 minutos. La espera no se guarda aparte: se deduce del motor. `Media3SkipEngine` evita que un cambio interno de pista pida el foco durante ella.
+    - `RejectedOrderBus`: lleva a la presentación el aviso de una orden de C1 que el SO no dejó sonar (`TRG-OBS-03`).
     - `BecomingNoisyReceiver`: `BroadcastReceiver` de `ACTION_AUDIO_BECOMING_NOISY` → pausa instantánea ([RF-11], `TRG-ENV-02`).
     - `MediaSessionCallback`: atiende los botones "Aleatorio" y "Repetición" de los controles del sistema, que Media3 no tiene (`TRG-ENV-03`). Las demás órdenes de C3 llegan por `PersistingPlayer`.
     - `PersistingPlayer`: envoltura del `Player` sobre la que se construye la `MediaSession`. Es el punto común de C1 y C3 para pausa, siguiente, anterior, búsqueda, modo de repetición y aleatorio.
@@ -385,7 +386,7 @@ graph TB
 | **[RF-07]** Decodificación y emisión continua | `TRG-PLAY-01/02/03/04/05/06` | `SonusPlayer` (ExoPlayer) y `TrackSkipCoordinator`, hospedados en `PlaybackService` | C-02 |
 | **[RF-08]** Cola multimodal (seq/shuffle/repeat) | `TRG-PLAY-07/08`, `TRG-QUEUE-01/02/03` | `QueueManager` (doble orden [F-3], contigüidad [F-8]) + `SessionRepository` | C-02 / C-03 |
 | **[RF-09]** Tolerancia a fallos de pista | `TRG-ENV-04` | `SonusPlayer` + `TrackSkipCoordinator` (mapeo `TrackEndEvent` → salto automático; actualiza `Track.availability`) | C-02 |
-| **[RF-10]** Gestión activa del foco de audio | `TRG-ENV-01` | `AudioFocusManager` (`AudioFocusRequest` → *ducking*/pausa) | C-02 |
+| **[RF-10]** Gestión activa del foco de audio | `TRG-ENV-01` | Media3 (foco, *ducking* y silencio) + `InterruptionCoordinator` (límite de espera y guardado) + `RejectedOrderBus` | C-02 |
 | **[RF-11]** Corte de seguridad periférica | `TRG-ENV-02` | `BecomingNoisyReceiver` (pausa instantánea, reanudación manual) | C-02 |
 | **[RF-12]** Navegación taxonómica multicapa | `TRG-NAV-01` | `LibraryViewModel` → `BrowseCatalogUseCase` → `CatalogRepositoryImpl` → `TrackDao` (índices) | C-01 / Datos / C-03 |
 | **[RF-13]** Control persistente en 2º plano | `TRG-OBS-01`, `TRG-ENV-03` | `PlaybackService` + `MediaSessionCallback` + `TransportControlsPlayer` + `PlaybackNotificationManager` + `LibraryMetadataPlayer` | C-02 |

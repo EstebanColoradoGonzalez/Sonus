@@ -33,6 +33,12 @@ interface SkipEngine {
     val isPlayRequested: Boolean
 
     /**
+     * Playing is requested, but the system keeps it silent until another app finishes (US-027). Meanwhile neither
+     * [play] nor [start] claims the audio back; [pause] first to do it.
+     */
+    val isInterrupted: Boolean
+
+    /**
      * What follows the end of a track. The engine applies it on its own, without a gap; changing it neither
      * plays, pauses nor moves.
      */
@@ -90,7 +96,13 @@ interface SkipEngine {
     /** Plays from where it is, without changing whether it is silenced. */
     fun play()
 
-    /** Moves to [index] at [positionMs] with sound on, playing or paused according to [play]. */
+    /** Stays where it is, without playing and without changing whether it is silenced. */
+    fun pause()
+
+    /**
+     * Moves to [index] at [positionMs] with sound on, playing or paused according to [play]. The system may not let it
+     * play: then [isPlayRequested] is `false` right after.
+     */
     fun start(
         index: Int,
         positionMs: Long,

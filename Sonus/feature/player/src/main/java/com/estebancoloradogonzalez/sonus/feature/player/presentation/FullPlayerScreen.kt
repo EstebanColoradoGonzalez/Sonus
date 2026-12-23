@@ -13,6 +13,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -37,37 +39,21 @@ private val SECONDARY_CONTROL_SIZE = 48.dp
 /**
  * Full player screen (US-013 Escenario 1). Reached automatically when playback starts; shows the
  * current track's artwork placeholder, title, artist/album, the engine status, the progress bar (US-016) and
- * the transport controls (US-014/US-015/US-017/US-018/US-019).
+ * the transport controls (US-014/US-015/US-017/US-018/US-019). [notices] are shared with the screens it opens from,
+ * so one that appears while it opens is seen here too (US-027).
  */
 @Composable
 fun FullPlayerScreen(
     onNavigateBack: () -> Unit,
     onNavigateToQueue: () -> Unit,
+    notices: SnackbarHostState,
     modifier: Modifier = Modifier,
     viewModel: PlayerViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsState()
     val seekBar by viewModel.seekBar.collectAsState()
-    FullPlayerScaffold(
-        state = state,
-        seekBar = seekBar,
-        actions =
-            TransportActions(
-                onTogglePlayPause = viewModel::onTogglePlayPause,
-                onSkipToNext = viewModel::onSkipToNext,
-                onSkipToPrevious = viewModel::onSkipToPrevious,
-                onStop = viewModel::onStop,
-                onCycleRepeatMode = viewModel::onCycleRepeatMode,
-                onToggleShuffle = viewModel::onToggleShuffle,
-                seek =
-                    SeekActions(
-                        onStart = viewModel::onSeekStart,
-                        onMove = viewModel::onSeekMove,
-                        onRelease = viewModel::onSeekRelease,
-                        onCancel = viewModel::onSeekCancel,
-                    ),
-            ),
-        modifier = modifier,
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
         topBar = {
             PlayerTopBar(
                 hasSession = state.status.hasSession(),
@@ -75,7 +61,30 @@ fun FullPlayerScreen(
                 onNavigateToQueue = onNavigateToQueue,
             )
         },
-    )
+        snackbarHost = { SnackbarHost(notices) },
+    ) { innerPadding ->
+        FullPlayerContent(
+            state = state,
+            seekBar = seekBar,
+            actions =
+                TransportActions(
+                    onTogglePlayPause = viewModel::onTogglePlayPause,
+                    onSkipToNext = viewModel::onSkipToNext,
+                    onSkipToPrevious = viewModel::onSkipToPrevious,
+                    onStop = viewModel::onStop,
+                    onCycleRepeatMode = viewModel::onCycleRepeatMode,
+                    onToggleShuffle = viewModel::onToggleShuffle,
+                    seek =
+                        SeekActions(
+                            onStart = viewModel::onSeekStart,
+                            onMove = viewModel::onSeekMove,
+                            onRelease = viewModel::onSeekRelease,
+                            onCancel = viewModel::onSeekCancel,
+                        ),
+                ),
+            modifier = Modifier.padding(innerPadding),
+        )
+    }
 }
 
 /** The queue is only reachable with a session (US-021 Scenario 12). */
@@ -109,50 +118,43 @@ private fun PlayerTopBar(
 }
 
 @Composable
-private fun FullPlayerScaffold(
+private fun FullPlayerContent(
     state: NowPlayingState,
     seekBar: SeekBarUiState?,
     actions: TransportActions,
-    topBar: @Composable () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        topBar = topBar,
-    ) { innerPadding ->
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-                    .padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            // Takes the height left by the controls, so they fit on short screens.
-            ArtworkPlaceholder(
-                title = state.currentTrack?.title,
-                modifier = Modifier.weight(1f, fill = false),
-            )
-            Text(
-                text = state.currentTrack?.title ?: stringResource(R.string.player_no_title),
-                style = MaterialTheme.typography.titleLarge,
-                textAlign = TextAlign.Center,
-            )
-            Text(
-                text = trackSubtitle(state),
-                style = MaterialTheme.typography.bodyMedium,
-                textAlign = TextAlign.Center,
-            )
-            Text(
-                text = stringResource(statusLabel(state.status)),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary,
-            )
-            seekBar?.let { SeekBar(state = it, actions = actions.seek) }
-            TransportControls(state = state, actions = actions)
-            SecondaryControls(state = state, actions = actions)
-        }
+    Column(
+        modifier =
+            modifier
+                .fillMaxSize()
+                .padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        // Takes the height left by the controls, so they fit on short screens.
+        ArtworkPlaceholder(
+            title = state.currentTrack?.title,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        Text(
+            text = state.currentTrack?.title ?: stringResource(R.string.player_no_title),
+            style = MaterialTheme.typography.titleLarge,
+            textAlign = TextAlign.Center,
+        )
+        Text(
+            text = trackSubtitle(state),
+            style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.Center,
+        )
+        Text(
+            text = stringResource(statusLabel(state.status)),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        seekBar?.let { SeekBar(state = it, actions = actions.seek) }
+        TransportControls(state = state, actions = actions)
+        SecondaryControls(state = state, actions = actions)
     }
 }
 
@@ -269,6 +271,7 @@ private fun statusLabel(status: PlaybackStatus): Int =
         PlaybackStatus.IDLE -> R.string.player_status_idle
         PlaybackStatus.PREPARING -> R.string.player_status_preparing
         PlaybackStatus.PLAYING -> R.string.player_status_playing
+        PlaybackStatus.INTERRUPTED -> R.string.player_status_interrupted
         PlaybackStatus.PAUSED -> R.string.player_status_paused
         PlaybackStatus.STOPPED, PlaybackStatus.QUEUE_ENDED -> R.string.player_status_stopped
         PlaybackStatus.ERROR -> R.string.player_status_error

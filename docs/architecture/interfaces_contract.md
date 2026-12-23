@@ -348,6 +348,8 @@ data class DeleteFile(
 
 *Canal C1/C3 (comandos de transporte) → efecto sobre `PlaybackState` (singleton persistido) y la máquina de estados runtime `PlaybackStatus` (§5.1). Gobierna el **Equilibrio de Continuidad** e **Invariante 6**. Al abandonar una pista `PODCAST` (pausa, detención, salto o cambio de cola), se persiste su marcador `PlaybackProgress` (§2 modelo de dominio), salvo la excepción del reinicio descrita en `TRG-PLAY-04`. También se guarda cada 10 s mientras suena, sin tocar el resto de la sesión, y se borra cuando la pista termina (`TRG-ENV-04`).*
 
+*`TRG-PLAY-01` a `04` necesitan que el SO conceda el foco de audio. Si lo rechaza, la pista queda en `PAUSED`: ver "Orden rechazada" en `TRG-ENV-01`.*
+
 *Un `PODCAST` empieza en su marcador siempre que pasa a ser la pista actual, lo pida el Oyente o llegue la cola por sí sola. Empieza en 0 si no tiene marcador, si este es igual o mayor que la duración del archivo o si el archivo no permite saltar; en este último caso tampoco se guarda. Reiniciarlo empieza siempre en 0.*
 
 #### `TRG-PLAY-01`: Reproducir Contexto (Construir Cola)
@@ -436,12 +438,13 @@ sealed interface PlaybackSource {
 #### `TRG-PLAY-05`: Buscar Posición (Seek)
 
 - **Tipo de Trigger (Entrada):** Comando C1/C3 `PlayerCommand.SeekTo`.
-- **Descripción:** Reposiciona el cursor de reproducción dentro de la pista actual sin cambiar de estado (`PLAYING`/`PAUSED` se preservan; §5.1). Única excepción: llegar al final mientras suena.
+- **Descripción:** Reposiciona el cursor de reproducción dentro de la pista actual sin cambiar de estado (`PLAYING`/`INTERRUPTED`/`PAUSED` se preservan; §5.1). Única excepción: llegar al final mientras suena.
 - **Final de la pista:**
 
   | Estado | Resultado |
   | --- | --- |
   | `PLAYING` | Equivale al fin natural según `RepeatMode` (`TRG-ENV-04`) |
+  | `INTERRUPTED` | Igual que en `PLAYING`, y la pista que sigue queda en `INTERRUPTED` |
   | `PAUSED` | Sigue en `PAUSED` al final. Al reproducir, ocurre lo de la fila anterior |
 
 - **No admitido (*no-op* seguro):** sin sesión, sesión detenida, cola terminada, pista en preparación, duración desconocida, archivo que no permite saltar, o `playthroughId` distinto del actual.
@@ -552,6 +555,7 @@ enum class EnqueueMode { PLAY_NEXT, APPEND }
   | Estado antes de quitar la actual | Hay una pista que sigue | No hay ninguna |
   | --- | --- | --- |
   | `PLAYING`, `PREPARING`, `ERROR` | Suena. Si no llega a cargar, se prueba la siguiente | `QUEUE_ENDED` |
+  | `INTERRUPTED` | Queda en `INTERRUPTED`, sin pedir el foco. Si no llega a cargar, se prueba la siguiente, que queda en `PAUSED` | `QUEUE_ENDED` |
   | `PAUSED` | Queda en `PAUSED`. Si no llega a cargar, se prueba la siguiente | `QUEUE_ENDED` |
   | `STOPPED` | Queda en `STOPPED`; se comprueba al reproducir | `QUEUE_ENDED` |
   | `QUEUE_ENDED` | `STOPPED` en esa pista | `QUEUE_ENDED` |
@@ -619,17 +623,23 @@ data class ReorderQueue(
 
 ```kotlin
 sealed interface AudioFocusEvent {
-    data object LossTransient : AudioFocusEvent           // Pérdida breve => ducking (atenúa volumen, sigue PLAYING).
-    data object LossTransientCanDuck : AudioFocusEvent    // Ducking explícito.
-    data object LossPermanent : AudioFocusEvent           // Pérdida prolongada => PAUSED (no autoreanuda).
-    data object Gain : AudioFocusEvent                    // Recupera foco => restaura volumen o reanuda si venía de pérdida transitoria.
+    data object LossTransient : AudioFocusEvent           // Exige silencio y va a terminar, p. ej. una llamada => INTERRUPTED.
+    data object LossTransientCanDuck : AudioFocusEvent    // Permite seguir sonando => atenúa el volumen, sigue PLAYING.
+    data object LossPermanent : AudioFocusEvent           // Otra aplicación reproduce música o video => PAUSED (no autoreanuda).
+    data object Gain : AudioFocusEvent                    // Restaura el volumen, o reanuda si sigue en INTERRUPTED.
 }
 ```
 
 **Respuesta / Salida (Output Esperado):**
 
 - **Punto de escucha (`PODCAST`):** se guarda en el momento en que el audio se calla, salvo que siga vigente la excepción del reinicio (`TRG-PLAY-04`), que se mantiene. Atenuar el volumen no lo guarda.
-- **Estado / Efecto:** transición `PLAYING → PLAYING(ducking)` o `PLAYING → PAUSED` según el tipo (§5.1). El audio de Sonus **nunca se superpone** a una app con prioridad ([RF-10]).
+- **Estado / Efecto:** transición `PLAYING → PLAYING(ducking)`, `PLAYING → INTERRUPTED` o `PLAYING → PAUSED` según el tipo (§5.1). El audio de Sonus **nunca se superpone** a una app con prioridad ([RF-10]). El tipo lo eligen el SO y la otra aplicación. En pausa, detenida, con la cola terminada o sin sesión, no cambia nada.
+- **Límite de la espera (`INTERRUPTED`):** 2 minutos, incluidos, desde que empieza la interrupción, también con el dispositivo en reposo y si la pista aún se preparaba. Al superarlo, `PAUSED`. Otra interrupción antes de volver a sonar no lo reinicia.
+- **Fin de la espera sin reanudar:** límite superado, `LossPermanent`, pausar, detener, `TRG-ENV-02`, cola terminada, sesión cerrada, orden rechazada por el SO, o un archivo que falla al prepararse durante la espera: la sesión pasa a la siguiente pista reproducible, en `PAUSED`.
+- **Órdenes durante la espera:** solo reproducir, `Next`, `Previous` y `PlayContext` piden el foco, una vez cada una; `Next` y `Previous`, al llegar a su destino. Buscar, encolar, quitar, mover y cambiar los modos no lo piden, y la espera sigue con el mismo límite.
+- **Orden rechazada:** si el SO no concede el foco, por ejemplo durante una llamada, la orden se cumple en todo menos en sonar: la pista queda en `PAUSED` donde iba a empezar, y se guarda la sesión. Si `Next` agota la cola, no se pide el foco. La notificación no aparece hasta que una pista vaya a sonar; si ya estaba, se mantiene. A las órdenes de C1 se les avisa por `TRG-OBS-03`.
+- **Sesión guardada:** al callar, `resumeStatus=PAUSED` con la posición exacta. Al continuar no se guarda nada. Atenuar el volumen tampoco la guarda.
+- **Segundo plano:** en `INTERRUPTED`, el servicio sigue en primer plano y quitar Sonus de recientes no lo cierra.
 - **Evento emitido:** actualización de estado por C2/C3.
 
 #### `TRG-ENV-02`: Desconexión de Salida de Audio (Becoming Noisy)
@@ -641,7 +651,7 @@ sealed interface AudioFocusEvent {
 
 **Respuesta / Salida (Output Esperado):**
 
-- **Estado / Efecto:** `PLAYING → PAUSED` (persistido). No hay autoreanudación al reconectar.
+- **Estado / Efecto:** `PLAYING → PAUSED` e `INTERRUPTED → PAUSED` (persistido). No hay autoreanudación al reconectar.
 - **Punto de escucha (`PODCAST`):** se guarda con las mismas reglas que en `TRG-ENV-01`.
 - **Evento emitido:** actualización de estado por C2/C3.
 
@@ -655,6 +665,7 @@ sealed interface AudioFocusEvent {
   | Estado | Anterior | Reproducir o pausar | Siguiente | Aleatorio y Repetición | Buscar |
   | --- | --- | --- | --- | --- | --- |
   | `PLAYING` | Sí | Pausar | Sí | Sí | Si la pista lo permite |
+  | `INTERRUPTED` | Sí | Pausar | Sí | Sí | Si la pista lo permite |
   | `PREPARING` | Sí | Pausar | Sí | Sí | No |
   | `PAUSED` | Sí | Reproducir | Sí | Sí | Si la pista lo permite |
   | `QUEUE_ENDED` | Sí | No | Con `RepeatMode.ALL` o `canContinueQueue` | Sí | No |
@@ -662,7 +673,7 @@ sealed interface AudioFocusEvent {
   | `STOPPED` (sin notificación; solo auriculares y otras aplicaciones) | Sí | Reproducir | Sí | Sí | No |
 
 - **Órdenes permitidas:** solo las de `MediaButtonCommand`, y solo si el estado las ofrece. Cualquier otra se ignora: cambiar la cola, reproducir otro contenido, saltar a una pista, avanzar o retroceder unos segundos, o cambiar la velocidad o el volumen de Sonus. El servicio no es público, así que otra aplicación tampoco puede enviarle órdenes sin pasar por la sesión de medios.
-- **Reproducir o pausar por separado:** reproducir mientras suena, o pausar en pausa, no cambia nada.
+- **Reproducir o pausar por separado:** reproducir mientras suena, o pausar en pausa, no cambia nada. Reproducir en `INTERRUPTED` intenta recuperar el foco (`TRG-ENV-01`).
 - **Auriculares:** un toque alterna y cada dos toques seguidos avanzan una pista. El tercero cuenta como un toque nuevo. El doble toque no se aplica a la notificación.
 - ***No-op* seguro:** sin sesión, o si el estado no ofrece la orden. Un botón pulsado sin sesión retira la notificación.
 
@@ -778,7 +789,7 @@ enum class TrackSort { TITLE_ASC, TITLE_DESC, ALBUM_ASC, ARTIST_ASC, DATE_ADDED_
 
 ```kotlin
 data class NowPlayingState(
-    val status: PlaybackStatus,      // IDLE|PREPARING|PLAYING|PAUSED|STOPPED|QUEUE_ENDED|ERROR (runtime, §4/§5.1). NO se persiste.
+    val status: PlaybackStatus,      // IDLE|PREPARING|PLAYING|INTERRUPTED|PAUSED|STOPPED|QUEUE_ENDED|ERROR (runtime, §4/§5.1). NO se persiste.
     val currentTrack: TrackView?,    // Pista actual proyectada; NULL si IDLE/cola vacía.
     val positionMs: Long,            // Posición actual (ms).
     val durationMs: Long,            // Duración de la pista actual (ms). 0 si se desconoce.
@@ -811,6 +822,17 @@ data class QueueTrackView(
     val availability: TrackAvailability
 )
 ```
+
+#### `TRG-OBS-03`: Observar Órdenes Rechazadas
+
+- **Tipo de Trigger (Entrada):** Suscripción C2 `PlaybackController.observeRejectedOrders` (canal de salida de eventos).
+- **Descripción:** Avisa cuando el SO no deja sonar una orden de C1 porque otra aplicación tiene el foco (`TRG-ENV-01`). La presentación muestra un aviso breve. No emite por órdenes de C3 ni por interrupciones sin orden.
+
+**Payload / Parámetros (Input):** *(N/A — solo salida)*
+
+**Respuesta / Salida (Output Esperado):**
+
+- **Código de Éxito / Estado:** flujo `Flow<Unit>` (Canal C2), una emisión por orden y una sola por ráfaga. Es un evento efímero: no se conserva para quien se suscriba después.
 
 ---
 

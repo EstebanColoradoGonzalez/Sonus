@@ -65,6 +65,9 @@ internal class SkipBurst(
         get() = field && skips.isEmpty()
         private set
 
+    /** Some of its orders came from a screen, which must know if the system rejects them (US-027 RN-07). */
+    var isFromScreen = false
+
     /** `false` when playback was paused while the burst was in progress. */
     var playWhenSettled = true
 

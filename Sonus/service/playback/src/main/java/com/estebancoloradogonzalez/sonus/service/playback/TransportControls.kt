@@ -9,8 +9,8 @@ import com.estebancoloradogonzalez.sonus.core.domain.model.toToggleAction
 
 /**
  * What the notification, the lockscreen, the headset and other apps can do now (US-026 RN-03). [skips] is `null`
- * without a session, when the modes are not offered either. [isTrackActive] tells that a track sounds, is paused or is
- * being prepared, and [isAdvancing] that it sounds.
+ * without a session, when the modes are not offered either. [isTrackActive] tells that a track sounds, is paused,
+ * interrupted or being prepared, and [isAdvancing] that it sounds.
  */
 data class TransportControls(
     val toggle: ToggleAction,
@@ -28,7 +28,7 @@ internal fun PlaybackStatus.toTransportControls(
 ): TransportControls {
     val isLoaded =
         when (this) {
-            PlaybackStatus.PLAYING, PlaybackStatus.PAUSED -> true
+            PlaybackStatus.PLAYING, PlaybackStatus.INTERRUPTED, PlaybackStatus.PAUSED -> true
             PlaybackStatus.PREPARING,
             PlaybackStatus.STOPPED,
             PlaybackStatus.QUEUE_ENDED,

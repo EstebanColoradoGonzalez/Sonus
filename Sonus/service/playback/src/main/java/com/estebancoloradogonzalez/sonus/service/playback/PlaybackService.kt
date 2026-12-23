@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.ServiceConnection
 import android.os.Bundle
 import android.os.IBinder
+import android.os.SystemClock
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -36,8 +37,9 @@ import kotlin.random.Random
  * [MediaSessionService]: it owns the [ExoPlayer] and publishes a [MediaSession] so the engine survives
  * the UI ([RNF-04]) and Media3 manages the persistent transport notification ([RF-13]), which
  * [PlaybackNotificationManager] configures and [NotificationPolicy] holds back when it must not change. Audio focus
- * and becoming-noisy are handled by ExoPlayer's built-ins ([RF-10]/[RF-11] baseline; full ducking is
- * US-014+). On [ACTION_PLAY_CURRENT] it hydrates and plays the persisted session (`TRG-PLAY-01`).
+ * and becoming-noisy are handled by ExoPlayer's built-ins ([RF-10]/[RF-11]), and [InterruptionCoordinator] decides how
+ * long to wait for another app (US-027). On [ACTION_PLAY_CURRENT] it hydrates and plays the persisted session
+ * (`TRG-PLAY-01`).
  */
 @AndroidEntryPoint
 class PlaybackService : MediaSessionService() {
@@ -52,6 +54,9 @@ class PlaybackService : MediaSessionService() {
 
     @Inject
     lateinit var queueRequests: QueueRequests
+
+    @Inject
+    lateinit var rejectedOrderBus: RejectedOrderBus
 
     @Inject
     lateinit var sessionRepository: SessionRepository
@@ -83,7 +88,7 @@ class PlaybackService : MediaSessionService() {
                 .setUsage(C.USAGE_MEDIA)
                 .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
                 .build()
-        // handleAudioFocus = true: ExoPlayer negotiates audio focus itself ([RF-10] baseline).
+        // handleAudioFocus = true: ExoPlayer negotiates audio focus itself, and lowers the volume ([RF-10]).
         val exoPlayer =
             ExoPlayer.Builder(this)
                 .setAudioAttributes(audioAttributes, true)
@@ -96,7 +101,7 @@ class PlaybackService : MediaSessionService() {
         val loadedQueue = LoadedQueue(activePlaybackDao)
         val session = SessionPersistenceCoordinator(loadedQueue, sessionRepository)
         val engine = Media3SkipEngine(exoPlayer)
-        val skips = TrackSkipCoordinator(engine, loadedQueue, session, scope)
+        val skips = TrackSkipCoordinator(engine, loadedQueue, session, scope, rejectedOrderBus::report)
         val seeks = TrackSeekCoordinator(engine, skips, session, scope)
         val stops = TrackStopCoordinator(engine, skips, session, scope)
         val repeats = TrackRepeatCoordinator(engine, session, scope)
@@ -106,12 +111,25 @@ class PlaybackService : MediaSessionService() {
         val removals = TrackRemovalCoordinator(engine, skips, seeks, loadedQueue, session, queueLock)
         val reorders = TrackReorderCoordinator(engine, skips, seeks, loadedQueue, session, queueLock)
         val points = ListeningPointCoordinator(skips, loadedQueue, session, scope)
-        val coordinators = PlaybackCoordinators(skips, seeks, repeats, shuffles, enqueues, removals, reorders, points)
+        val interruptions =
+            InterruptionCoordinator(engine, skips, session, points, scope, SystemClock::elapsedRealtime)
+        val coordinators =
+            PlaybackCoordinators(
+                skips,
+                seeks,
+                repeats,
+                shuffles,
+                enqueues,
+                removals,
+                reorders,
+                points,
+                interruptions,
+            )
         val closedSessionPlayer = ClosedSessionPlayer(exoPlayer, skips, stops)
         val persistingPlayer = PersistingPlayer(closedSessionPlayer, session, coordinators, scope)
-        val publisher =
-            NowPlayingPublisher(persistingPlayer, loadedQueue, nowPlayingBus, skips, seeks, scope)
-        val sonusPlayer = SonusPlayer(persistingPlayer, loadedQueue, playbackStateDao, publisher, coordinators)
+        val publisher = NowPlayingPublisher(persistingPlayer, loadedQueue, nowPlayingBus, coordinators, scope)
+        val sonusPlayer =
+            SonusPlayer(persistingPlayer, loadedQueue, playbackStateDao, publisher, coordinators, rejectedOrderBus)
         this.sonusPlayer = sonusPlayer
         orders = PlaybackOrders(sonusPlayer, queueRequests, scope, onStop = ::stopSelf)
         this.skips = skips

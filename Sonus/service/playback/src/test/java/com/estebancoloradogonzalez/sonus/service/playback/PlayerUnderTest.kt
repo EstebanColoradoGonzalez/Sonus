@@ -15,7 +15,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 
 /** The real coordinators over an in-memory engine and in-memory ports. */
 class PlayerUnderTest(
-    coordinators: PlaybackCoordinators,
+    val coordinators: PlaybackCoordinators,
     val stops: TrackStopCoordinator,
     val engine: FakeSkipEngine,
     val repository: FakeSessionRepository,
@@ -30,6 +30,45 @@ class PlayerUnderTest(
     val removals = coordinators.removals
     val reorders = coordinators.reorders
     val points = coordinators.points
+    val interruptions = coordinators.interruptions
+
+    /** How many orders of the screens were told to be rejected. */
+    var rejectedCount = 0
+
+    /** Another app silences the engine for a while, like the Media3 listener reports it. */
+    fun interrupt() {
+        engine.isAudioTaken = true
+        if (engine.isPlaying) {
+            interruptions.onInterrupted()
+        }
+        interruptions.onEngineChanged(isSounding = false)
+    }
+
+    /** The other app finishes, and the track goes on if it was still expected to. */
+    fun endInterruption() {
+        engine.isAudioTaken = false
+        interruptions.onAudioReturned()
+        interruptions.onEngineChanged(isSounding = engine.isPlaying && !skips.isNavigating)
+    }
+
+    /** Another app takes the audio for good. */
+    fun loseAudio() {
+        engine.isAudioTaken = false
+        engine.isPlaying = false
+        if (skips.isNavigating) {
+            skips.onPlayRequestChanged(isRequested = false)
+        } else {
+            interruptions.onInterrupted()
+        }
+        interruptions.onEngineChanged(isSounding = false)
+    }
+
+    /** The Listener pauses, like the player relays it. */
+    fun pause() {
+        skips.onPlayRequestChanged(isRequested = false)
+        engine.pause()
+        interruptions.onEngineChanged(isSounding = false)
+    }
 
     /** The same session with [mode] already on. */
     fun repeating(mode: RepeatMode): PlayerUnderTest = apply { engine.repeatMode = mode }
@@ -149,7 +188,8 @@ fun TestScope.playerUnderTest(
     val repository = FakeSessionRepository(markers, queue)
     val loadedQueue = LoadedQueue(queue)
     val session = SessionPersistenceCoordinator(loadedQueue, repository)
-    val skips = TrackSkipCoordinator(engine, loadedQueue, session, scope)
+    var onOrderRejected = {}
+    val skips = TrackSkipCoordinator(engine, loadedQueue, session, scope, onOrderRejected = { onOrderRejected() })
     engine.onCued = { cued ->
         val itemCount = engine.itemCount
         val moveCount = engine.moveCount
@@ -183,6 +223,22 @@ fun TestScope.playerUnderTest(
     val points = ListeningPointCoordinator(skips, loadedQueue, session, scope)
     queue.listeningPoints = repository.listeningPoints
     points.followSaved()
-    val coordinators = PlaybackCoordinators(skips, seeks, repeats, shuffles, enqueues, removals, reorders, points)
-    return PlayerUnderTest(coordinators, stops, engine, repository, random, loadedQueue).apply { sound() }
+    val interruptions =
+        InterruptionCoordinator(engine, skips, session, points, scope) { testScheduler.currentTime + engine.asleepMs }
+    val coordinators =
+        PlaybackCoordinators(
+            skips,
+            seeks,
+            repeats,
+            shuffles,
+            enqueues,
+            removals,
+            reorders,
+            points,
+            interruptions,
+        )
+    val player = PlayerUnderTest(coordinators, stops, engine, repository, random, loadedQueue)
+    onOrderRejected = { player.rejectedCount++ }
+    player.sound()
+    return player
 }

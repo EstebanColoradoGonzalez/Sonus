@@ -20,6 +20,21 @@ class FakeSkipEngine(
     override var endsWithCurrent: Boolean = false
     override val isPlayRequested: Boolean
         get() = isPlaying
+    override val isInterrupted: Boolean
+        get() = isPlaying && isAudioTaken
+
+    /** Another app keeps the engine silent and is expected to finish. */
+    var isAudioTaken: Boolean = false
+
+    /** The system lets nothing sound, like during a call. */
+    var rejectsAudio: Boolean = false
+
+    /** How long the device has been asleep, which the coroutines do not notice. */
+    var asleepMs: Long = 0
+
+    /** How many times the audio was asked for while it was not held. */
+    var claimCount: Int = 0
+        private set
     var isSilent: Boolean = false
     var isPlaying: Boolean = true
 
@@ -103,7 +118,18 @@ class FakeSkipEngine(
     }
 
     override fun play() {
-        isPlaying = true
+        if (isInterrupted) {
+            return
+        }
+        if (isAudioTaken || rejectsAudio) {
+            claimCount++
+        }
+        isPlaying = !rejectsAudio
+        isAudioTaken = isAudioTaken && rejectsAudio
+    }
+
+    override fun pause() {
+        isPlaying = false
     }
 
     override fun start(
@@ -113,7 +139,11 @@ class FakeSkipEngine(
     ) {
         moveTo(index, positionMs)
         isSilent = false
-        isPlaying = play
+        if (play) {
+            play()
+        } else {
+            pause()
+        }
         started += index to positionMs
     }
 

@@ -63,6 +63,8 @@ class MiniPlayerUiStateTest {
                 ToggleAction.PAUSE,
                 PlaybackStatus.PREPARING,
                 ToggleAction.PAUSE,
+                PlaybackStatus.INTERRUPTED,
+                ToggleAction.PAUSE,
                 PlaybackStatus.PAUSED,
                 ToggleAction.PLAY,
                 PlaybackStatus.STOPPED,

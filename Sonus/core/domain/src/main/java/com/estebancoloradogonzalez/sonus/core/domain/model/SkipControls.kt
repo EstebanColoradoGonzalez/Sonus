@@ -20,6 +20,7 @@ fun PlaybackStatus.toSkipControls(
 ): SkipControls? =
     when (this) {
         PlaybackStatus.PLAYING,
+        PlaybackStatus.INTERRUPTED,
         PlaybackStatus.PAUSED,
         PlaybackStatus.PREPARING,
         PlaybackStatus.STOPPED,

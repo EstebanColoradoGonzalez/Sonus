@@ -29,10 +29,12 @@ class SonusPlayer(
     private val playbackStateDao: PlaybackStateDao,
     private val publisher: NowPlayingPublisher,
     private val coordinators: PlaybackCoordinators,
+    private val rejectedOrderBus: RejectedOrderBus,
 ) {
     private val skips = coordinators.skips
     private val seeks = coordinators.seeks
     private val points = coordinators.points
+    private val interruptions = coordinators.interruptions
 
     init {
         player.addListener(EngineListener())
@@ -44,7 +46,8 @@ class SonusPlayer(
      * Loads the persisted queue (in its original order) into the player, positioned at
      * `PlaybackState.currentQueueItemId` and `positionMs`, and starts playback sub-second ([RNF-02],
      * §5.1). A `PODCAST` start resumes from its persisted `positionMs` (Scenario 6). The Listener's repeat mode
-     * is restored too (US-018 RN-10), and shuffle, which [startShuffled] turns on (US-019).
+     * is restored too (US-018 RN-10), and shuffle, which [startShuffled] turns on (US-019). When the system does not
+     * let it sound, it is left paused there (US-027 Scenario 8).
      */
     suspend fun prepareAndPlayCurrentSession(startShuffled: Boolean) =
         coordinators.enqueues.whileLoading {
@@ -58,12 +61,17 @@ class SonusPlayer(
             val items = queue.map { MediaItem.fromUri(it.uri) }
             val isShuffled =
                 coordinators.shuffles.isEnabledForNewQueue(startShuffled, state?.shuffleEnabled ?: false)
+            interruptions.yieldToOrder()
             loadedQueue.onLoaded(queue)
             skips.onSessionLoaded(startIndex, state?.repeatMode ?: RepeatMode.OFF, startPositionMs)
             player.setMediaItems(items, startIndex, startPositionMs)
             coordinators.shuffles.onQueueLoaded(startIndex, isShuffled)
             player.prepare()
             player.playWhenReady = true
+            if (!player.playWhenReady) {
+                interruptions.savePaused(startIndex, startPositionMs)
+                rejectedOrderBus.report()
+            }
         }
 
     /**
@@ -77,16 +85,31 @@ class SonusPlayer(
     fun togglePlayPause() {
         when (publisher.status.toToggleAction()) {
             ToggleAction.PAUSE -> player.pause()
-            ToggleAction.PLAY -> player.play()
+            ToggleAction.PLAY -> playFromScreen()
             ToggleAction.NONE -> Unit
         }
     }
 
+    private fun playFromScreen() {
+        player.play()
+        // A stopped session looks for its track first, and is told later whether it may sound.
+        skips.onScreenOrder()
+        if (!skips.isNavigating && skips.closure.isOpen && !player.playWhenReady) {
+            rejectedOrderBus.report()
+        }
+    }
+
     /** Skips forward (`TRG-PLAY-03`) through the path shared by every surface. */
-    fun skipToNext() = player.seekToNext()
+    fun skipToNext() {
+        player.seekToNext()
+        skips.onScreenOrder()
+    }
 
     /** Restarts or skips back (`TRG-PLAY-04`) through the path shared by every surface. */
-    fun skipToPrevious() = player.seekToPrevious()
+    fun skipToPrevious() {
+        player.seekToPrevious()
+        skips.onScreenOrder()
+    }
 
     /** Seeks within the current track (`TRG-PLAY-05`), as long as [playthroughId] is still the current one. */
     fun seekTo(
@@ -144,6 +167,8 @@ class SonusPlayer(
     fun release() = player.release()
 
     private inner class EngineListener : Player.Listener {
+        private var wasPlayRequested = player.playWhenReady
+
         override fun onPlayerError(error: PlaybackException) {
             skips.onTrackFailed(player.currentMediaItemIndex)
         }
@@ -165,27 +190,31 @@ class SonusPlayer(
             playWhenReady: Boolean,
             reason: Int,
         ) {
-            // Losing the audio output or focus mid-burst must not end up sounding when it settles.
-            val isInterruption =
-                reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY ||
-                    reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS
+            val isUnplugged = reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY
+            // The engine also gives this reason when nothing was playing, like after a rejected order.
+            val isAudioLost =
+                reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS && wasPlayRequested
+            wasPlayRequested = playWhenReady
             when {
                 playWhenReady -> {
                     skips.onPlayRequestChanged(isRequested = true)
                     seeks.onPlaybackResumed()
                 }
-                isInterruption && skips.isNavigating -> skips.onPlayRequestChanged(isRequested = false)
-                isInterruption -> points.onInterrupted()
+                // Losing the audio output or focus mid-burst must not end up sounding when it settles.
+                (isUnplugged || isAudioLost) && skips.isNavigating -> skips.onPlayRequestChanged(isRequested = false)
+                isUnplugged -> points.onInterrupted()
+                isAudioLost -> interruptions.onInterrupted()
                 // Only when the engine was told to stop at the end of this track.
                 reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM ->
                     skips.onTrackCompleted(player.currentMediaItemIndex)
             }
         }
 
-        /** The system silences the track without pausing it, like during a call (US-024 Scenario 8). */
+        /** The system silences the track without pausing it, like during a call, or lets it sound again (US-027). */
         override fun onPlaybackSuppressionReasonChanged(playbackSuppressionReason: Int) {
-            if (playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE && player.playWhenReady) {
-                points.onInterrupted()
+            when {
+                playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE -> interruptions.onAudioReturned()
+                player.playWhenReady -> interruptions.onInterrupted()
             }
         }
 
@@ -199,6 +228,7 @@ class SonusPlayer(
             if (player.isPlaying && !skips.isNavigating) {
                 skips.protection.onSounding(Playthrough(skips.playthroughId, player.currentMediaItemIndex))
             }
+            interruptions.onEngineChanged(isSounding = player.isPlaying && !skips.isNavigating)
             points.onSoundingChanged(publisher.status == PlaybackStatus.PLAYING)
             skips.updateEnd()
             publisher.publish()

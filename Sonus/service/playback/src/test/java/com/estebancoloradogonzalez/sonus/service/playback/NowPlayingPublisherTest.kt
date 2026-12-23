@@ -36,7 +36,8 @@ class NowPlayingPublisherTest {
                         Player.STATE_IDLE
                     }
                 }
-                "isPlaying", "getPlayWhenReady" -> engine.isPlaying
+                "isPlaying" -> engine.isPlaying && !engine.isAudioTaken
+                "getPlayWhenReady" -> engine.isPlaying
                 "getRepeatMode" -> engine.repeatMode.toMedia3RepeatMode()
                 "getShuffleModeEnabled" -> false
                 "isCurrentMediaItemSeekable" -> engine.isSeekable
@@ -51,11 +52,49 @@ class NowPlayingPublisherTest {
             enginePlayer(player.engine),
             player.loadedQueue,
             bus,
-            player.skips,
-            player.seeks,
+            player.coordinators,
             scope,
         )
     }
+
+    @Test
+    fun `tells that another app has interrupted the track when it waits for it`() =
+        runTest {
+            // Arrange
+            val player = playerUnderTest(queue, index = 1, positionMs = 74_000)
+            val publisher = publisherOf(player)
+            publisher.publish()
+
+            // Act
+            player.interrupt()
+            publisher.publish()
+            advanceTimeBy(1_000)
+            val waiting = bus.state.value
+            player.pause()
+            publisher.publish()
+
+            // Assert
+            assertThat(waiting.status).isEqualTo(PlaybackStatus.INTERRUPTED)
+            assertThat(waiting.positionMs).isEqualTo(74_000)
+            assertThat(waiting.isSeekable).isTrue()
+            assertThat(bus.state.value.status).isEqualTo(PlaybackStatus.PAUSED)
+        }
+
+    @Test
+    fun `tells that the track is being prepared when a skip is requested during the wait`() =
+        runTest {
+            // Arrange
+            val player = playerUnderTest(queue, index = 1)
+            val publisher = publisherOf(player)
+            player.interrupt()
+
+            // Act
+            player.skips.skip(NEXT)
+            val status = publisher.status
+
+            // Assert
+            assertThat(status).isEqualTo(PlaybackStatus.PREPARING)
+        }
 
     @Test
     fun `keeps showing the finished track when the next one is damaged`() =

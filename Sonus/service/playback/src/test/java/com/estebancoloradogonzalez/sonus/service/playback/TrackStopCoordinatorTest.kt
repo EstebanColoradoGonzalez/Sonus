@@ -2,7 +2,6 @@ package com.estebancoloradogonzalez.sonus.service.playback
 
 import com.estebancoloradogonzalez.sonus.core.domain.model.ContentType.MUSIC
 import com.estebancoloradogonzalez.sonus.core.domain.model.ContentType.PODCAST
-import com.estebancoloradogonzalez.sonus.core.domain.model.RepeatMode
 import com.estebancoloradogonzalez.sonus.core.domain.model.SkipDirection.NEXT
 import com.estebancoloradogonzalez.sonus.core.domain.model.SkipDirection.PREVIOUS
 import com.estebancoloradogonzalez.sonus.service.playback.FakeActivePlaybackDao.Companion.queueItemId
@@ -644,10 +643,13 @@ class TrackStopCoordinatorTest {
                 val player = stoppedAt(albumQueue, index = 2, positionMs = 120_000)
 
                 // Act
-                player.skips.onSessionLoaded(startIndex = 0, savedRepeatMode = RepeatMode.OFF)
+                player.loadAnotherQueue(damaged = emptySet())
+                val withdrawnWhilePreparing = player.skips.closure.areControlsWithdrawn
+                advanceUntilIdle()
 
                 // Assert
                 assertThat(player.skips.closure.isOpen).isTrue()
+                assertThat(withdrawnWhilePreparing).isTrue()
                 assertThat(player.skips.closure.areControlsWithdrawn).isFalse()
             }
     }

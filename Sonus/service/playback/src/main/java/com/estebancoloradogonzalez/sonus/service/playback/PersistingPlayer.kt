@@ -18,6 +18,7 @@ import kotlinx.coroutines.launch
  * - **Pause** persists the exact cut (`TRG-PLAY-02`, §5.1) on [scope] after delegating, reading the
  *   position/index up front. A pause while already paused is skipped (idempotent — coalescence, contract
  *   §4.1). Resuming (`play`) is a transient transition and is **not** persisted ([RNF-05]).
+ * - **Play** finishes the wait for another app (US-027), which [InterruptionCoordinator] limits.
  * - **Next/previous** are resolved by [TrackSkipCoordinator] (`TRG-PLAY-03`/`04`) instead of Media3.
  * - **Stopping**, and playing over a closed session, are resolved below by [ClosedSessionPlayer]
  *   (`TRG-PLAY-06`).
@@ -34,6 +35,11 @@ class PersistingPlayer(
 ) : ForwardingPlayer(delegate) {
     private val skips = coordinators.skips
     private val seeks = coordinators.seeks
+
+    override fun play() {
+        coordinators.interruptions.onPlayOrdered()
+        super.play()
+    }
 
     override fun pause() {
         // During a burst the destination is still unknown: the coordinator persists the pause over it.

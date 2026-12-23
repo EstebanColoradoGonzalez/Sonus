@@ -29,7 +29,7 @@ internal fun NowPlayingState.toSeekBarUiState(targetMs: Long? = null): SeekBarUi
     when (status) {
         PlaybackStatus.IDLE -> null
         PlaybackStatus.PREPARING, PlaybackStatus.STOPPED -> SeekBarUiState(positionMs, durationMs, isEnabled = false)
-        PlaybackStatus.PLAYING, PlaybackStatus.PAUSED ->
+        PlaybackStatus.PLAYING, PlaybackStatus.INTERRUPTED, PlaybackStatus.PAUSED ->
             SeekBarUiState(targetMs ?: positionMs, durationMs, isEnabled = isSeekable && durationMs > 0)
         PlaybackStatus.ERROR, PlaybackStatus.QUEUE_ENDED ->
             SeekBarUiState(positionMs = 0, durationMs = durationMs, isEnabled = false)

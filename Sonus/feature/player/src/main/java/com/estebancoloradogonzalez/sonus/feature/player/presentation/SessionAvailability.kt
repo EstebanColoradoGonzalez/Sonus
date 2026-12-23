@@ -8,6 +8,7 @@ internal fun PlaybackStatus.hasSession(): Boolean =
     when (this) {
         PlaybackStatus.PLAYING,
         PlaybackStatus.PREPARING,
+        PlaybackStatus.INTERRUPTED,
         PlaybackStatus.PAUSED,
         PlaybackStatus.STOPPED,
         PlaybackStatus.QUEUE_ENDED,

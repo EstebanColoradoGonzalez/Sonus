@@ -15,6 +15,15 @@ class PlaybackToggleTest {
     }
 
     @Test
+    fun `pauses when it waits for another app`() {
+        // Act
+        val action = PlaybackStatus.INTERRUPTED.toToggleAction()
+
+        // Assert
+        assertThat(action).isEqualTo(ToggleAction.PAUSE)
+    }
+
+    @Test
     fun `paused toggles to play`() {
         assertThat(PlaybackStatus.PAUSED.toToggleAction()).isEqualTo(ToggleAction.PLAY)
     }

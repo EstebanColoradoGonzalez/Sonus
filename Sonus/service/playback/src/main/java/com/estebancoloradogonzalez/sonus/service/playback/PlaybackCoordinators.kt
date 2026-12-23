@@ -10,4 +10,5 @@ data class PlaybackCoordinators(
     val removals: TrackRemovalCoordinator,
     val reorders: TrackReorderCoordinator,
     val points: ListeningPointCoordinator,
+    val interruptions: InterruptionCoordinator,
 )

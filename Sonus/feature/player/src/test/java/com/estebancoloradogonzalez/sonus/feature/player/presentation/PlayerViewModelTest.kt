@@ -11,6 +11,7 @@ import com.estebancoloradogonzalez.sonus.core.domain.model.TrackAvailability
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackView
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.CycleRepeatModeUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.ObserveNowPlayingUseCase
+import com.estebancoloradogonzalez.sonus.core.domain.usecase.ObserveRejectedOrdersUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.SeekToUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.SkipToNextUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.SkipToPreviousUseCase
@@ -40,6 +41,7 @@ import org.junit.jupiter.api.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class PlayerViewModelTest {
     private val observeNowPlaying = mockk<ObserveNowPlayingUseCase>()
+    private val observeRejectedOrders = mockk<ObserveRejectedOrdersUseCase>()
     private val togglePlayPause = mockk<TogglePlayPauseUseCase>(relaxed = true)
     private val skipToNext = mockk<SkipToNextUseCase>(relaxed = true)
     private val skipToPrevious = mockk<SkipToPreviousUseCase>(relaxed = true)
@@ -52,6 +54,7 @@ class PlayerViewModelTest {
     @BeforeEach
     fun setUp() {
         Dispatchers.setMain(dispatcher)
+        every { observeRejectedOrders() } returns emptyFlow()
     }
 
     @AfterEach
@@ -372,9 +375,25 @@ class PlayerViewModelTest {
             }
     }
 
+    @Test
+    fun `tells it when the system rejects an order`() =
+        runTest(dispatcher) {
+            // Arrange
+            every { observeNowPlaying() } returns emptyFlow()
+            every { observeRejectedOrders() } returns flowOf(Unit)
+            val viewModel = playerViewModel()
+
+            // Act + Assert
+            viewModel.rejectedOrders.test {
+                assertThat(awaitItem()).isEqualTo(Unit)
+                awaitComplete()
+            }
+        }
+
     private fun playerViewModel() =
         PlayerViewModel(
             observeNowPlaying,
+            observeRejectedOrders,
             TransportUseCases(
                 togglePlayPause,
                 skipToNext,

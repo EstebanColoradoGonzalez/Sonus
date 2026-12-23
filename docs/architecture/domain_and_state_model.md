@@ -274,7 +274,7 @@ enum class RepeatMode {
 }
 
 // [F-10] Estado RESUMIBLE del motor que se persiste (subconjunto de PlaybackStatus). Nunca se persisten
-// estados transitorios (PLAYING/PREPARING/ERROR): al restaurar tras OOM no debe haber autoplay ([RNF-05]).
+// estados transitorios (PLAYING/PREPARING/INTERRUPTED/ERROR): al restaurar tras OOM no debe haber autoplay ([RNF-05]).
 enum class ResumeStatus {
     STOPPED   // Sesión cerrada por el Oyente.
     PAUSED    // Sesión abierta pausada; se restaura lista para reanudar desde positionMs.
@@ -285,6 +285,7 @@ enum class PlaybackStatus {
     IDLE       // Inactivo, sin pista cargada. Estado de arranque nominal (SDD §4.1, secuencia de arranque paso 5).
     PREPARING  // Decodificando/inicializando el flujo antes de emitir sonido ([RNF-02]).
     PLAYING    // Emitiendo flujo de audio al hardware.
+    INTERRUPTED // Callado por otra aplicación que va a terminar. Continúa solo si dura 2 minutos o menos ([RF-10]).
     PAUSED     // Pausado por el Oyente, por pérdida de foco, o por desconexión de periférico.
     STOPPED    // Detenido explícitamente por el Oyente; sesión cerrada que se puede retomar.
     QUEUE_ENDED // Cola terminada: no quedan pistas. En pantalla también es "Detenido" y se persiste como ResumeStatus.STOPPED.
@@ -318,20 +319,27 @@ Es el ciclo de vida **crítico** del sistema: gobierna el **Equilibrio de Contin
 | `PREPARING` | Decodificador listo, hardware negociado | `PLAYING` | Inicio sub-segundo ([RNF-02]). Se adquiere el foco de audio. |
 | `PREPARING` | Error de decodificación / archivo ausente | `ERROR` | Marca el `Track` como `UNSUPPORTED` o `MISSING`. |
 | `PLAYING` | Oyente pulsa "Pausa" | `PAUSED` | Persiste `resumeStatus=PAUSED`, `positionMs`, y `PlaybackProgress` si es PODCAST. |
-| `PLAYING` | Pérdida transitoria de foco (notificación) | `PLAYING` *(ducking)* | Atenúa volumen sin cambiar de estado ([RF-10]). |
-| `PLAYING` | Pérdida prolongada de foco (llamada, otra app de audio) | `PAUSED` | El audio nunca se superpone a una app con prioridad ([RF-10] / Perturbación 6). Persiste `PlaybackProgress` si es `PODCAST`. |
+| `PLAYING` | Pérdida de foco que permite seguir sonando (aviso, GPS) | `PLAYING` *(ducking)* | Atenúa volumen sin cambiar de estado ([RF-10]). |
+| `PLAYING` / `PREPARING` | Pérdida transitoria de foco que exige silencio (llamada, mensaje de voz) | `INTERRUPTED` | El audio nunca se superpone a una app con prioridad ([RF-10] / Perturbación 6). Persiste `resumeStatus=PAUSED`, `positionMs` y `PlaybackProgress` si es `PODCAST`. |
+| `PLAYING` / `PREPARING` / `INTERRUPTED` | Pérdida definitiva de foco (otra app reproduce música o video) | `PAUSED` | Igual que la anterior. No reanuda. |
+| `INTERRUPTED` | Retorno de foco en 2 minutos o menos | `PLAYING` | Continúa desde el mismo punto. No persiste nada. |
+| `INTERRUPTED` | Pasan más de 2 minutos | `PAUSED` | Requiere reanudación manual. |
+| `INTERRUPTED` | Oyente pulsa "Pausar", o desconexión de salida | `PAUSED` | No suena al terminar la interrupción. |
+| `INTERRUPTED` | Oyente pulsa "Detener" o descarta la notificación | `STOPPED` | Igual que desde `PLAYING`. |
+| `INTERRUPTED` | Oyente quita la pista actual o la lleva a su final | `INTERRUPTED` | La siguiente reproducible queda en espera, con el mismo límite; `QUEUE_ENDED` si no hay. |
+| `INTERRUPTED` / `PAUSED` / `STOPPED` | Oyente pide que suene y el SO rechaza el foco | `PAUSED` | La pista elegida queda donde iba a empezar. Reglas en `interfaces_contract` `TRG-ENV-01`. |
 | `PLAYING` | Desconexión de salida (`ACTION_AUDIO_BECOMING_NOISY`) | `PAUSED` | Pausa instantánea; requiere reanudación **manual** ([RF-11] / Perturbación 7). Persiste `PlaybackProgress` si es `PODCAST`. |
 | `PLAYING` | Fin de pista y hay siguiente en cola | `PREPARING` | Avanza según `RepeatMode`/`shuffle` usando `playbackPosition`. Se persiste `positionMs = 0`, o el marcador si la siguiente es `PODCAST`, y nuevo `currentQueueItemId`. Si la que termina es `PODCAST`, se borra su `PlaybackProgress`, también en las tres filas siguientes. El puntero se actualiza ante **cualquier** cambio de pista, manual o automático. |
 | `PLAYING` | Fin de la última pista y `RepeatMode = ALL` | `PREPARING` | Suena la primera pista reproducible. La cola no se reconstruye ni cambia de orden. |
 | `PLAYING` | Fin de pista y `RepeatMode = ONE` | `PLAYING` | La misma pista suena desde 0. Se persiste `positionMs = 0`. |
 | `PLAYING` | Fin de pista sin siguiente y `RepeatMode = OFF` | `QUEUE_ENDED` | Cierre del Ciclo de Reproducción (SDD §1.3): **cola terminada**. Se persiste `resumeStatus=STOPPED`, `positionMs = 0` y el puntero en la última pista reproducible. |
 | `PLAYING` / `PREPARING` | Error de la pista actual | `ERROR` → `PREPARING` | **Invariante 6 / [RF-09]:** salta automáticamente a la siguiente pista `AVAILABLE`, que inicia en su marcador si es `PODCAST`; solo cae a `QUEUE_ENDED` si no queda ninguna. Con `RepeatMode = ALL` continúa por el principio y termina tras una vuelta completa de fallos. Si falla antes de sonar tras un "Anterior", el salto continúa hacia atrás. |
-| `PAUSED` | Oyente pulsa "Reproducir" / retorno de foco reanudable | `PLAYING` | Reanuda desde `positionMs` persistido. |
+| `PAUSED` | Oyente pulsa "Reproducir" | `PLAYING` | Reanuda desde `positionMs` persistido. |
 | `PAUSED` / `STOPPED` / `QUEUE_ENDED` | Oyente quita Sonus de recientes, o Android cierra el servicio en segundo plano | `IDLE` | Se cierra la sesión y se retira la notificación. Con una pista que suena o se prepara para sonar, quitar Sonus de recientes no cambia nada. |
 | `PAUSED` / `PLAYING` / `PREPARING` / `ERROR` | Oyente pulsa "Detener" o descarta la notificación | `STOPPED` | Persiste `resumeStatus=STOPPED`, la pista, `positionMs` y, si es `PODCAST`, `PlaybackProgress`. Descarta los saltos pendientes. Reglas en `interfaces_contract` `TRG-PLAY-06`. |
 | `STOPPED` | Oyente pulsa "Reproducir" | `PREPARING` | Continúa desde `positionMs`. Si la pista ya no se puede reproducir, suena la siguiente reproducible desde 0, o desde su marcador si es `PODCAST` (con `RepeatMode = ALL`, continuando por el principio); si no queda ninguna, `QUEUE_ENDED`. |
 | `STOPPED` | Oyente selecciona "Siguiente" o "Anterior" | `PREPARING` | Mismas reglas que desde `PAUSED`, sobre la pista y la posición guardadas. |
-| `PAUSED` / `PLAYING` | Oyente selecciona "Siguiente" o "Anterior" | `PREPARING` | Termina en `PLAYING`, también desde `PAUSED`. Si la pista que se abandona es `PODCAST`, persiste su `PlaybackProgress`; si lo es la de destino, inicia en su marcador. Reglas en `interfaces_contract` `TRG-PLAY-03/04`. |
+| `PAUSED` / `PLAYING` / `INTERRUPTED` | Oyente selecciona "Siguiente" o "Anterior" | `PREPARING` | Termina en `PLAYING`, también desde `PAUSED`. Si la pista que se abandona es `PODCAST`, persiste su `PlaybackProgress`; si lo es la de destino, inicia en su marcador. Reglas en `interfaces_contract` `TRG-PLAY-03/04`. |
 | `PAUSED` / `PLAYING` / `STOPPED` | Oyente selecciona "Siguiente" sin pista reproducible posterior y `RepeatMode` en `OFF` u `ONE` | `QUEUE_ENDED` | Cola terminada, con la misma persistencia que el fin de la última pista. |
 | `QUEUE_ENDED` | Oyente selecciona "Anterior" | `PREPARING` | Reproduce desde 0 la pista en la que terminó la cola. Si ya no se puede reproducir, la más cercana hacia atrás o, si no hay, la última reproducible del orden vigente. |
 | `QUEUE_ENDED` | Oyente selecciona "Siguiente" y `RepeatMode = ALL` | `PREPARING` | Suena la primera pista reproducible. |

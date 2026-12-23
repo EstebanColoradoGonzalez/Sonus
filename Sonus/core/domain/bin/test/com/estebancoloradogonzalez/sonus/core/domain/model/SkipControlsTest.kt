@@ -10,6 +10,7 @@ class SkipControlsTest {
         val inProgress =
             listOf(
                 PlaybackStatus.PLAYING,
+                PlaybackStatus.INTERRUPTED,
                 PlaybackStatus.PAUSED,
                 PlaybackStatus.PREPARING,
                 PlaybackStatus.ERROR,
