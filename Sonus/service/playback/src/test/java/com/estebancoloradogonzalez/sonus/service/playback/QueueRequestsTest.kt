@@ -10,8 +10,8 @@ import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class EnqueueRequestsTest {
-    private val requests = EnqueueRequests()
+class QueueRequestsTest {
+    private val requests = QueueRequests()
     private val failure = OperationResult.Failure(DomainError.NoActiveSession)
 
     @Test

@@ -1,6 +1,7 @@
 package com.estebancoloradogonzalez.sonus.service.playback
 
 import com.estebancoloradogonzalez.sonus.core.domain.model.QueueInsertion
+import com.estebancoloradogonzalez.sonus.core.domain.model.QueueRemoval
 
 /**
  * How far the session has got in its queue: the current run of a track, the last one that could be played and
@@ -63,5 +64,12 @@ class QueueProgress {
         lastReadyIndex = lastReadyIndex?.let(insertion::relocate)
         registeredIndex = registeredIndex?.let(insertion::relocate)
         failedIndexes = failedIndexes.map(insertion::relocate).toSet()
+    }
+
+    /** A track was removed: every position keeps referring to the same track, and its own is forgotten. */
+    fun onRemoved(removal: QueueRemoval) {
+        lastReadyIndex = lastReadyIndex?.let(removal::relocate)
+        registeredIndex = registeredIndex?.let(removal::relocate)
+        failedIndexes = failedIndexes.mapNotNull(removal::relocate).toSet()
     }
 }

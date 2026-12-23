@@ -2,9 +2,11 @@ package com.estebancoloradogonzalez.sonus.core.domain.port
 
 import com.estebancoloradogonzalez.sonus.core.domain.model.QueueEntry
 import com.estebancoloradogonzalez.sonus.core.domain.model.QueueInsertion
+import com.estebancoloradogonzalez.sonus.core.domain.model.QueueTrackView
 import com.estebancoloradogonzalez.sonus.core.domain.model.RepeatMode
 import com.estebancoloradogonzalez.sonus.core.domain.model.ResumeMarker
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackId
+import kotlinx.coroutines.flow.Flow
 
 /**
  * Durable session state port (`PlaybackState`/`QueueItem`/`PlaybackProgress`, [RF-14]/[RNF-05]).
@@ -91,4 +93,20 @@ interface SessionRepository {
         insertion: QueueInsertion,
         queueItemIds: List<Long?>,
     ): Long?
+
+    /**
+     * Removes [queueItemId] from the saved queue, rewriting both orders without gaps in a single transaction (US-021
+     * RN-03). When it was the current track, [successorId] is the one the session points at from now on, at
+     * [successorPositionMs], and [podcastMarker] the listening point of the `PODCAST` that was left; `null` leaves the
+     * session untouched. An empty queue points at no track. Writes nothing when the item is no longer in the queue.
+     */
+    suspend fun removeFromQueue(
+        queueItemId: Long,
+        successorId: Long?,
+        successorPositionMs: Long,
+        podcastMarker: ResumeMarker?,
+    )
+
+    /** The saved queue in the order it plays, again whenever it or the catalog changes (US-021 Scenario 2). */
+    fun observeQueue(): Flow<List<QueueTrackView>>
 }

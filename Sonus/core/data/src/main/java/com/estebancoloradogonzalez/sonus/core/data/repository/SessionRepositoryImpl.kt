@@ -10,10 +10,12 @@ import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.PlaybackPro
 import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.QueueItem
 import com.estebancoloradogonzalez.sonus.core.domain.model.QueueEntry
 import com.estebancoloradogonzalez.sonus.core.domain.model.QueueInsertion
+import com.estebancoloradogonzalez.sonus.core.domain.model.QueueTrackView
 import com.estebancoloradogonzalez.sonus.core.domain.model.RepeatMode
 import com.estebancoloradogonzalez.sonus.core.domain.model.ResumeMarker
 import com.estebancoloradogonzalez.sonus.core.domain.model.ResumeStatus
 import com.estebancoloradogonzalez.sonus.core.domain.port.SessionRepository
+import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
 
 /**
@@ -23,6 +25,7 @@ import javax.inject.Inject
  * purged and the new ones inserted preserving the double order (`[F-3]`/`[F-8]`), then the singleton
  * points at the inserted item whose `playbackPosition` is the requested start (`[F-2]`).
  */
+@Suppress("TooManyFunctions") // One function per operation of the port.
 class SessionRepositoryImpl
     @Inject
     constructor(
@@ -114,6 +117,25 @@ class SessionRepositoryImpl
             database.withTransaction {
                 activePlaybackDao.trackViewById(trackId)?.let { queueDao.enqueue(it.id, insertion, queueItemIds) }
             }
+
+        override suspend fun removeFromQueue(
+            queueItemId: Long,
+            successorId: Long?,
+            successorPositionMs: Long,
+            podcastMarker: ResumeMarker?,
+        ) {
+            database.withTransaction {
+                if (queueDao.remove(queueItemId)) {
+                    saveMarker(podcastMarker)
+                    when {
+                        queueDao.count() == 0 -> playbackStateDao.updatePointer(queueItemId = null, positionMs = 0L)
+                        successorId != null -> playbackStateDao.updatePointer(successorId, successorPositionMs)
+                    }
+                }
+            }
+        }
+
+        override fun observeQueue(): Flow<List<QueueTrackView>> = activePlaybackDao.observeQueueTracks()
 
         private suspend fun saveMarker(marker: ResumeMarker?) {
             marker?.let { playbackProgressDao.upsert(PlaybackProgress(it.trackId, it.positionMs)) }

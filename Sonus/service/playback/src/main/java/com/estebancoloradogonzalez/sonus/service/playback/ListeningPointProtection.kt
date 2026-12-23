@@ -1,6 +1,7 @@
 package com.estebancoloradogonzalez.sonus.service.playback
 
 import com.estebancoloradogonzalez.sonus.core.domain.model.PREVIOUS_RESTART_THRESHOLD_MS
+import com.estebancoloradogonzalez.sonus.core.domain.model.QueueRemoval
 
 /**
  * Decides when leaving a track must keep the listening point it already had: when it was restarted by
@@ -25,6 +26,12 @@ class ListeningPointProtection {
     /** The Listener is hearing [playthrough]. */
     fun onSounding(playthrough: Playthrough) {
         sounded = playthrough
+    }
+
+    /** A track was removed from the queue: the others keep their protection. */
+    fun onRemoved(removal: QueueRemoval) {
+        restartedIndex = restartedIndex?.let(removal::relocate)
+        sounded = sounded?.relocatedBy(removal)
     }
 
     fun hasSounded(playthrough: Playthrough): Boolean = sounded == playthrough

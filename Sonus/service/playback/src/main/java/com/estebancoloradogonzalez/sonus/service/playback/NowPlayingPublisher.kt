@@ -86,6 +86,7 @@ class NowPlayingPublisher(
                         playthroughId = playthroughId,
                         canContinueQueue =
                             following.any { queue.getOrNull(it)?.availability == TrackAvailability.AVAILABLE },
+                        currentQueueItemId = queue.getOrNull(point.index)?.queueItemId,
                     ),
                 )
             }

@@ -83,6 +83,34 @@ class QueueOrderTest {
         assertThat(relocated).containsExactly(0, 2, 3).inOrder()
     }
 
+    @Test
+    fun `takes a track out of both orders when it is removed`() {
+        // Arrange
+        val shuffled = QueueOrder(listOf(2, 4, 0, 3, 1))
+
+        // Act
+        val removals = listOf(shuffled.removing(0), shuffled.removing(4))
+
+        // Assert
+        assertThat(removals)
+            .containsExactly(
+                QueueRemoval(index = 0, QueueOrder(listOf(1, 3, 2, 0))),
+                QueueRemoval(index = 4, QueueOrder(listOf(2, 0, 3, 1))),
+            ).inOrder()
+    }
+
+    @Test
+    fun `moves only the tracks after the removed one when they are relocated`() {
+        // Arrange
+        val removal = QueueOrder.sequential(3).removing(1)
+
+        // Act
+        val relocated = listOf(0, 1, 2).map(removal::relocate)
+
+        // Assert
+        assertThat(relocated).containsExactly(0, null, 1).inOrder()
+    }
+
     private companion object {
         const val SEED = 19
     }

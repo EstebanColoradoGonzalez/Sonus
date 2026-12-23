@@ -115,6 +115,54 @@ fun resolveResume(
 }
 
 /**
+ * Resolves which track takes the place of the current one, at [index], when it is removed from the queue (US-021
+ * RN-05/RN-07): the first one that follows it or, with [RepeatMode.ALL], from the beginning. Without any, the queue
+ * ends at the closest playable one before it, or else at the closest one that remains, looking back first. Only what
+ * the catalog already knows counts: a track whose [playability] is `null` is taken as playable. [order] must hold
+ * another track besides [index]; the ones that are no longer in the library must be left out of it.
+ */
+fun resolveSuccessor(
+    index: Int,
+    playability: List<Boolean?>,
+    repeatMode: RepeatMode,
+    order: QueueOrder,
+): SkipResolution.Settled {
+    val before = order.before(index)
+    val after = order.after(index)
+    val following = if (repeatMode == RepeatMode.ALL) after + before.reversed() else after
+    val successor = following.firstOrNull { playability[it] != false }
+    return if (successor != null) {
+        SkipResolution.PlayTrack(successor, fromStart = false)
+    } else {
+        SkipResolution.EndQueue(before.firstOrNull { playability[it] != false } ?: order.closestTo(index))
+    }
+}
+
+/**
+ * Resolves the entry of the track at [index], which takes the place of a removed one (US-021 RN-05). If it cannot be
+ * played the next one is tried. When none can, the queue ends at the closest playable one before it, or at [fallback].
+ * [playability], [repeatMode] and [order] work as in [resolveSkips].
+ */
+fun resolveEntry(
+    index: Int,
+    fallback: Int,
+    playability: List<Boolean?>,
+    repeatMode: RepeatMode,
+    order: QueueOrder,
+): SkipResolution =
+    when (playability[index]) {
+        true -> SkipResolution.PlayTrack(index, fromStart = false)
+        null -> SkipResolution.NeedsCheck(index)
+        false -> {
+            val next =
+                QueueSearch(playability, order, repeatMode)
+                    .moveForward(index) { SkipResolution.PlayTrack(it, fromStart = false) }
+            val hasNone = next is SkipResolution.EndQueue && playability[next.lastPlayableIndex] == false
+            if (hasNone) SkipResolution.EndQueue(fallback) else next
+        }
+    }
+
+/**
  * Searches the queue in the order it plays. [playability] is indexed by queue position; [order] tells which ones
  * come before and after each other.
  */

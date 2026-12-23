@@ -3,11 +3,14 @@ package com.estebancoloradogonzalez.sonus.service.playback
 import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.ActivePlaybackItem
 import com.estebancoloradogonzalez.sonus.core.domain.model.QueueEntry
 import com.estebancoloradogonzalez.sonus.core.domain.model.QueueInsertion
+import com.estebancoloradogonzalez.sonus.core.domain.model.QueueTrackView
 import com.estebancoloradogonzalez.sonus.core.domain.model.RepeatMode
 import com.estebancoloradogonzalez.sonus.core.domain.model.ResumeMarker
 import com.estebancoloradogonzalez.sonus.core.domain.model.ResumeStatus
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackAvailability
 import com.estebancoloradogonzalez.sonus.core.domain.port.SessionRepository
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 
 /** In-memory [SessionRepository] exposing the durable session and the listening points by track. Adds to [queue]. */
 class FakeSessionRepository(
@@ -95,6 +98,26 @@ class FakeSessionRepository(
         playbackOrder = insertion.order.positions.mapNotNull(ids::get)
         return newId
     }
+
+    override suspend fun removeFromQueue(
+        queueItemId: Long,
+        successorId: Long?,
+        successorPositionMs: Long,
+        podcastMarker: ResumeMarker?,
+    ) {
+        save(podcastMarker)
+        val dao = queue ?: return
+        dao.removedItems += queueItemId
+        if (dao.activeQueue().isEmpty()) {
+            currentQueueItemId = null
+            positionMs = 0
+        } else if (successorId != null) {
+            currentQueueItemId = successorId
+            positionMs = successorPositionMs
+        }
+    }
+
+    override fun observeQueue(): Flow<List<QueueTrackView>> = emptyFlow()
 
     private fun save(marker: ResumeMarker?) {
         writeCount++

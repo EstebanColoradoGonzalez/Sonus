@@ -57,4 +57,12 @@ sealed interface PlayerCommand {
         val trackId: TrackId,
         val mode: EnqueueMode,
     ) : PlayerCommand
+
+    /**
+     * Removes the place [queueItemId] from the active queue (`TRG-QUEUE-02`): the other copies of its track stay. If it
+     * is the current one, the next playable track takes over.
+     */
+    data class RemoveFromQueue(
+        val queueItemId: Long,
+    ) : PlayerCommand
 }

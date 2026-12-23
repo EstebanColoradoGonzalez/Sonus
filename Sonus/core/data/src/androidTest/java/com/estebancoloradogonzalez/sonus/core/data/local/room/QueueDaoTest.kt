@@ -12,6 +12,7 @@ import com.estebancoloradogonzalez.sonus.core.data.local.room.migration.CATALOG_
 import com.estebancoloradogonzalez.sonus.core.domain.model.QueueInsertion
 import com.estebancoloradogonzalez.sonus.core.domain.model.QueueOrder
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Before
@@ -147,6 +148,52 @@ class QueueDaoTest {
             // Assert
             assertThat(newId).isNull()
             assertThat(dao.getAllByPlaybackOrder()).isEqualTo(before)
+        }
+
+    @Test
+    fun removeLeavesNoGapsInBothOrders() =
+        runTest {
+            // Arrange
+            val ids = insertShuffledQueue()
+
+            // Act
+            val isRemoved = dao.remove(ids[0])
+
+            // Assert
+            val ordered = dao.getAllByPlaybackOrder()
+            assertThat(isRemoved).isTrue()
+            assertThat(ordered.map { it.id }).containsExactly(ids[2], ids[1]).inOrder()
+            assertThat(ordered.map { it.playbackPosition }).containsExactly(0, 1).inOrder()
+            assertThat(ordered.map { it.originalPosition }).containsExactly(1, 0).inOrder()
+        }
+
+    @Test
+    fun removeWritesNothingWhenTheItemAlreadyLeftTheQueue() =
+        runTest {
+            // Arrange
+            val ids = insertShuffledQueue()
+            val before = dao.getAllByPlaybackOrder()
+
+            // Act
+            val isRemoved = dao.remove(ids.max() + 1)
+
+            // Assert
+            assertThat(isRemoved).isFalse()
+            assertThat(dao.getAllByPlaybackOrder()).isEqualTo(before)
+        }
+
+    @Test
+    fun observeQueueTracksFollowsThePlaybackOrder() =
+        runTest {
+            // Arrange
+            val ids = insertShuffledQueue()
+
+            // Act
+            val tracks = database.activePlaybackDao().observeQueueTracks().first()
+
+            // Assert
+            assertThat(tracks.map { it.queueItemId }).containsExactly(ids[2], ids[0], ids[1]).inOrder()
+            assertThat(tracks.map { it.title }.distinct()).containsExactly("T1")
         }
 
     /** Three items that play third, first, second. Returns their ids in the original order. */

@@ -540,7 +540,20 @@ enum class EnqueueMode { PLAY_NEXT, APPEND }
 #### `TRG-QUEUE-02`: Remover de la Cola
 
 - **Tipo de Trigger (Entrada):** Comando C1 `PlayerCommand.RemoveFromQueue`.
-- **Descripción:** Elimina un `QueueItem` de la cola activa y **recompacta** ambos órdenes ([F-8]). Si el item removido es el actual (`currentQueueItemId`), el puntero avanza a la siguiente posición reproducible (o `STOPPED` si la cola queda vacía).
+- **Descripción:** Elimina un `QueueItem` de la cola activa y **recompacta** ambos órdenes ([F-8]). Las demás pistas conservan su orden relativo en los dos. No cambia la biblioteca, el archivo ni los modos de aleatorio y repetición.
+- **Si no es la pista actual:** no altera lo que suena, la posición ni el estado.
+- **Si es la pista actual:** pasa a serlo la primera reproducible que la sigue en el orden vigente; con `RepeatMode.ALL`, se continúa por el principio. Empieza en su punto de inicio: si es `PODCAST`, en su marcador. Se guarda el punto de escucha de la quitada con las reglas de `Next`.
+
+  | Estado antes de quitar la actual | Hay una pista que sigue | No hay ninguna |
+  | --- | --- | --- |
+  | `PLAYING`, `PREPARING`, `ERROR` | Suena. Si no llega a cargar, se prueba la siguiente | `QUEUE_ENDED` |
+  | `PAUSED` | Queda en `PAUSED`. Si no llega a cargar, se prueba la siguiente | `QUEUE_ENDED` |
+  | `STOPPED` | Queda en `STOPPED`; se comprueba al reproducir | `QUEUE_ENDED` |
+  | `QUEUE_ENDED` | `STOPPED` en esa pista | `QUEUE_ENDED` |
+
+- **Cola terminada al quitar:** señala la pista reproducible más cercana antes de la quitada o, si no hay, la más cercana que quede, primero hacia atrás. Si se quitan las pistas encoladas después del final, `Next` vuelve a depender solo de `RepeatMode`.
+- **Cola vacía:** la sesión se cierra y queda en `IDLE`, sin controles del sistema. **Excepción:** si la pista actual se eliminó de la biblioteca y está en `PLAYING` o `PAUSED`, la sesión sigue hasta que termina o hasta `Next`, `Previous` o `Stop`, en cualquier `RepeatMode`. Encolar una pista antes anula ese cierre.
+- **Ráfaga de saltos en curso:** al quitar otra pista, las pulsaciones se cuentan sobre la cola reducida. Al quitar la actual, se descartan y se actúa como en `PLAYING`, salvo que el Oyente haya pausado durante la ráfaga.
 
 **Payload / Parámetros (Input):**
 
@@ -552,8 +565,8 @@ data class RemoveFromQueue(
 
 **Respuesta / Salida (Output Esperado):**
 
-- **Estado / Efecto:** baja de `QueueItem` + recompactación; puntero reajustado si procede.
-- **Evento emitido:** `OperationResult<Unit>` — idempotente si el item ya no existe.
+- **Estado / Efecto:** baja de `QueueItem` + recompactación, puntero y punto de escucha en una sola transacción. Con la cola vacía, el puntero queda en `NULL`.
+- **Evento emitido:** `OperationResult<Unit>`: `Failure(DomainError.NoActiveSession)` si no hay cola cargada; `Failure(DomainError.EntityNotFound)`, sin efecto, si el item ya no está en la cola.
 
 #### `TRG-QUEUE-03`: Reordenar la Cola
 
@@ -730,7 +743,28 @@ data class NowPlayingState(
     val queueSize: Int,              // Nº de items en la cola activa.
     val isSeekable: Boolean,         // El archivo permite buscar una posición.
     val playthroughId: Long          // Identifica la reproducción en curso: cambia al cambiar o reiniciar la pista, no al buscar. NO se persiste.
-    val canContinueQueue: Boolean    // La cola terminó y se encoló después una pista que puede seguir: "Siguiente" está disponible.
+    val canContinueQueue: Boolean,   // La cola terminó y se encoló después una pista que puede seguir: "Siguiente" está disponible.
+    val currentQueueItemId: Long?    // Lugar de la pista actual en la cola. NULL sin sesión o si la pista ya no está en la biblioteca.
+)
+```
+
+#### `TRG-OBS-02`: Observar la Cola
+
+- **Tipo de Trigger (Entrada):** Suscripción C2 `PlayerQuery.ObserveQueue` (canal de salida continuo).
+- **Descripción:** Expone la cola guardada en el orden en que suena (`playbackPosition`), y la vuelve a emitir cuando cambia la cola o el catálogo. La pista actual la indica `NowPlayingState.currentQueueItemId`. Sin sesión, la presentación no muestra la cola guardada.
+
+**Payload / Parámetros (Input):** *(N/A — solo salida)*
+
+**Respuesta / Salida (Output Esperado):**
+
+- **Código de Éxito / Estado:** flujo `Flow<List<QueueTrackView>>` (Canal C2). Una cola vacía es una lista vacía, no un error.
+
+```kotlin
+data class QueueTrackView(
+    val queueItemId: Long,               // Lugar en la cola: la misma pista puede estar en varios ([F-2]).
+    val title: String?,                  // NULL si falta; la presentación muestra "Sin título".
+    val artistName: String,              // Vacío si falta; la presentación muestra "Sin artista".
+    val availability: TrackAvailability
 )
 ```
 
@@ -831,7 +865,7 @@ enum class IoCauseCode { NOT_FOUND, ACCESS_DENIED, WRITE_FAILED, DECODE_FAILED, 
 
 | Código (App) | Sev. | Escenario de Fallo (Trigger origen) | Acción Sugerida (Consumidor) |
 | --- | --- | --- | --- |
-| `ERR_ENTITY_NOT_FOUND` | ERROR | El `id` referenciado (folder/playlist/track) no existe (`TRG-LIB-02`, `TRG-PLST-02/03/06`, `TRG-QUEUE-01`). | Refrescar la vista desde el flujo observable (C2); la entidad pudo ser purgada por un escaneo. |
+| `ERR_ENTITY_NOT_FOUND` | ERROR | El `id` referenciado (folder/playlist/track) no existe (`TRG-LIB-02`, `TRG-PLST-02/03/06`, `TRG-QUEUE-01/02`). | Refrescar la vista desde el flujo observable (C2); la entidad pudo ser purgada por un escaneo. |
 | `ERR_DUPLICATE_SOURCE_FOLDER` | WARNING | El `treeUri` ya estaba registrado como carpeta fuente (`TRG-LIB-01`). | Informar que la carpeta ya existe; no crear duplicado. |
 | `ERR_VALIDATION_BLANK_NAME` | ERROR | Nombre de playlist vacío tras `trim` (`TRG-PLST-01`, `TRG-PLST-02`). | Bloquear la confirmación hasta que el nombre no esté vacío. `details = Field("name", "not_blank")`. |
 | `ERR_REORDER_MISMATCH` | ERROR | La lista de reordenamiento no es permutación exacta del contenido actual (`TRG-PLST-05`). | Descartar el reordenamiento y re-sincronizar desde el estado actual de la playlist. |
@@ -850,7 +884,7 @@ enum class IoCauseCode { NOT_FOUND, ACCESS_DENIED, WRITE_FAILED, DECODE_FAILED, 
 | Código (App) | Sev. | Escenario de Fallo (Trigger origen) | Acción Sugerida (Consumidor) |
 | --- | --- | --- | --- |
 | `ERR_EMPTY_PLAYABLE_QUEUE` | ERROR | Ninguna pista del contexto solicitado es `AVAILABLE` (`TRG-PLAY-01`). | Informar que no hay pistas reproducibles; no entrar en `PREPARING`. |
-| `ERR_NO_ACTIVE_SESSION` | INFO | Se pidió encolar sin una cola cargada en el motor (`TRG-QUEUE-01`). | Aviso efímero: reproducir algo primero. |
+| `ERR_NO_ACTIVE_SESSION` | INFO | Se pidió cambiar la cola sin una cargada en el motor (`TRG-QUEUE-01/02`). | Aviso efímero: reproducir algo primero. |
 | `ERR_TRACK_UNSUPPORTED` | INFO | Pista en formato no decodificable durante la reproducción (`TRG-ENV-04`). | **Salto automático** a la siguiente (P2); aviso efímero "pista omitida". Marca `Track = UNSUPPORTED`. |
 | `ERR_TRACK_MISSING` | INFO | El archivo desapareció al intentar reproducirlo (`TRG-ENV-04`). | **Salto automático** (P2); marca `Track = MISSING` para purga en el próximo escaneo. |
 | `ERR_SCAN_ABORTED` | WARNING | Escaneo interrumpido por permiso revocado o carpeta inaccesible (`TRG-LIB-03`/`TRG-LIB-04`). **Envuelve** la causa subyacente (p. ej. `ERR_PERMISSION_REVOKED`) en `details`. | Emitir `ScanState.Aborted(reason)`; conservar catálogo previo; permitir reintento manual. |

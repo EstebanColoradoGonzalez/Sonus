@@ -14,6 +14,7 @@ import com.estebancoloradogonzalez.sonus.core.domain.model.QueueInsertion
  * [insertAll], whose returned row ids let the caller point `PlaybackState` at the start position
  * (`[F-2]`). Reads come back ordered by `playbackPosition` — the effective order (`[F-3]`).
  */
+@Suppress("TooManyFunctions") // Every write of the queue and the queries its transactions are made of.
 @Dao
 interface QueueDao {
     @Query("DELETE FROM queue_item")
@@ -84,7 +85,26 @@ interface QueueDao {
         return newId
     }
 
-    /** Moves every row to negative positions, which none keeps outside [enqueue]: both are unique. */
+    /** Removes [id] and rewrites both orders without gaps (`[F-8]`). Returns whether it was in the queue. */
+    @Transaction
+    suspend fun remove(id: Long): Boolean {
+        if (delete(id) == 0) {
+            return false
+        }
+        val byPlayback = getAllByPlaybackOrder().mapIndexed { position, row -> row.copy(playbackPosition = position) }
+        releaseAllPositions()
+        updateAll(
+            byPlayback
+                .sortedBy { it.originalPosition }
+                .mapIndexed { position, row -> row.copy(originalPosition = position) },
+        )
+        return true
+    }
+
+    @Query("DELETE FROM queue_item WHERE id = :id")
+    suspend fun delete(id: Long): Int
+
+    /** Moves every row to negative positions, which none keeps outside [enqueue] and [remove]: both are unique. */
     @Query(
         "UPDATE queue_item SET originalPosition = -1 - originalPosition, playbackPosition = -1 - playbackPosition",
     )

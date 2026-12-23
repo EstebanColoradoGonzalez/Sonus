@@ -7,4 +7,5 @@ data class PlaybackCoordinators(
     val repeats: TrackRepeatCoordinator,
     val shuffles: TrackShuffleCoordinator,
     val enqueues: TrackEnqueueCoordinator,
+    val removals: TrackRemovalCoordinator,
 )

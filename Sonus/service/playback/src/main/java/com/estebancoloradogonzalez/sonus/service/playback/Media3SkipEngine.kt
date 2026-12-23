@@ -9,12 +9,14 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.ShuffleOrder.DefaultShuffleOrder
 import com.estebancoloradogonzalez.sonus.core.domain.model.QueueInsertion
 import com.estebancoloradogonzalez.sonus.core.domain.model.QueueOrder
+import com.estebancoloradogonzalez.sonus.core.domain.model.QueueRemoval
 import com.estebancoloradogonzalez.sonus.core.domain.model.RepeatMode
 
 /**
  * [SkipEngine] over the raw Media3 [ExoPlayer] (ADR-002). Operates below [PersistingPlayer], so its pauses
  * and seeks are internal moves and not intentions of the Listener.
  */
+@Suppress("TooManyFunctions") // One function per operation of the engine.
 @OptIn(UnstableApi::class)
 class Media3SkipEngine(
     private val player: ExoPlayer,
@@ -65,6 +67,12 @@ class Media3SkipEngine(
             player.shuffleModeEnabled = value != null
         }
 
+    override var endsWithCurrent: Boolean
+        get() = player.pauseAtEndOfMediaItems
+        set(value) {
+            player.pauseAtEndOfMediaItems = value
+        }
+
     override fun silence() {
         player.volume = SILENT_VOLUME
     }
@@ -85,6 +93,9 @@ class Media3SkipEngine(
             shuffledOrder = insertion.order
         }
     }
+
+    /** The player keeps the order of the others by itself, also the random one. */
+    override fun remove(removal: QueueRemoval) = player.removeMediaItem(removal.index)
 
     override fun cue(index: Int) = moveTo(index, positionMs = 0L)
 
@@ -108,6 +119,12 @@ class Media3SkipEngine(
         player.playWhenReady = false
         moveTo(index, positionMs = 0L)
         restoreSound()
+    }
+
+    override fun clear() {
+        stop()
+        endsWithCurrent = false
+        player.clearMediaItems()
     }
 
     /** A failed track or a stop leaves the player idle, so it must be prepared again. */

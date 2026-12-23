@@ -47,6 +47,7 @@ Las épicas siguen el orden cronológico de la relación del Oyente con su bibli
 - **[US-010]** Explorar y filtrar el catálogo por dimensiones taxonómicas -> `./US-010_navegacion_taxonomica/historia.md` | **Estado:** `Lista para Revisión`
 - **[US-011]** Buscar mediante filtro textual local -> `./US-011_filtro_textual/historia.md` | **Estado:** `Lista para Revisión`
 - **[US-012]** Ordenar la vista del catálogo -> `./US-012_ordenamiento_catalogo/historia.md` | **Estado:** `Lista para Revisión`
+- **[US-040]** Mostrar la carátula de las pistas (biblioteca, mini-reproductor y pantalla completa) -> `./US-040_mostrar_caratula.md` | **Estado:** `Todo`
 
 ### [EPIC-04] Continuidad del Sonido (Motor de Reproducción)
 
@@ -58,9 +59,9 @@ Las épicas siguen el orden cronológico de la relación del Oyente con su bibli
 - **[US-018]** Alternar el modo de repetición (OFF / ONE / ALL) -> `./US-018-modo-repeticion/historia.md` | **Estado:** `Lista para Revisión`
 - **[US-019]** Alternar el modo aleatorio reversible (shuffle) -> `./US-019-modo-aleatorio-reversible/historia.md` | **Estado:** `Lista para Revisión`
 - **[US-020]** Encolar pistas (reproducir a continuación / añadir al final) -> `./US-020-encolar-pistas/historia.md` | **Estado:** `Lista para Revisión`
-- **[US-021]** Remover una pista de la cola activa -> `./US-021_remover_de_cola.md` | **Estado:** `Todo`
+- **[US-021]** Remover una pista de la cola activa -> `./US-021-remover-pista-cola/historia.md` | **Estado:** `Lista para Revisión`
 - **[US-022]** Reordenar la cola activa -> `./US-022_reordenar_cola.md` | **Estado:** `Todo`
-- **[US-023]** Observar el estado de reproducción (mini-reproductor y pantalla completa) -> `./US-023_observar_nowplaying.md` | **Estado:** `Todo`
+- **[US-023]** Observar el estado de reproducción (mini-reproductor y pantalla completa) -> `./US-023-mini-reproductor/historia.md` | **Estado:** `Borrador (PO)`
 - **[US-024]** Reanudar podcasts desde su marcador de progreso -> `./US-024_reanudacion_podcast.md` | **Estado:** `Todo`
 
 ### [EPIC-05] Persistencia y Resiliencia en Segundo Plano
@@ -121,7 +122,7 @@ Las épicas siguen el orden cronológico de la relación del Oyente con su bibli
 
 - **Objetivo de la Liberación:** Que el Oyente pueda arrancar el sistema por primera vez (permisos, Carpetas Fuente y escaneo), navegar su catálogo organizado por metadatos y reproducir su audio de forma continua e ininterrumpida, sobreviviendo a la terminación de procesos y a las perturbaciones del entorno (llamadas, desconexión de auriculares, pistas defectuosas).
 - **Historias Incluidas:**
-  - `[US-001]`, `[US-002]`, `[US-003]`, `[US-004]`, `[US-005]`, `[US-007]`, `[US-008]`, `[US-009]`, `[US-010]`, `[US-013]`, `[US-014]`, `[US-015]`, `[US-016]`, `[US-017]`, `[US-023]`, `[US-025]`, `[US-026]`, `[US-027]`, `[US-028]`, `[US-029]`, `[US-030]`
+  - `[US-001]`, `[US-002]`, `[US-003]`, `[US-004]`, `[US-005]`, `[US-007]`, `[US-008]`, `[US-009]`, `[US-010]`, `[US-013]`, `[US-014]`, `[US-015]`, `[US-016]`, `[US-017]`, `[US-023]`, `[US-025]`, `[US-026]`, `[US-027]`, `[US-028]`, `[US-029]`, `[US-030]`, `[US-040]`
 
 ### 4.2. Iteración de Expansión (Release 1.1)
 

@@ -11,13 +11,13 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 /**
  * The persisted queue as the engine loaded it, in its original order. The engine knows its tracks by position,
  * but a track purged from the catalog leaves the persisted queue and shifts the ones after it, so positions are
- * matched through the identity of each `QueueItem`. Adding a track (US-020) shifts the positions after it too, so
- * whoever waits before using one must take the [entries] first. Main thread only.
+ * matched through the identity of each `QueueItem`. Adding (US-020) or removing (US-021) a track shifts the
+ * positions after it too, so whoever waits before using one must take the [entries] first. Main thread only.
  */
 class LoadedQueue(
     private val activePlaybackDao: ActivePlaybackDao,
 ) {
-    /** Every loaded position, or `null` before the first load. Never changes: each insertion makes another list. */
+    /** Every loaded position, or `null` before the first load. Never changes: each change makes another list. */
     var entries: List<LoadedEntry>? = null
         private set
 
@@ -34,9 +34,23 @@ class LoadedQueue(
     }
 
     /** The engine takes a new track at [index], still to be saved. */
-    fun onInserted(index: Int) {
+    fun onInserted(index: Int): LoadedEntry {
         val current = entries.orEmpty()
-        entries = current.take(index) + LoadedEntry(queueItemId = null) + current.drop(index)
+        val added = LoadedEntry(queueItemId = null)
+        entries = current.take(index) + added + current.drop(index)
+        return added
+    }
+
+    /** The engine loses the track at [index]. Returns the entry it had. */
+    fun onRemoved(index: Int): LoadedEntry? {
+        val current = entries.orEmpty()
+        entries = current.filterIndexed { position, _ -> position != index }
+        return current.getOrNull(index)
+    }
+
+    /** The engine is left without a queue. */
+    fun onClosed() {
+        entries = emptyList()
     }
 
     /** One item per position of [loaded]; `null` when its track is not in the persisted queue. */

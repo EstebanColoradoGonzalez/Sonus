@@ -15,15 +15,16 @@ import kotlinx.coroutines.sync.withLock
 /**
  * Single place where the engine writes the durable session (blueprint §3 C-02, [RF-14]): the cut of a
  * pause, a seek or a stop, the current track after any change, the end of the queue, the repeat mode, shuffle and
- * every track added to the queue.
+ * every track added to the queue or removed from it.
  * Every surface (C1 and C3) funnels here. Resolves queue positions to their `QueueItem` and whether the
  * track is a `PODCAST`, the only type with a listening point, then delegates the transactional write to the
  * [SessionRepository] port.
  *
  * Writes are serialized in request order, so a pause issued right after a track change is never
  * overwritten by it. Positions are resolved against the queue as it was when the write was requested: a track added
- * meanwhile shifts them (US-020).
+ * (US-020) or removed (US-021) meanwhile shifts them.
  */
+@Suppress("TooManyFunctions") // One function per kind of write; the set grows story by story.
 class SessionPersistenceCoordinator(
     private val loadedQueue: LoadedQueue,
     private val sessionRepository: SessionRepository,
@@ -66,10 +67,14 @@ class SessionPersistenceCoordinator(
      * `null` when it should be, since a damaged or deleted file is only discovered by preparing it. Waits for the
      * writes already requested, so a track just added counts.
      */
-    suspend fun knownPlayability(): List<Boolean?> =
-        writeLock.withQueue(loadedQueue) { queue ->
-            queue.map { item -> if (item?.availability == TrackAvailability.AVAILABLE) null else false }
-        }
+    suspend fun knownPlayability(): List<Boolean?> = savedQueue().playability()
+
+    /** What is saved at each queue position, `null` when its track was purged, after the writes already requested. */
+    suspend fun savedQueue(): List<ActivePlaybackItem?> = writeLock.withQueue(loadedQueue) { it }
+
+    /** Position the track starts from when it is reached by moving: its listening point if it is a `PODCAST`. */
+    suspend fun startPositionMsOf(trackId: Long): Long =
+        if (loadedQueue.isPodcast(trackId)) sessionRepository.resumePositionMsFor(trackId) else 0L
 
     /**
      * Registers where a burst that began at [origin] leads. [cut] is where the original track was left, when
@@ -109,9 +114,9 @@ class SessionPersistenceCoordinator(
             val marker = loadedQueue.markerFor(cut, queue)
             val startPositionMs =
                 when {
-                    fromStart || !loadedQueue.isPodcast(item.trackId) -> 0L
+                    fromStart -> 0L
                     marker?.trackId == item.trackId -> marker.positionMs
-                    else -> sessionRepository.resumePositionMsFor(item.trackId)
+                    else -> startPositionMsOf(item.trackId)
                 }
             sessionRepository.persistCurrentTrack(item.queueItemId, startPositionMs, marker)
             startPositionMs
@@ -159,7 +164,33 @@ class SessionPersistenceCoordinator(
                 sessionRepository.enqueue(trackId, insertion, entries.map { it.queueItemId })
         }
     }
+
+    /**
+     * Saves that [removed] is no longer in the queue (US-021 RN-03). When it was the current track, [successor] is the
+     * one that takes its place, starting at [successorPositionMs], and [cut] where it was left, if it must be saved.
+     */
+    suspend fun persistRemoved(
+        removed: ActivePlaybackItem,
+        cut: TrackCut?,
+        successor: ActivePlaybackItem?,
+        successorPositionMs: Long,
+    ) = writeLock.withLock {
+        val marker = cut?.takeIf { loadedQueue.isPodcast(removed.trackId) }
+        sessionRepository.removeFromQueue(
+            queueItemId = removed.queueItemId,
+            successorId = successor?.queueItemId,
+            successorPositionMs = successorPositionMs,
+            podcastMarker = marker?.let { ResumeMarker(removed.trackId, it.positionMs) },
+        )
+    }
+
+    /** The engine has no queue anymore, so nothing else can be saved about it. */
+    fun forgetQueue() = loadedQueue.onClosed()
 }
+
+/** What the catalog says about each position: `false` when it cannot be played, `null` when it should. */
+internal fun List<ActivePlaybackItem?>.playability(): List<Boolean?> =
+    map { item -> if (item?.availability == TrackAvailability.AVAILABLE) null else false }
 
 /** Runs [block] in its turn, over the queue as it is loaded now. */
 private suspend fun <T> Mutex.withQueue(

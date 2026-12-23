@@ -3,9 +3,11 @@ package com.estebancoloradogonzalez.sonus.service.playback
 import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.ActivePlaybackDao
 import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.ActivePlaybackItem
 import com.estebancoloradogonzalez.sonus.core.domain.model.ContentType
+import com.estebancoloradogonzalez.sonus.core.domain.model.QueueTrackView
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackAvailability
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackView
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flow
 
 /**
@@ -28,10 +30,16 @@ class FakeActivePlaybackDao(
     /** Items added to the queue. */
     var added: List<ActivePlaybackItem> = emptyList()
 
+    /** Items removed from the queue. */
+    var removedItems: Set<Long> = emptySet()
+
+    /** The engine only reads the queue in its original order. */
+    override fun observeQueueTracks(): Flow<List<QueueTrackView>> = emptyFlow()
+
     override fun observeActiveQueue(): Flow<List<ActivePlaybackItem>> = flow { emit(activeQueue()) }
 
     override suspend fun activeQueue(): List<ActivePlaybackItem> =
-        contentTypes.indices.filter { it !in purged }.map { index ->
+        contentTypes.indices.filter { it !in purged && queueItemId(it) !in removedItems }.map { index ->
             ActivePlaybackItem(
                 queueItemId = queueItemId(index),
                 trackId = trackId(index),
@@ -39,7 +47,7 @@ class FakeActivePlaybackDao(
                 availability =
                     if (index in unsupported) TrackAvailability.UNSUPPORTED else TrackAvailability.AVAILABLE,
             )
-        } + added.filter { it.trackId !in purgedTracks }
+        } + added.filter { it.trackId !in purgedTracks && it.queueItemId !in removedItems }
 
     private fun contentTypeOf(trackId: Long): ContentType? =
         contentTypes.getOrNull(trackId.toInt() - 1)

@@ -2,6 +2,7 @@ package com.estebancoloradogonzalez.sonus.service.playback
 
 import com.estebancoloradogonzalez.sonus.core.domain.model.QueueInsertion
 import com.estebancoloradogonzalez.sonus.core.domain.model.QueueOrder
+import com.estebancoloradogonzalez.sonus.core.domain.model.QueueRemoval
 import com.estebancoloradogonzalez.sonus.core.domain.model.RepeatMode
 
 /** In-memory [SkipEngine]. [onCued] lets the test answer whether each cued track can be played. */
@@ -15,6 +16,7 @@ class FakeSkipEngine(
     override var isSeekable: Boolean = true
     override var repeatMode: RepeatMode = RepeatMode.OFF
     override var shuffledOrder: QueueOrder? = null
+    override var endsWithCurrent: Boolean = false
     override val isPlayRequested: Boolean
         get() = isPlaying
     var isSilent: Boolean = false
@@ -64,6 +66,22 @@ class FakeSkipEngine(
         damaged = damaged.map(insertion::relocate).toSet()
         shuffledOrder = shuffledOrder?.let { insertion.order }
         inserted += uri
+    }
+
+    override fun remove(removal: QueueRemoval) {
+        check(isIdle || removal.index != currentIndex) { "The engine would choose another track by itself" }
+        itemCount--
+        currentIndex = removal.relocate(currentIndex) ?: currentIndex
+        damaged = damaged.mapNotNull(removal::relocate).toSet()
+        shuffledOrder = shuffledOrder?.let { removal.order }
+    }
+
+    override fun clear() {
+        stop()
+        endsWithCurrent = false
+        itemCount = 0
+        currentIndex = 0
+        currentPositionMs = 0
     }
 
     override fun cue(index: Int) {

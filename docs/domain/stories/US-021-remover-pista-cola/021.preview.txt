@@ -1,0 +1,75 @@
+PROTOTIPO: propuesta pendiente de validación con diseño
+
+HU #021: Remover una pista de la cola activa
+Plataforma: móvil
+
+1. REPRODUCCIÓN COMPLETA: botón "Cola", visible si hay sesión
+
++------------------------------------------+
+|  ‹  Reproduciendo                  Cola  |
++------------------------------------------+
+|              +------------+              |
+|              |     M      |              |
+|              +------------+              |
+|          Mi Primer Día Sin Ti            |
+|       Enanitos Verdes · Big Bang         |
+|              Reproduciendo               |
+|  1:00 ----o---------------------- 4:05   |
+|          [ |< ]  ( || )  [ >| ]          |
+|          Aleat.    ■     Repet.          |
++------------------------------------------+
+
+2. COLA: orden en que suena, con la actual destacada
+
++------------------------------------------+
+|  ‹  Cola                                 |
++------------------------------------------+
+|  Lamento Boliviano                 [ ✕ ] |
+|  Enanitos Verdes                         |
+|------------------------------------------|
+|##Mi Primer Día Sin Ti##############[ ✕ ]#|
+|##Enanitos Verdes · Pista actual##########|
+|------------------------------------------|
+|  Maqueta 1                         [ ✕ ] |
+|  Sin artista · No reproducible           |
+|------------------------------------------|
+|  Big Bang                          [ ✕ ] |
+|  Enanitos Verdes                         |
++------------------------------------------+
+
+  Lector de pantalla: "Quitar de la cola Lamento Boliviano"
+
+3. TRAS QUITAR LA ACTUAL: suena la siguiente reproducible
+
++------------------------------------------+
+|  ‹  Cola                                 |
++------------------------------------------+
+|  Lamento Boliviano                 [ ✕ ] |
+|  Enanitos Verdes                         |
+|------------------------------------------|
+|  Maqueta 1                         [ ✕ ] |
+|  Sin artista · No reproducible           |
+|------------------------------------------|
+|##Big Bang##########################[ ✕ ]#|
+|##Enanitos Verdes · Pista actual##########|
+|                                          |
+|  +------------------------------------+  |
+|  | Quitada de la cola                 |  |
+|  +------------------------------------+  |
++------------------------------------------+
+
+4. COLA VACÍA: tras quitar la única pista
+
++------------------------------------------+
+|  ‹  Cola                                 |
++------------------------------------------+
+|                                          |
+|            La cola está vacía            |
+|                                          |
+|  +------------------------------------+  |
+|  | Quitada de la cola                 |  |
+|  +------------------------------------+  |
++------------------------------------------+
+
+  Al volver: reproducción completa en "Inactivo", sin controles
+  ni botón "Cola".

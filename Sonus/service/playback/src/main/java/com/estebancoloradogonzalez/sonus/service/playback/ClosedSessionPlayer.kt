@@ -18,6 +18,8 @@ class ClosedSessionPlayer(
 ) : ForwardingPlayer(delegate) {
     override fun play() {
         when {
+            // The session was closed with its queue (US-021 RN-08): a media button must not start an empty player.
+            mediaItemCount == 0 -> Unit
             skips.closure.isOpen -> super.play()
             skips.isNavigating -> skips.onPlayRequestChanged(isRequested = true)
             else -> stops.resume()
@@ -34,7 +36,7 @@ class ClosedSessionPlayer(
 
     /** The system prepares an idle player before playing it; over a closed session, [play] takes care. */
     override fun prepare() {
-        if (skips.closure.isOpen) {
+        if (skips.closure.isOpen && mediaItemCount > 0) {
             super.prepare()
         }
     }

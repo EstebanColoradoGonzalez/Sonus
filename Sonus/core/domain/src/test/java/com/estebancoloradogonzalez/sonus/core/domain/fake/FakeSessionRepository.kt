@@ -2,9 +2,12 @@ package com.estebancoloradogonzalez.sonus.core.domain.fake
 
 import com.estebancoloradogonzalez.sonus.core.domain.model.QueueEntry
 import com.estebancoloradogonzalez.sonus.core.domain.model.QueueInsertion
+import com.estebancoloradogonzalez.sonus.core.domain.model.QueueTrackView
 import com.estebancoloradogonzalez.sonus.core.domain.model.RepeatMode
 import com.estebancoloradogonzalez.sonus.core.domain.model.ResumeMarker
 import com.estebancoloradogonzalez.sonus.core.domain.port.SessionRepository
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 
 /**
  * In-memory [SessionRepository] that records the last `replaceActiveQueue` call and exposes fixed
@@ -28,6 +31,9 @@ class FakeSessionRepository(
     var repeatMode: RepeatMode? = null
     var isShuffled: Boolean? = null
     var playbackOrder: List<Long>? = null
+
+    /** The saved queue in the order it plays. */
+    var queue: List<QueueTrackView> = emptyList()
 
     override suspend fun resumePositionMsFor(trackId: Long): Long = resumeMarkers[trackId] ?: 0L
 
@@ -85,4 +91,14 @@ class FakeSessionRepository(
         insertion: QueueInsertion,
         queueItemIds: List<Long?>,
     ): Long? = null
+
+    /** Not used by the use cases: the engine saves what is removed. */
+    override suspend fun removeFromQueue(
+        queueItemId: Long,
+        successorId: Long?,
+        successorPositionMs: Long,
+        podcastMarker: ResumeMarker?,
+    ) = Unit
+
+    override fun observeQueue(): Flow<List<QueueTrackView>> = flowOf(queue)
 }

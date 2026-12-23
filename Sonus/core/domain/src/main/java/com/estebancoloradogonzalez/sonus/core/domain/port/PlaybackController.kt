@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.Flow
  * [RF-07]/[RF-13]). Implemented in `:app`/`:service:playback` over Media3 (ADR-002). Only the
  * operations required so far are declared.
  */
+@Suppress("TooManyFunctions") // One function per order of the Listener; the set grows story by story.
 interface PlaybackController {
     /**
      * Prepares and starts playback of the current session (the queue and pointer already persisted by
@@ -87,6 +88,14 @@ interface PlaybackController {
         trackId: TrackId,
         mode: EnqueueMode,
     ): OperationResult<Unit>
+
+    /**
+     * Removes the place [queueItemId] from the active queue (`TRG-QUEUE-02`, US-021). Playback goes on untouched unless
+     * it is the current track: then the next playable one takes over, playing, paused or stopped like it was, or the
+     * queue ends. Without tracks left the session is closed. Fails, changing nothing, with `NoActiveSession` when no
+     * queue is loaded or `EntityNotFound` when the place is no longer in it.
+     */
+    suspend fun removeFromQueue(queueItemId: Long): OperationResult<Unit>
 
     /** Real-time engine projection (`TRG-OBS-01`, §2.5). */
     fun observeNowPlaying(): Flow<NowPlayingState>

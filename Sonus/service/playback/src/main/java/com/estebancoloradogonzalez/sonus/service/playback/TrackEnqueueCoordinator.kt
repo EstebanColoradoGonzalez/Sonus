@@ -11,15 +11,16 @@ import kotlinx.coroutines.sync.withLock
  * Owns adding tracks to the active queue (US-020, `TRG-QUEUE-01`): places them in both orders with the pure
  * `QueueOrder.inserting` policy, adds them to the [SkipEngine] without altering what is playing and persists them
  * right away through [SessionPersistenceCoordinator]. Confined to the main thread, like the engine.
+ *
+ * [queueLock] is shared with [TrackRemovalCoordinator]: the queue changes once at a time.
  */
 class TrackEnqueueCoordinator(
     private val engine: SkipEngine,
     private val skips: TrackSkipCoordinator,
     private val loadedQueue: LoadedQueue,
     private val session: SessionPersistenceCoordinator,
+    private val queueLock: Mutex,
 ) {
-    private val queueLock = Mutex()
-
     /** Runs [load], which replaces the whole queue, in its turn: tracks added right after go to the new one (RN-09). */
     suspend fun whileLoading(load: suspend () -> Unit) = queueLock.withLock { load() }
 
@@ -35,10 +36,11 @@ class TrackEnqueueCoordinator(
             // The current track is the one the surfaces show, also during a burst (RN-07).
             val insertion = engine.order.inserting(skips.displayedPoint.index, command.mode)
             // Everything is relocated before touching the engine: the event it raises publishes the state.
-            loadedQueue.onInserted(insertion.index)
+            val entry = loadedQueue.onInserted(insertion.index)
             skips.progress.onInserted(insertion)
             skips.burst?.onInserted(insertion)
-            skips.closure.onEnqueued()
+            skips.closure.onEnqueued(entry)
+            engine.endsWithCurrent = false
             engine.insert(insertion, track.uri)
             session.persistEnqueued(command.trackId, insertion)
             OperationResult.Success(Unit)

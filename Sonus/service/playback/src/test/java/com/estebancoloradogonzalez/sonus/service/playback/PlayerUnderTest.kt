@@ -9,6 +9,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 
@@ -19,12 +20,14 @@ class PlayerUnderTest(
     val engine: FakeSkipEngine,
     val repository: FakeSessionRepository,
     val random: FakeRandom,
+    val loadedQueue: LoadedQueue,
 ) {
     val skips = coordinators.skips
     val seeks = coordinators.seeks
     val repeats = coordinators.repeats
     val shuffles = coordinators.shuffles
     val enqueues = coordinators.enqueues
+    val removals = coordinators.removals
 
     /** The same session with [mode] already on. */
     fun repeating(mode: RepeatMode): PlayerUnderTest = apply { engine.repeatMode = mode }
@@ -41,6 +44,10 @@ class PlayerUnderTest(
     /** The current track plays to its end and the engine goes on by itself, like Media3 reports it. */
     fun finishTrack() {
         val index = engine.currentIndex
+        if (engine.endsWithCurrent) {
+            skips.onTrackCompleted(index)
+            return
+        }
         val following = engine.order.positions.dropWhile { it != index }.drop(1)
         val next =
             when (engine.repeatMode) {
@@ -154,7 +161,9 @@ fun TestScope.playerUnderTest(
     val repeats = TrackRepeatCoordinator(engine, session, scope)
     val random = FakeRandom()
     val shuffles = TrackShuffleCoordinator(engine, skips, session, scope, random)
-    val enqueues = TrackEnqueueCoordinator(engine, skips, loadedQueue, session)
-    val coordinators = PlaybackCoordinators(skips, seeks, repeats, shuffles, enqueues)
-    return PlayerUnderTest(coordinators, stops, engine, repository, random).apply { sound() }
+    val queueLock = Mutex()
+    val enqueues = TrackEnqueueCoordinator(engine, skips, loadedQueue, session, queueLock)
+    val removals = TrackRemovalCoordinator(engine, skips, seeks, loadedQueue, session, queueLock)
+    val coordinators = PlaybackCoordinators(skips, seeks, repeats, shuffles, enqueues, removals)
+    return PlayerUnderTest(coordinators, stops, engine, repository, random, loadedQueue).apply { sound() }
 }

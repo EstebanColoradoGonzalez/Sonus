@@ -20,6 +20,7 @@ import com.estebancoloradogonzalez.sonus.core.domain.result.OperationResult
  * **continuity over correctness** (Invariant 6 / [RF-09]). Constructed by [PlaybackService] on the main
  * thread so the player is created with a valid `Looper`.
  */
+@Suppress("TooManyFunctions") // One function per order of the Listener; the set grows story by story.
 class SonusPlayer(
     val player: Player,
     private val loadedQueue: LoadedQueue,
@@ -110,6 +111,14 @@ class SonusPlayer(
             }
         }
 
+    /** Removes a place from the queue (`TRG-QUEUE-02`) and publishes what it changes, once saved. */
+    suspend fun removeFromQueue(command: PlayerCommand.RemoveFromQueue): OperationResult<Unit> =
+        coordinators.removals.remove(command).also { result ->
+            if (result is OperationResult.Success) {
+                publisher.publish()
+            }
+        }
+
     fun release() = player.release()
 
     private inner class EngineListener : Player.Listener {
@@ -144,6 +153,9 @@ class SonusPlayer(
                     seeks.onPlaybackResumed()
                 }
                 isInterruption && skips.isNavigating -> skips.onPlayRequestChanged(isRequested = false)
+                // Only when the engine was told to end with this track (US-021 RN-11).
+                reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM ->
+                    skips.onTrackCompleted(player.currentMediaItemIndex)
             }
         }
 

@@ -14,6 +14,7 @@ import com.estebancoloradogonzalez.sonus.feature.library.presentation.browse.Lib
 import com.estebancoloradogonzalez.sonus.feature.library.presentation.scan.ScanProgressOverlay
 import com.estebancoloradogonzalez.sonus.feature.library.presentation.scan.ScanScreen
 import com.estebancoloradogonzalez.sonus.feature.player.presentation.FullPlayerScreen
+import com.estebancoloradogonzalez.sonus.feature.player.presentation.QueueScreen
 import com.estebancoloradogonzalez.sonus.feature.settings.presentation.onboarding.NotificationPermissionScreen
 import com.estebancoloradogonzalez.sonus.feature.settings.presentation.onboarding.SourceFoldersScreen
 import com.estebancoloradogonzalez.sonus.feature.settings.presentation.settings.SettingsSourceFoldersScreen
@@ -26,6 +27,7 @@ private object SonusRoute {
     const val LIBRARY = "library"
     const val SETTINGS_SOURCE_FOLDERS = "settings_source_folders"
     const val PLAYER = "player"
+    const val QUEUE = "queue"
 }
 
 /**
@@ -63,7 +65,7 @@ fun SonusNavHost(
 /**
  * Declares the Single-Activity destinations (ADR-005). Extracted from [SonusNavHost] so each function
  * stays small: onboarding → source folders → foundational scan → library; the library reaches the
- * settings folders and, on tap-to-play, the full player (US-013).
+ * settings folders and, on tap-to-play, the full player (US-013), which opens the queue (US-021).
  */
 private fun NavGraphBuilder.sonusDestinations(
     navController: NavHostController,
@@ -115,6 +117,12 @@ private fun NavGraphBuilder.sonusDestinations(
     }
     composable(SonusRoute.PLAYER) {
         FullPlayerScreen(
+            onNavigateBack = { navController.popBackStack() },
+            onNavigateToQueue = { navController.navigate(SonusRoute.QUEUE) { launchSingleTop = true } },
+        )
+    }
+    composable(SonusRoute.QUEUE) {
+        QueueScreen(
             onNavigateBack = { navController.popBackStack() },
         )
     }

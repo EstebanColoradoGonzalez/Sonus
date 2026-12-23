@@ -9,11 +9,11 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Brings back the outcome of each track sent to the queue (`TRG-QUEUE-01`). Orders reach [PlaybackService] as intents,
- * which keep their order but have no answer, so each one carries the id under which it is answered here.
+ * Brings back the outcome of each change of the queue (`TRG-QUEUE-01`, `TRG-QUEUE-02`). Orders reach [PlaybackService]
+ * as intents, which keep their order but have no answer, so each one carries the id under which it is answered here.
  */
 @Singleton
-class EnqueueRequests
+class QueueRequests
     @Inject
     constructor() {
         private val lastId = AtomicLong()

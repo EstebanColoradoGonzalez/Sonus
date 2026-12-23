@@ -13,8 +13,18 @@ class SessionClosure {
     var isQueueEnded = false
         private set
 
+    /** The tracks added after the queue ended that are still in it. */
+    private var addedAfterEnd: List<LoadedEntry> = emptyList()
+
     /** A track was added after the queue ended, so it can go on from there (US-020 RN-06). */
-    var canContinue = false
+    val canContinue: Boolean
+        get() = addedAfterEnd.isNotEmpty()
+
+    /**
+     * Every track was removed but the current one, which had already left the library: the session is closed as soon as
+     * it is left (US-021 RN-11).
+     */
+    var isQueueEmptied = false
         private set
 
     /** The system controls were withdrawn and must not come back until a track is about to play. */
@@ -27,7 +37,7 @@ class SessionClosure {
     fun stop(point: PlaybackPoint) {
         stoppedAt = point
         isQueueEnded = false
-        canContinue = false
+        addedAfterEnd = emptyList()
         areControlsWithdrawn = true
     }
 
@@ -35,18 +45,36 @@ class SessionClosure {
     fun endQueue() {
         stoppedAt = null
         isQueueEnded = true
-        canContinue = false
+        addedAfterEnd = emptyList()
     }
 
-    /** A track was added to the queue: once ended, it can go on until a track sounds or it ends again. */
-    fun onEnqueued() {
-        canContinue = isQueueEnded
+    /** The track of [entry] was added: once ended, the queue can go on until a track sounds or it ends again. */
+    fun onEnqueued(entry: LoadedEntry) {
+        isQueueEmptied = false
+        if (isQueueEnded) {
+            addedAfterEnd += entry
+        }
+    }
+
+    /** The track of [entry] was removed: it no longer lets an ended queue go on (US-021 Scenario 9). */
+    fun onRemoved(entry: LoadedEntry) {
+        addedAfterEnd -= entry
+    }
+
+    /** The queue changed, so the point where the session was stopped is now at [index]. */
+    fun relocateStop(index: Int) {
+        stoppedAt = stoppedAt?.copy(index = index)
+    }
+
+    fun onQueueEmptied() {
+        isQueueEmptied = true
     }
 
     fun reopen() {
         stoppedAt = null
         isQueueEnded = false
-        canContinue = false
+        addedAfterEnd = emptyList()
+        isQueueEmptied = false
         areControlsWithdrawn = false
     }
 }

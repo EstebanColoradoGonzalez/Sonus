@@ -15,6 +15,9 @@ data class QueueOrder(
     /** What plays before [index], the closest first. */
     fun before(index: Int): List<Int> = positions.take(positions.indexOf(index)).reversed()
 
+    /** The track next to [index] in this order: the one before it, or the one after it when it is the first. */
+    fun closestTo(index: Int): Int = (before(index) + after(index)).first()
+
     /**
      * Adds a track after [current], or at the end, in both orders at once (US-020 RN-04). The others keep their
      * relative order, also the random one.
@@ -30,6 +33,12 @@ data class QueueOrder(
             }
         val relocated = positions.map { if (it >= index) it + 1 else it }
         return QueueInsertion(index, QueueOrder(relocated.take(place) + index + relocated.drop(place)))
+    }
+
+    /** Takes the track at [index] out of both orders at once (US-021 RN-03). The others keep their relative order. */
+    fun removing(index: Int): QueueRemoval {
+        val remaining = positions.filter { it != index }
+        return QueueRemoval(index, QueueOrder(remaining.map { if (it > index) it - 1 else it }))
     }
 
     companion object {

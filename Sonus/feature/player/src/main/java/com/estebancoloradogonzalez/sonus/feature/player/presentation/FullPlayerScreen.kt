@@ -17,6 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -46,6 +47,7 @@ private val SECONDARY_CONTROL_SIZE = 48.dp
 @Composable
 fun FullPlayerScreen(
     onNavigateBack: () -> Unit,
+    onNavigateToQueue: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: PlayerViewModel = hiltViewModel(),
 ) {
@@ -71,36 +73,57 @@ fun FullPlayerScreen(
                     ),
             ),
         modifier = modifier,
-        onNavigateBack = onNavigateBack,
+        topBar = {
+            PlayerTopBar(
+                hasSession = state.status.hasSession(),
+                onNavigateBack = onNavigateBack,
+                onNavigateToQueue = onNavigateToQueue,
+            )
+        },
     )
 }
 
+/** The queue is only reachable with a session (US-021 Scenario 12). */
 @OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PlayerTopBar(
+    hasSession: Boolean,
+    onNavigateBack: () -> Unit,
+    onNavigateToQueue: () -> Unit,
+) {
+    TopAppBar(
+        title = { Text(text = stringResource(R.string.player_title)) },
+        navigationIcon = {
+            Text(
+                text = "‹",
+                style = MaterialTheme.typography.headlineMedium,
+                modifier =
+                    Modifier
+                        .clickable(onClick = onNavigateBack)
+                        .padding(horizontal = 16.dp),
+            )
+        },
+        actions = {
+            if (hasSession) {
+                TextButton(onClick = onNavigateToQueue) {
+                    Text(text = stringResource(R.string.queue_title))
+                }
+            }
+        },
+    )
+}
+
 @Composable
 private fun FullPlayerScaffold(
     state: NowPlayingState,
     seekBar: SeekBarUiState?,
     actions: TransportActions,
-    onNavigateBack: () -> Unit,
+    topBar: @Composable () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        topBar = {
-            TopAppBar(
-                title = { Text(text = stringResource(R.string.player_title)) },
-                navigationIcon = {
-                    Text(
-                        text = "‹",
-                        style = MaterialTheme.typography.headlineMedium,
-                        modifier =
-                            Modifier
-                                .clickable(onClick = onNavigateBack)
-                                .padding(horizontal = 16.dp),
-                    )
-                },
-            )
-        },
+        topBar = topBar,
     ) { innerPadding ->
         Column(
             modifier =

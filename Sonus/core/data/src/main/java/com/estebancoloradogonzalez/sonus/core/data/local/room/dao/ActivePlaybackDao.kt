@@ -2,6 +2,7 @@ package com.estebancoloradogonzalez.sonus.core.data.local.room.dao
 
 import androidx.room.Dao
 import androidx.room.Query
+import com.estebancoloradogonzalez.sonus.core.domain.model.QueueTrackView
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackView
 import kotlinx.coroutines.flow.Flow
 
@@ -27,6 +28,16 @@ interface ActivePlaybackDao {
     /** Same as [activeQueue], again whenever the queue or the catalog changes. */
     @Query(ACTIVE_QUEUE)
     fun observeActiveQueue(): Flow<List<ActivePlaybackItem>>
+
+    /** The queue as the Listener sees it, in the order it plays (US-021), again whenever it or the catalog changes. */
+    @Query(
+        "SELECT qi.id AS queueItemId, t.title AS title, ar.name AS artistName, t.availability AS availability " +
+            "FROM queue_item qi " +
+            "JOIN track t ON t.id = qi.trackId " +
+            "JOIN artist ar ON ar.id = t.artistId " +
+            "ORDER BY qi.playbackPosition ASC",
+    )
+    fun observeQueueTracks(): Flow<List<QueueTrackView>>
 
     @Query(
         "SELECT t.id AS id, t.uri AS uri, t.title AS title, " +

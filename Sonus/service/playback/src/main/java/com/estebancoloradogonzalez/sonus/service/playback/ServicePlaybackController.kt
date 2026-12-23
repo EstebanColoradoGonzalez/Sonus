@@ -19,13 +19,14 @@ import javax.inject.Singleton
  * session (`TRG-PLAY-01`) — and exposes the process-wide [NowPlayingBus] as the now-playing stream
  * (`TRG-OBS-01`).
  */
+@Suppress("TooManyFunctions") // One function per operation of the port.
 @Singleton
 class ServicePlaybackController
     @Inject
     constructor(
         @ApplicationContext private val context: Context,
         private val nowPlayingBus: NowPlayingBus,
-        private val enqueueRequests: EnqueueRequests,
+        private val queueRequests: QueueRequests,
     ) : PlaybackController {
         override suspend fun prepareAndPlay(startShuffled: Boolean) {
             val intent =
@@ -60,10 +61,18 @@ class ServicePlaybackController
             trackId: Long,
             mode: EnqueueMode,
         ): OperationResult<Unit> =
-            enqueueRequests.request { requestId ->
+            queueRequests.request { requestId ->
                 context.sendOrder(PlaybackService.ACTION_ENQUEUE) {
                     putExtra(PlaybackService.EXTRA_TRACK_ID, trackId)
                     putExtra(PlaybackService.EXTRA_ENQUEUE_MODE, mode.name)
+                    putExtra(PlaybackService.EXTRA_REQUEST_ID, requestId)
+                }
+            }
+
+        override suspend fun removeFromQueue(queueItemId: Long): OperationResult<Unit> =
+            queueRequests.request { requestId ->
+                context.sendOrder(PlaybackService.ACTION_REMOVE_FROM_QUEUE) {
+                    putExtra(PlaybackService.EXTRA_QUEUE_ITEM_ID, queueItemId)
                     putExtra(PlaybackService.EXTRA_REQUEST_ID, requestId)
                 }
             }

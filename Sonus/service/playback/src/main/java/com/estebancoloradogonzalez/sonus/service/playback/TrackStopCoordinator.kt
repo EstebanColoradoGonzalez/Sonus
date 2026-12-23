@@ -23,6 +23,10 @@ class TrackStopCoordinator(
         if (engine.itemCount == 0 || !canStop) {
             return
         }
+        if (closure.isQueueEmptied) {
+            skips.closeSession()
+            return
+        }
         val point = skips.abandonBurst() ?: skips.displayedPoint
         if (closure.isQueueEnded) {
             // The abandoned skips had left an ended queue, which stays ended.

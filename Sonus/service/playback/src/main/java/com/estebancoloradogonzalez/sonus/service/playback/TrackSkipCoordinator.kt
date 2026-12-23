@@ -1,5 +1,6 @@
 package com.estebancoloradogonzalez.sonus.service.playback
 
+import com.estebancoloradogonzalez.sonus.core.domain.model.QueueRemoval
 import com.estebancoloradogonzalez.sonus.core.domain.model.RepeatMode
 import com.estebancoloradogonzalez.sonus.core.domain.model.SkipDirection
 import com.estebancoloradogonzalez.sonus.core.domain.model.SkipOrigin
@@ -15,11 +16,13 @@ import kotlinx.coroutines.launch
  * Listener from any surface, natural advance, repetition (US-018), failures and the end of the queue. Also
  * finds the track that plays when a stopped session is resumed (US-017). Applies the pure `resolveSkips` and
  * `resolveResume` policies over a [SkipEngine] and keeps the durable session pointing at the current track
- * through [SessionPersistenceCoordinator].
+ * through [SessionPersistenceCoordinator]. [TrackRemovalCoordinator] relies on it to leave a track that is about to be
+ * removed (US-021).
  *
  * During a burst nothing sounds: candidates are prepared in silence and only the final track starts.
  * Confined to the main thread, like the engine.
  */
+@Suppress("TooManyFunctions") // Every change of track goes through here; the set grows story by story.
 class TrackSkipCoordinator(
     private val engine: SkipEngine,
     private val session: SessionPersistenceCoordinator,
@@ -57,9 +60,21 @@ class TrackSkipCoordinator(
                 ?: closure.stoppedAt
                 ?: PlaybackPoint(engine.currentIndex, engine.currentPositionMs, engine.durationMs)
 
+    /** Where the current track is left, or `null` when it must keep the listening point it had. */
+    internal val currentCut: TrackCut?
+        get() = burst.let { if (it != null) it.cut else cutAt(displayedPoint) }
+
+    private fun cutAt(point: PlaybackPoint): TrackCut? =
+        TrackCut(point.index, point.positionMs).takeIf {
+            isKnownPlayable(point.index) && !point.isAtEnd && !protection.covers(it)
+        }
+
+    /** The file may disappear once the session is closed, so then it is checked again. */
+    private fun isKnownPlayable(index: Int): Boolean = progress.lastReadyIndex == index && closure.isOpen
+
     /**
      * Applies one skip; a no-op without a queue, or forward once the queue has ended unless all of it repeats or a
-     * track was added since (US-020 RN-06).
+     * track was added since (US-020 RN-06). Closes the session when the queue was emptied (US-021 RN-11).
      */
     fun skip(direction: SkipDirection) {
         val active = burst
@@ -67,6 +82,7 @@ class TrackSkipCoordinator(
             direction == SkipDirection.PREVIOUS || engine.repeatMode == RepeatMode.ALL || closure.canContinue
         when {
             engine.itemCount == 0 -> Unit
+            closure.isQueueEmptied -> closeSession()
             active != null -> active.add(direction)
             closure.isQueueEnded && !canLeaveEnd -> Unit
             else -> startBurst(direction)
@@ -77,12 +93,7 @@ class TrackSkipCoordinator(
     internal fun startBurst(direction: SkipDirection?) {
         val point = displayedPoint
         val origin = SkipOrigin(point.index, point.positionMs, closure.isQueueEnded, closure.canContinue)
-        // The file may have disappeared since the session was closed, so it is checked again.
-        val isReady = progress.lastReadyIndex == origin.index && closure.isOpen
-        val cut =
-            TrackCut(origin.index, origin.positionMs)
-                .takeIf { isReady && !point.isAtEnd && !protection.covers(it) }
-        val started = SkipBurst(origin, point, cut, isOriginPlayable = isReady, engine, scope)
+        val started = SkipBurst(origin, point, cutAt(point), isKnownPlayable(origin.index), engine, scope)
         direction?.let(started::add)
         // Set before touching the engine: the event it raises publishes the navigating state.
         burst = started
@@ -92,6 +103,64 @@ class TrackSkipCoordinator(
         }
         engine.silence()
         navigation = scope.launch { navigate(started) }
+    }
+
+    /**
+     * Leaves the current track, about to be removed, for the one at [origin], which takes its place playing or paused
+     * like it was (US-021 RN-05). Pending taps are dropped. It is prepared in silence until [launchEntry].
+     */
+    internal fun prepareEntry(origin: SkipOrigin) {
+        val play = burst?.playWhenSettled ?: engine.isPlayRequested
+        abandonBurst()
+        val point = PlaybackPoint(origin.index, origin.positionMs, durationMs = 0L)
+        // Set before touching the engine: the event it raises publishes the navigating state.
+        burst = SkipBurst(origin, point, cut = null, isOriginPlayable = false, engine, scope)
+        burst?.playWhenSettled = play
+        closure.reopen()
+        engine.silence()
+        engine.cue(origin.index)
+    }
+
+    /** Starts the track of [prepareEntry], or the next one that can be played, once the queue is reduced. */
+    internal fun launchEntry() {
+        burst?.let { entry -> navigation = scope.launch { navigate(entry) } }
+    }
+
+    /** Leaves the current track, about to be removed, for the start of the one at [index], with the queue ended. */
+    internal fun endQueueAt(index: Int) {
+        abandonBurst()
+        finishQueue(index, isSaved = false)
+    }
+
+    /** Leaves the current track of a closed session, about to be removed, stopping it at [point] of another one. */
+    internal fun stopAt(point: PlaybackPoint) {
+        progress.onStarted(point.index)
+        protection.release()
+        closure.stop(point)
+        engine.stop()
+    }
+
+    /** A track other than the current one is removed: every position keeps referring to the same track. */
+    internal fun onRemoved(removal: QueueRemoval) {
+        progress.onRemoved(removal)
+        protection.onRemoved(removal)
+        closure.stoppedAt?.let { point -> removal.relocate(point.index)?.let(closure::relocateStop) }
+        burst?.onRemoved(removal, closure.canContinue)
+    }
+
+    /** Only the current track is left, already out of the library: it goes on until it is left (US-021 RN-11). */
+    internal fun onQueueEmptied() {
+        closure.onQueueEmptied()
+        engine.endsWithCurrent = true
+    }
+
+    /** Leaves no session, since its queue has no tracks (US-021 RN-08). */
+    internal fun closeSession() {
+        abandonBurst()
+        protection.release()
+        closure.reopen()
+        session.forgetQueue()
+        engine.clear()
     }
 
     private suspend fun navigate(active: SkipBurst) {
@@ -170,6 +239,7 @@ class TrackSkipCoordinator(
         val active = burst
         when {
             active != null -> active.completeCheck(index, isPlayable = false)
+            closure.isQueueEmptied -> closeSession()
             closure.isOpen -> {
                 progress.onFailed(index)
                 nextIndexAfterFailure(index, engine.order, engine.repeatMode, progress.failedIndexes)
@@ -187,6 +257,7 @@ class TrackSkipCoordinator(
         val active = burst
         when {
             active != null -> active.completeCheck(index, isPlayable = true)
+            closure.isQueueEmptied -> closeSession()
             closure.isOpen -> {
                 progress.onFinished()
                 nextIndexAfterEnd(index, engine.order, engine.repeatMode)
@@ -223,6 +294,7 @@ class TrackSkipCoordinator(
         progress.onLoaded(startIndex)
         protection.release()
         closure.reopen()
+        engine.endsWithCurrent = false
         engine.restoreSound()
     }
 }

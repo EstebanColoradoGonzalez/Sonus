@@ -36,6 +36,13 @@ class FakePlaybackController : PlaybackController {
     /** What adding a track answers. */
     var enqueueResult: OperationResult<Unit> = OperationResult.Success(Unit)
 
+    /** Every place removed, in order. */
+    var removed: List<Long> = emptyList()
+        private set
+
+    /** What removing a place answers. */
+    var removeResult: OperationResult<Unit> = OperationResult.Success(Unit)
+
     override suspend fun prepareAndPlay(startShuffled: Boolean) {
         prepareAndPlayCallCount++
         this.startShuffled = startShuffled
@@ -78,6 +85,11 @@ class FakePlaybackController : PlaybackController {
     ): OperationResult<Unit> {
         enqueued += PlayerCommand.Enqueue(trackId, mode)
         return enqueueResult
+    }
+
+    override suspend fun removeFromQueue(queueItemId: Long): OperationResult<Unit> {
+        removed += queueItemId
+        return removeResult
     }
 
     override fun observeNowPlaying(): Flow<NowPlayingState> = flowOf(NowPlayingState.IDLE)

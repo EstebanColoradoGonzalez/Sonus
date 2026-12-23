@@ -2,6 +2,7 @@ package com.estebancoloradogonzalez.sonus.service.playback
 
 import com.estebancoloradogonzalez.sonus.core.domain.model.QueueInsertion
 import com.estebancoloradogonzalez.sonus.core.domain.model.QueueOrder
+import com.estebancoloradogonzalez.sonus.core.domain.model.QueueRemoval
 import com.estebancoloradogonzalez.sonus.core.domain.model.RepeatMode
 
 /**
@@ -41,6 +42,9 @@ interface SkipEngine {
      */
     var shuffledOrder: QueueOrder?
 
+    /** The current track is the last one whatever the repeat mode says: the engine stops at its end (US-021 RN-11). */
+    var endsWithCurrent: Boolean
+
     /** Order the queue plays in. */
     val order: QueueOrder
         get() = shuffledOrder ?: QueueOrder.sequential(itemCount)
@@ -63,6 +67,12 @@ interface SkipEngine {
         uri: String,
     )
 
+    /**
+     * Takes a track out of the queue as [removal] says, without playing, pausing or moving. It must not be the current
+     * one, unless the engine is stopped.
+     */
+    fun remove(removal: QueueRemoval)
+
     /** Moves to [index] and prepares it; whether it can be played is reported later as an engine event. */
     fun cue(index: Int)
 
@@ -81,4 +91,7 @@ interface SkipEngine {
 
     /** Stops playback with sound restored, leaving the engine at the start of [index]. */
     fun finish(index: Int)
+
+    /** Stops with sound restored and drops the whole queue. The repeat mode and shuffle stay as they are. */
+    fun clear()
 }

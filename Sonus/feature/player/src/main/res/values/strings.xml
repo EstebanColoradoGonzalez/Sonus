@@ -28,4 +28,13 @@
     <string name="player_seek_bar">Posición de la pista</string>
     <string name="player_seek_progress">%1$s de %2$s</string>
     <string name="player_unknown_duration">--:--</string>
+    <string name="queue_title">Cola</string>
+    <string name="queue_back">Volver</string>
+    <string name="queue_glyph_back" translatable="false">‹</string>
+    <string name="queue_glyph_remove" translatable="false">✕</string>
+    <string name="queue_empty">La cola está vacía</string>
+    <string name="queue_current">Pista actual</string>
+    <string name="queue_unplayable">No reproducible</string>
+    <string name="queue_remove">Quitar de la cola %1$s</string>
+    <string name="queue_removed">Quitada de la cola</string>
 </resources>
