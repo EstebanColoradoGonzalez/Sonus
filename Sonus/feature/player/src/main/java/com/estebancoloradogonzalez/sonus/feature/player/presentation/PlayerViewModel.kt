@@ -43,13 +43,14 @@ class PlayerViewModel
     ) : ViewModel() {
         private val pendingSeek = MutableStateFlow<PendingSeek?>(null)
 
+        /** Until the engine tells its state, whether there is a session is not known (US-030 RN-09). */
         val uiState: StateFlow<NowPlayingState> =
             observeNowPlaying()
                 .onEach { state -> pendingSeek.update { it?.settledBy(state) } }
                 .stateIn(
                     scope = viewModelScope,
                     started = SharingStarted.WhileSubscribed(SUBSCRIPTION_TIMEOUT_MS),
-                    initialValue = NowPlayingState.IDLE,
+                    initialValue = NowPlayingState.IDLE.copy(isRestoring = true),
                 )
 
         /** Progress bar, or `null` when it must be hidden (US-016 Scenario 11). */

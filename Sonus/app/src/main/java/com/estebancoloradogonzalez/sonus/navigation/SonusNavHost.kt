@@ -113,8 +113,8 @@ fun SonusNavHost(
 }
 
 /**
- * Leaves the screens of a session that did not survive the process, and follows the touches on the playback
- * notification (US-025 RN-05).
+ * Leaves the screens of a session that is gone and cannot be restored (US-030 Scenario 7), and follows the touches
+ * on the playback notification (US-025 RN-05), once it is known whether there is a session.
  */
 @Composable
 private fun PlayerRequests(
@@ -122,10 +122,14 @@ private fun PlayerRequests(
     viewModel: SonusAppViewModel,
     scanProgress: ScanProgressViewModel,
 ) {
-    LaunchedEffect(navController, viewModel, scanProgress) {
-        if (viewModel.hasLostSession() && SonusRoute.isOfSession(navController.currentDestination?.route)) {
-            navController.popBackStack(SonusRoute.LIBRARY, inclusive = false)
+    LaunchedEffect(navController, viewModel) {
+        viewModel.lostSessions.collect {
+            if (SonusRoute.isOfSession(navController.currentDestination?.route)) {
+                navController.popBackStack(SonusRoute.LIBRARY, inclusive = false)
+            }
         }
+    }
+    LaunchedEffect(navController, viewModel, scanProgress) {
         viewModel.playerRequests.collect {
             val hasSession = viewModel.hasSession()
             val route = navController.currentDestination?.route

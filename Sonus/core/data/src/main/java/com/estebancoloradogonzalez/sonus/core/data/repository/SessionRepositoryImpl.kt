@@ -1,5 +1,6 @@
 package com.estebancoloradogonzalez.sonus.core.data.repository
 
+import android.database.sqlite.SQLiteException
 import androidx.room.withTransaction
 import com.estebancoloradogonzalez.sonus.core.data.local.room.SonusDatabase
 import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.ActivePlaybackDao
@@ -7,6 +8,7 @@ import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.PlaybackProgre
 import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.PlaybackStateDao
 import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.QueueDao
 import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.PlaybackProgress
+import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.PlaybackState
 import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.QueueItem
 import com.estebancoloradogonzalez.sonus.core.domain.model.QueueEntry
 import com.estebancoloradogonzalez.sonus.core.domain.model.QueueInsertion
@@ -14,6 +16,8 @@ import com.estebancoloradogonzalez.sonus.core.domain.model.QueueTrackView
 import com.estebancoloradogonzalez.sonus.core.domain.model.RepeatMode
 import com.estebancoloradogonzalez.sonus.core.domain.model.ResumeMarker
 import com.estebancoloradogonzalez.sonus.core.domain.model.ResumeStatus
+import com.estebancoloradogonzalez.sonus.core.domain.model.SavedQueueTrack
+import com.estebancoloradogonzalez.sonus.core.domain.model.SavedSession
 import com.estebancoloradogonzalez.sonus.core.domain.port.SessionRepository
 import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
@@ -37,9 +41,20 @@ class SessionRepositoryImpl
     ) : SessionRepository {
         override suspend fun resumePositionMsFor(trackId: Long): Long = playbackProgressDao.positionMsFor(trackId) ?: 0L
 
-        override suspend fun saveListeningPoint(marker: ResumeMarker) = database.withTransaction { saveMarker(marker) }
+        override suspend fun savedSession(): SavedSession? =
+            unlessItFails {
+                database.withTransaction {
+                    val state = playbackStateDao.get()
+                    val tracks = activePlaybackDao.savedQueue()
+                    state?.takeIf { tracks.isNotEmpty() }?.toSavedSession(tracks)
+                }
+            }
 
-        override suspend fun clearListeningPoint(trackId: Long) = playbackProgressDao.delete(trackId)
+        override suspend fun saveListeningPoint(marker: ResumeMarker) = saving { saveMarker(marker) }
+
+        override suspend fun clearListeningPoint(trackId: Long) = saving { playbackProgressDao.delete(trackId) }
+
+        override suspend fun persistOpened() = saving { playbackStateDao.updateResumeStatus(ResumeStatus.PAUSED) }
 
         override suspend fun replaceActiveQueue(
             entries: List<QueueEntry>,
@@ -60,6 +75,7 @@ class SessionRepositoryImpl
                 val startIndex = entries.indexOfFirst { it.playbackPosition == startPlaybackPosition }
                 val startQueueItemId = insertedIds.getOrNull(startIndex)
                 playbackStateDao.updatePointer(queueItemId = startQueueItemId, positionMs = startPositionMs)
+                playbackStateDao.updateResumeStatus(ResumeStatus.PAUSED)
             }
         }
 
@@ -67,7 +83,7 @@ class SessionRepositoryImpl
             positionMs: Long,
             podcastTrackId: Long?,
         ) {
-            database.withTransaction {
+            saving {
                 playbackStateDao.markPaused(resumeStatus = ResumeStatus.PAUSED, positionMs = positionMs)
                 saveMarker(podcastTrackId?.let { ResumeMarker(it, positionMs) })
             }
@@ -78,9 +94,10 @@ class SessionRepositoryImpl
             positionMs: Long,
             podcastMarker: ResumeMarker?,
         ) {
-            database.withTransaction {
+            saving {
                 saveMarker(podcastMarker)
                 playbackStateDao.updatePointer(queueItemId = queueItemId, positionMs = positionMs)
+                playbackStateDao.updateResumeStatus(ResumeStatus.PAUSED)
             }
         }
 
@@ -89,7 +106,7 @@ class SessionRepositoryImpl
             positionMs: Long,
             podcastMarker: ResumeMarker?,
         ) {
-            database.withTransaction {
+            saving {
                 saveMarker(podcastMarker)
                 playbackStateDao.markStopped(
                     queueItemId = queueItemId,
@@ -99,13 +116,14 @@ class SessionRepositoryImpl
             }
         }
 
-        override suspend fun persistRepeatMode(repeatMode: RepeatMode) = playbackStateDao.updateRepeatMode(repeatMode)
+        override suspend fun persistRepeatMode(repeatMode: RepeatMode) =
+            saving { playbackStateDao.updateRepeatMode(repeatMode) }
 
         override suspend fun persistShuffle(
             isEnabled: Boolean,
             queueItemIds: List<Long>,
         ) {
-            database.withTransaction {
+            saving {
                 queueDao.reorderPlayback(queueItemIds)
                 playbackStateDao.updateShuffleEnabled(isEnabled)
             }
@@ -116,8 +134,10 @@ class SessionRepositoryImpl
             insertion: QueueInsertion,
             queueItemIds: List<Long?>,
         ): Long? =
-            database.withTransaction {
-                activePlaybackDao.trackViewById(trackId)?.let { queueDao.enqueue(it.id, insertion, queueItemIds) }
+            unlessItFails {
+                database.withTransaction {
+                    activePlaybackDao.trackViewById(trackId)?.let { queueDao.enqueue(it.id, insertion, queueItemIds) }
+                }
             }
 
         override suspend fun removeFromQueue(
@@ -126,7 +146,7 @@ class SessionRepositoryImpl
             successorPositionMs: Long,
             podcastMarker: ResumeMarker?,
         ) {
-            database.withTransaction {
+            saving {
                 if (queueDao.remove(queueItemId)) {
                     saveMarker(podcastMarker)
                     when {
@@ -140,9 +160,33 @@ class SessionRepositoryImpl
         override suspend fun reorderQueue(
             playbackIds: List<Long>,
             originalIds: List<Long>,
-        ) = queueDao.reorder(playbackIds, originalIds)
+        ) = saving { queueDao.reorder(playbackIds, originalIds) }
 
         override fun observeQueue(): Flow<List<QueueTrackView>> = activePlaybackDao.observeQueueTracks()
+
+        /** Runs [write] in a single transaction. Playback goes on when it fails, until the next one (US-030 RN-11). */
+        private suspend fun saving(write: suspend () -> Unit) {
+            unlessItFails { database.withTransaction { write() } }
+        }
+
+        /** What [access] returns, or `null` when the database fails: nothing is written then (US-030 RN-11). */
+        @Suppress("SwallowedException")
+        private suspend fun <T> unlessItFails(access: suspend () -> T): T? =
+            try {
+                access()
+            } catch (error: SQLiteException) {
+                null
+            }
+
+        private fun PlaybackState.toSavedSession(tracks: List<SavedQueueTrack>) =
+            SavedSession(
+                tracks = tracks,
+                currentQueueItemId = currentQueueItemId,
+                positionMs = positionMs,
+                repeatMode = repeatMode,
+                shuffleEnabled = shuffleEnabled,
+                resumeStatus = resumeStatus,
+            )
 
         /** Called within a transaction, so the track cannot leave the library in between (US-024 RN-10). */
         private suspend fun saveMarker(marker: ResumeMarker?) {

@@ -347,7 +347,7 @@ data class DeleteFile(
 
 ### 2.3. Módulo: Ejecución Acústica (Motor de Reproducción)
 
-*Canal C1/C3 (comandos de transporte) → efecto sobre `PlaybackState` (singleton persistido) y la máquina de estados runtime `PlaybackStatus` (§5.1). Gobierna el **Equilibrio de Continuidad** e **Invariante 6**. Al abandonar una pista `PODCAST` (pausa, detención, salto o cambio de cola), se persiste su marcador `PlaybackProgress` (§2 modelo de dominio), salvo la excepción del reinicio descrita en `TRG-PLAY-04`. También se guarda cada 10 s mientras suena, sin tocar el resto de la sesión, y se borra cuando la pista termina (`TRG-ENV-04`).*
+*Canal C1/C3 (comandos de transporte) → efecto sobre `PlaybackState` (singleton persistido) y la máquina de estados runtime `PlaybackStatus` (§5.1). Gobierna el **Equilibrio de Continuidad** e **Invariante 6**. Al abandonar una pista `PODCAST` (pausa, detención, salto o cambio de cola), se persiste su marcador `PlaybackProgress` (§2 modelo de dominio), salvo la excepción del reinicio descrita en `TRG-PLAY-04`. Se borra cuando la pista termina (`TRG-ENV-04`). Mientras suena una pista de cualquier tipo, cada 10 s se guardan la sesión, como en pausa, y ese marcador si es `PODCAST`.*
 
 *`TRG-PLAY-01` a `04` necesitan que el SO conceda el foco de audio. Si lo rechaza, la pista queda en `PAUSED`: ver "Orden rechazada" en `TRG-ENV-01`.*
 
@@ -378,6 +378,7 @@ sealed interface PlaybackSource {
 **Respuesta / Salida (Output Esperado):**
 
 - **Estado / Efecto:** cola persistida + `PlaybackState.currentQueueItemId` apuntando a la pista inicial; emisión de audio (C6) en tiempo sub-segundo ([RNF-02]).
+- **Sesión guardada:** desde que se construye la cola queda como `PAUSED`, y así se mantiene mientras suena: es lo que se restaura si el SO cierra la aplicación (`TRG-ENV-05`).
 - **Aleatorio activo o pedido:** la pista inicial queda primera y todas las demás después, al azar. Con `startShuffled = true` y sin `startTrackId`, la inicial es una pista `AVAILABLE` al azar. El motor baraja al cargar la cola, porque tiene el modo más reciente.
 - **Punto de escucha (`PODCAST`):** antes de reemplazar la cola se guarda el de la pista que se abandona, con las reglas de `Next` (`TRG-PLAY-03`); con pulsaciones pendientes, el de la pista de partida. Solo después se lee el de la primera pista, que puede ser la misma. Si el contexto no tiene pistas reproducibles, no se guarda ni cambia nada.
 - **Ninguna pista llega a sonar:** si todas figuran como `AVAILABLE` pero sus archivos fallan, la cola queda terminada (`QUEUE_ENDED`), sin notificación y con el servicio fuera del primer plano. La orden no promete al sistema un primer plano que quizá no llegue.
@@ -393,6 +394,7 @@ sealed interface PlaybackSource {
 **Respuesta / Salida (Output Esperado):**
 
 - **Estado / Efecto:** transición de estado reflejada en C2/C3 (mini-reproductor y notificación) y persistida en `PlaybackState`.
+- **Sesión guardada:** al retomar una sesión detenida o terminada, también con `TRG-PLAY-03/04`, queda enseguida como `PAUSED`.
 - **Sesión detenida:** continúa la misma pista desde `positionMs`. Si se detuvo en su final exacto, ocurre lo mismo que en su fin natural. Si ya no se puede reproducir o se eliminó del catálogo, suena la siguiente pista reproducible desde 0 o, si es `PODCAST`, desde su marcador, continuando por el principio con `RepeatMode.ALL`; si no queda ninguna, cola terminada.
 - **Evento emitido:** ninguno (fire-and-forget); *no-op* seguro si el estado es `IDLE` o `QUEUE_ENDED`, desde cualquier superficie.
 
@@ -528,7 +530,7 @@ data class SeekTo(
 - **No interrumpe:** no reproduce, pausa ni mueve la posición. Con la sesión detenida o la cola terminada, tampoco inicia la reproducción.
 - **Pista actual:** la que muestran las superficies. Durante una ráfaga de saltos, las pulsaciones se cuentan sobre la cola ya ampliada.
 - **Cola terminada:** después de encolar, `Next` continúa desde la pista actual en cualquier `RepeatMode` (`TRG-PLAY-03`).
-- **Sin cola cargada en el motor:** no encola ni cambia la cola guardada de una sesión anterior.
+- **Sin cola cargada en el motor:** no encola ni cambia la cola guardada de una sesión anterior. Si se está restaurando (`TRG-ENV-05`), espera a que termine y añade la pista a la cola restaurada.
 - **Orden de llegada:** si se encola justo después de `TRG-PLAY-01`, la pista va a la cola nueva.
 
 **Payload / Parámetros (Input):**
@@ -751,15 +753,22 @@ sealed interface TrackEndEvent {
 
 #### `TRG-ENV-05`: Terminación Forzada y Restauración de Sesión
 
-- **Tipo de Trigger (Entrada):** Evento C4 — el SO termina el proceso (OOM kill, políticas MIUI/HyperOS); posteriormente, reinicio de la aplicación.
-- **Descripción:** Al reiniciar, el sistema **restaura la sesión** releyendo `PlaybackState` + `QueueItem` (ordenados por `playbackPosition`) y reposicionando con `currentQueueItemId`, en **< 2 s** ([RNF-05] / Perturbación 3). Transición `IDLE → restauración`. **Sin autoplay:** se restaura según `resumeStatus` (`PAUSED`/`STOPPED`), nunca en `PLAYING`.
+- **Tipo de Trigger (Entrada):** Evento C4 — el SO termina el proceso (OOM kill, políticas MIUI/HyperOS); posteriormente, la aplicación pasa a estar visible sin sesión cargada, sin importar por qué se cerró. Que el servicio arranque por sí solo no restaura nada.
+- **Descripción:** Al volver, el sistema **restaura la sesión** releyendo `PlaybackState` + `QueueItem` (ordenados por `playbackPosition`) y reposicionando con `currentQueueItemId`, en **< 2 s** ([RNF-05] / Perturbación 3). Transición `IDLE → restauración`. **Sin autoplay:** se restaura según `resumeStatus` (`PAUSED`/`STOPPED`), nunca en `PLAYING`.
+- **Exactitud:** la sesión que no sonaba vuelve exacta. La que sonaba, en el último guardado: hasta 10 s antes.
+- **No cambia nada más:** no pide el foco de audio, no muestra la notificación ni avisa al Oyente, y solo reescribe lo guardado si corrige la pista o la posición.
+- **Pista actual eliminada o marcada:** la siguiente reproducible en el orden vigente y, si no hay, la primera de la cola, en cualquier `RepeatMode`. Empieza en 0 o, si es `PODCAST`, en su marcador.
+- **Archivo que falla:** en pausa se comprueba al restaurar y se aplica `TRG-ENV-04`, sin que suene nada. Detenida, se comprueba al retomarla.
+- **Posición:** si es mayor que la duración o el archivo no permite buscar, 0. En el final exacto se conserva, y reproducir equivale al fin natural.
+- **Cola terminada:** vuelve detenida en su última pista, desde 0.
+- **Mientras se restaura:** manda el Oyente. Si reproduce otro contenido, la sesión guardada no llega a cargarse; si reproduce antes de que la pista esté lista, suena en cuanto lo está.
 
-**Payload / Parámetros (Input):** *(no hay comando; el disparador es el ciclo de vida del proceso)*
+**Payload / Parámetros (Input):** *(no hay comando del Oyente; la presentación lo pide cada vez que pasa a estar visible)*
 
 **Respuesta / Salida (Output Esperado):**
 
 - **Estado / Efecto:** pista, `positionMs`, cola (doble orden) y modo restaurados; motor listo para reanudar desde `positionMs`.
-- **Evento emitido:** estado de sesión rehidratado publicado por C2/C3.
+- **Evento emitido:** estado de sesión rehidratado publicado por C2/C3; `NowPlayingState.isRestoring` mientras se lee. Sin nada que restaurar, o si no se puede leer, `Failure(DomainError.NoActiveSession)`: la presentación muestra la biblioteca sin mensaje y lo guardado se conserva.
 
 ---
 
@@ -797,7 +806,7 @@ enum class TrackSort { TITLE_ASC, TITLE_DESC, ALBUM_ASC, ARTIST_ASC, DATE_ADDED_
 - **Tipo de Trigger (Entrada):** Suscripción C2 `PlayerQuery.ObserveNowPlaying` (canal de salida continuo).
 - **Descripción:** Expone el estado en tiempo real del Motor de Reproducción a la presentación (mini-reproductor y pantalla completa) y, en paralelo, alimenta el `MediaSession` (C3) para la notificación/lockscreen ([RF-13]). Alimenta el Bucle de Control de Reproducción (SDD §4.1).
 - **Entre dos pistas:** cuando una termina o falla, `currentTrack` sigue siendo la anterior, en `PREPARING`, hasta que la siguiente se puede reproducir. Las pistas que se omiten no se publican.
-- **Notificación (C3):** muestra el mismo título y artista que este estado, con "Sin título" o "Sin artista" si faltan. Tocarla abre la pantalla de reproducción completa; con el aviso de un escaneo en pantalla se ve el aviso, y si el sistema cerró Sonus, la biblioteca. Un botón pulsado sin sesión no reproduce nada y retira la notificación.
+- **Notificación (C3):** muestra el mismo título y artista que este estado, con "Sin título" o "Sin artista" si faltan. Tocarla abre la pantalla de reproducción completa; con el aviso de un escaneo en pantalla se ve el aviso. Si el sistema cerró Sonus, se abre con la sesión restaurada (`TRG-ENV-05`), y la biblioteca solo si no hay nada que restaurar. Un botón pulsado sin sesión no reproduce nada y retira la notificación.
 
 **Payload / Parámetros (Input):** *(N/A — solo salida)*
 
@@ -817,7 +826,8 @@ data class NowPlayingState(
     val isSeekable: Boolean,         // El archivo permite buscar una posición.
     val playthroughId: Long          // Identifica la reproducción en curso: cambia al cambiar o reiniciar la pista, no al buscar. NO se persiste.
     val canContinueQueue: Boolean,   // La cola terminó y después se encoló o se movió una pista, y hay una que puede seguir: "Siguiente" está disponible.
-    val currentQueueItemId: Long?    // Lugar de la pista actual en la cola. NULL sin sesión o si la pista ya no está en la biblioteca.
+    val currentQueueItemId: Long?,   // Lugar de la pista actual en la cola. NULL sin sesión o si la pista ya no está en la biblioteca.
+    val isRestoring: Boolean         // Aún no se sabe si hay sesión: se está leyendo la guardada. Las pantallas no muestran datos ni que falte.
 )
 ```
 
@@ -1025,7 +1035,7 @@ enum class IoCauseCode { NOT_FOUND, ACCESS_DENIED, WRITE_FAILED, DECODE_FAILED, 
 | **Respuesta de navegación/filtrado** (`TRG-NAV-01`, C2) | **< 500 ms** (sub-segundo estricto) | Es un objetivo de diseño (índices del modelo de dominio), no un abort. Degradación se trata como defecto de rendimiento. | [RNF-01] |
 | **Inicio de reproducción** (`TRG-PLAY-01`, `PREPARING → PLAYING`) | **Sub-segundo** | Si la preparación excede el umbral, mostrar estado `PREPARING` visible; nunca congelar la UI. | [RNF-02] |
 | **Escaneo de biblioteca** (`TRG-LIB-03/04`) | Sin límite superior duro | Si supera **1 s**, emitir `ScanState.Scanning(processed, total)` con progreso determinista. Corre en *background thread*; jamás bloquea el hilo principal. | [RNF-03] |
-| **Restauración de sesión tras OOM** (`TRG-ENV-05`) | **< 2 s** en el reinicio | Rehidratar `PlaybackState` + `QueueItem` dentro del presupuesto; sin autoplay. | [RNF-05] |
+| **Restauración de sesión** (`TRG-ENV-05`) | **< 2 s** al volver a abrir | Rehidratar `PlaybackState` + `QueueItem` dentro del presupuesto; sin autoplay. | [RNF-05] |
 | **Persistencia de edición de metadatos** (`TRG-META-01`) | Imperceptible (UI optimista) | Reflejar el cambio en UI de inmediato; persistir en segundo plano. Si falla, revertir con `ERR_TAG_WRITE_FAILED` (§3.2). | SDD §4.1 (Retraso de persistencia) |
 
 **Tiempo Máximo de Ejecución (Timeout):** las operaciones locales de larga duración (escaneo, edición masiva) **no se abortan por reloj**; se ejecutan de forma asíncrona con reporte de progreso ([RNF-03]) y son **cancelables por el Oyente** (p. ej. detener un escaneo), no por un temporizador del sistema. La única "cancelación" legítima proviene de la voluntad del Oyente o de la revocación de permisos del SO (`ERR_SCAN_ABORTED`), nunca de un umbral temporal arbitrario.

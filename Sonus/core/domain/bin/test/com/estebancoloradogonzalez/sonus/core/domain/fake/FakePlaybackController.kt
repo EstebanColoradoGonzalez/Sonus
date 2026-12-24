@@ -63,6 +63,11 @@ class FakePlaybackController : PlaybackController {
     /** What the engine tells about the tracks passed over. */
     var skipNotices: Flow<SkipNotice> = emptyFlow()
 
+    /** What restoring the session answers. */
+    var restoreResult: OperationResult<Unit> = OperationResult.Success(Unit)
+
+    override suspend fun restoreSession(): OperationResult<Unit> = restoreResult
+
     override suspend fun saveListeningPoint() {
         saveListeningPointCallCount++
         onSaveListeningPoint()

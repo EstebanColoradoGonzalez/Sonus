@@ -147,6 +147,21 @@ class QueueViewModelTest {
         }
 
     @Test
+    fun `shows nothing yet when the session is being restored`() =
+        runTest {
+            // Arrange
+            nowPlaying.value = NowPlayingState.IDLE.copy(isRestoring = true)
+            val viewModel = observedViewModel()
+
+            // Act
+            queue.emit(tracks(1, 2))
+            runCurrent()
+
+            // Assert
+            assertThat(viewModel.uiState.value.tracks).isNull()
+        }
+
+    @Test
     fun `removes one track and tells it once when tapped twice within the window`() =
         runTest {
             // Arrange

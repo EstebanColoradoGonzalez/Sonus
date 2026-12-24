@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Query
 import com.estebancoloradogonzalez.sonus.core.domain.model.QueueTrackView
 import com.estebancoloradogonzalez.sonus.core.domain.model.ResumeMarker
+import com.estebancoloradogonzalez.sonus.core.domain.model.SavedQueueTrack
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackView
 import kotlinx.coroutines.flow.Flow
 
@@ -29,6 +30,18 @@ interface ActivePlaybackDao {
     /** Same as [activeQueue], again whenever the queue or the catalog changes. */
     @Query(ACTIVE_QUEUE)
     fun observeActiveQueue(): Flow<List<ActivePlaybackItem>>
+
+    /** The queue in its original order with what restoring the session needs (US-030). */
+    @Query(
+        "SELECT qi.id AS queueItemId, qi.trackId AS trackId, t.uri AS uri, t.availability AS availability, " +
+            "qi.playbackPosition AS playbackPosition, t.durationMs AS durationMs, " +
+            "COALESCE(p.positionMs, 0) AS listeningPointMs " +
+            "FROM queue_item qi " +
+            "JOIN track t ON t.id = qi.trackId " +
+            "LEFT JOIN playback_progress p ON p.trackId = t.id AND t.contentType = 'PODCAST' " +
+            "ORDER BY qi.originalPosition ASC",
+    )
+    suspend fun savedQueue(): List<SavedQueueTrack>
 
     /** The queue as the Listener sees it, in the order it plays (US-021), again whenever it or the catalog changes. */
     @Query(

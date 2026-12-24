@@ -63,6 +63,10 @@ fun FullPlayerScreen(
         },
         snackbarHost = { SnackbarHost(notices) },
     ) { innerPadding ->
+        if (state.isRestoring) {
+            // Neither data nor controls, and nothing that says there is no session (US-030 RN-09).
+            return@Scaffold
+        }
         FullPlayerContent(
             state = state,
             seekBar = seekBar,

@@ -7,6 +7,7 @@ import com.estebancoloradogonzalez.sonus.core.domain.model.SkipDirection
 import com.estebancoloradogonzalez.sonus.core.domain.model.SkipOrigin
 import com.estebancoloradogonzalez.sonus.core.domain.model.SkipResolution
 import com.estebancoloradogonzalez.sonus.core.domain.model.isUsableStart
+import com.estebancoloradogonzalez.sonus.core.domain.model.lastHoldablePositionMs
 import com.estebancoloradogonzalez.sonus.core.domain.model.nextIndexAfterEnd
 import com.estebancoloradogonzalez.sonus.core.domain.model.nextIndexAfterFailure
 import kotlinx.coroutines.CoroutineScope
@@ -61,6 +62,10 @@ class TrackSkipCoordinator(
 
     val isNavigating: Boolean
         get() = burst != null
+
+    /** The saved session is being taken up again, its file still to be checked (US-030). */
+    val isRestoring: Boolean
+        get() = burst?.isRestoring == true
 
     /** Whether a track sounds or is about to, also while the system silences it for a moment (US-025 Scenario 9). */
     val isPlaybackExpected: Boolean
@@ -141,6 +146,10 @@ class TrackSkipCoordinator(
         direction?.let(started::add)
         // Set before touching the engine: the event it raises publishes the navigating state.
         burst = started
+        if (!closure.isOpen) {
+            // The system may close the app before the track is ready (US-030 RN-03).
+            scope.launch { session.persistOpened() }
+        }
         yieldToOrder()
         if (closure.isQueueEnded) {
             // The engine still holds its last track loaded: the check must open the file again.
@@ -149,6 +158,27 @@ class TrackSkipCoordinator(
         engine.silence()
         navigation = scope.launch { navigate(started) }
     }
+
+    /**
+     * Takes up the saved session again at [point] of the queue just loaded, paused unless the Listener asks to play
+     * meanwhile. Its file is checked in silence, and if it cannot be played the next one takes over (US-030 RN-07).
+     * [onHeldAtEnd] is told when it is left at the very end of the track.
+     */
+    internal fun restore(
+        point: PlaybackPoint,
+        onHeldAtEnd: () -> Unit,
+    ) {
+        val origin = SkipOrigin(point.index, point.positionMs)
+        val restored =
+            SkipBurst(origin, point, cut = null, isOriginPlayable = false, engine, scope, isRestoring = true)
+        // Set before touching the engine: the event it raises publishes the state.
+        burst = restored
+        engine.silence()
+        navigation = scope.launch { navigate(restored, onHeldAtEnd) }
+    }
+
+    /** Leaves the queue just loaded stopped at [point], as it was saved; its file is checked once resumed (RN-07). */
+    internal fun restoreStopped(point: PlaybackPoint) = closure.stop(point)
 
     /**
      * Leaves the current track, about to be removed, for the one at [origin], which takes its place playing or paused
@@ -304,41 +334,86 @@ class TrackSkipCoordinator(
         engine.clear()
     }
 
-    private suspend fun navigate(active: SkipBurst) {
+    private suspend fun navigate(
+        active: SkipBurst,
+        onHeldAtEnd: () -> Unit = {},
+    ) {
         var resolution: SkipResolution.Settled
         var startPositionMs: Long
         do {
             resolution = active.awaitResolution(session::knownPlayability)
+            if (active.finishesRestoredTrack) {
+                forgetListeningPoint(active.origin.index)
+            }
             startPositionMs = session.persistDestination(resolution, active.origin, active.cut)
         } while (active.isOutdated)
         burst = null
         when (resolution) {
-            is SkipResolution.Playable -> {
-                val index = resolution.index
-                val play = active.playWhenSettled
-                if (resolution !is SkipResolution.ContinueTrack) {
-                    progress.onStarted(index, active.followsFailure)
-                    protection.release()
+            is SkipResolution.Playable ->
+                if (active.isRestoring && !active.playWhenSettled) {
+                    settleRestored(active, resolution, startPositionMs, onHeldAtEnd)
+                } else {
+                    settle(active, resolution, startPositionMs)
                 }
-                expectStart(startPositionMs)
-                progress.onReady(index)
-                if (resolution is SkipResolution.PlayTrack && resolution.fromStart && play) {
-                    protection.protect(index)
-                }
-                closure.reopen()
-                // Only a pause of the Listener chooses a new listening point.
-                val isListeningPoint = engine.isSeekable && !play
-                engine.start(index, startPositionMs, play)
-                if (play) {
-                    onStartRequested(active)
-                }
-                if (!engine.isPlayRequested || engine.isInterrupted) {
-                    session.persistPause(startPositionMs, index, isListeningPoint)
-                }
-                failures.onTrackPlayable()
-            }
             is SkipResolution.EndQueue -> finishQueue(resolution.lastPlayableIndex, isSaved = true)
         }
+    }
+
+    /** The saved session is ready, paused. What was saved only changes if it was not valid (US-030 RN-04). */
+    private suspend fun settleRestored(
+        restored: SkipBurst,
+        resolution: SkipResolution.Playable,
+        startPositionMs: Long,
+        onHeldAtEnd: () -> Unit,
+    ) {
+        val index = resolution.index
+        val isSameTrack = resolution is SkipResolution.ContinueTrack
+        if (!isSameTrack) {
+            progress.onStarted(index, restored.followsFailure)
+        }
+        val isHeldAtEnd = isSameTrack && restored.point.isAtEnd
+        // The end is not a start to confirm: it is where the track must stay.
+        expectStart(if (isHeldAtEnd) 0L else startPositionMs)
+        progress.onReady(index)
+        if (isHeldAtEnd) {
+            engine.start(index, lastHoldablePositionMs(restored.point.durationMs), play = false)
+            onHeldAtEnd()
+        } else {
+            engine.start(index, startPositionMs, play = false)
+        }
+        if (isSameTrack && restored.isPointCorrected) {
+            session.persistPause(startPositionMs, index, isListeningPoint = false)
+        }
+        failures.onTrackPlayable()
+    }
+
+    private suspend fun settle(
+        active: SkipBurst,
+        resolution: SkipResolution.Playable,
+        startPositionMs: Long,
+    ) {
+        val index = resolution.index
+        val play = active.playWhenSettled
+        if (resolution !is SkipResolution.ContinueTrack) {
+            progress.onStarted(index, active.followsFailure)
+            protection.release()
+        }
+        expectStart(startPositionMs)
+        progress.onReady(index)
+        if (resolution is SkipResolution.PlayTrack && resolution.fromStart && play) {
+            protection.protect(index)
+        }
+        closure.reopen()
+        // Only a pause of the Listener chooses a new listening point.
+        val isListeningPoint = engine.isSeekable && !play
+        engine.start(index, startPositionMs, play)
+        if (play) {
+            onStartRequested(active)
+        }
+        if (!engine.isPlayRequested || engine.isInterrupted) {
+            session.persistPause(startPositionMs, index, isListeningPoint)
+        }
+        failures.onTrackPlayable()
     }
 
     /** The destination of [settled] was asked to play, which the system may have rejected. */

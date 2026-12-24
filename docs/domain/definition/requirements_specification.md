@@ -29,7 +29,7 @@
 
 - **[RF-12] [Navegación Taxonómica Multicapa]:** El sistema debe proveer una interfaz visual que permita filtrar y explorar el Catálogo intersectando las dimensiones extraídas (Género, Artista, Álbum, Tipo de contenido) y las Agrupaciones Personalizadas.
 - **[RF-13] [Control Persistente de Segundo Plano]:** El sistema debe registrar un servicio persistente ante el SO y exponer una interfaz de control simplificada (notificación persistente/pantalla de bloqueo) que refleje el estado en tiempo real (metadatos de la pista actual, progreso y controles básicos, incluidos aleatorio y repetición) mientras la aplicación no esté en primer plano.
-- **[RF-14] [Persistencia del Estado de Sesión]:** El sistema debe serializar y guardar localmente el estado exacto de la sesión activa (pista actual, posición temporal y cola pendiente) para permitir su restauración inmediata tras reinicios o cierres forzados por el SO.
+- **[RF-14] [Persistencia del Estado de Sesión]:** El sistema debe serializar y guardar localmente el estado exacto de la sesión activa (pista actual, posición temporal y cola pendiente) para permitir su restauración inmediata tras reinicios o cierres forzados por el SO. Mientras suena, la posición se guarda cada 10 segundos.
 
 ## 2. Atributos de Calidad (Requerimientos No Funcionales)
 
@@ -42,7 +42,7 @@
 ### Categoría: Resiliencia y Continuidad Operativa (Equilibrio de Continuidad)
 
 - **[RNF-04] [Resiliencia - Supervivencia ante el OS]:** El Motor de Reproducción debe implementar una estrategia robusta de defensa en profundidad para resistir las políticas agresivas de terminación de procesos de sistemas como MIUI o HyperOS. Esto exige obligatoriamente la ejecución mediante un proceso de alta prioridad (`Foreground Service`) anclado a una notificación persistente activa.
-- **[RNF-05] [Recuperación - Restauración de Estado]:** Ante un evento inevitable de terminación forzada (OOM - Out of Memory kill), el sistema debe recuperar el estado completo de la sesión de reproducción (pista exacta, posición en milisegundos, composición de la cola y modo de reproducción) en menos de 2 segundos durante el próximo reinicio de la aplicación.
+- **[RNF-05] [Recuperación - Restauración de Estado]:** Ante un evento inevitable de terminación forzada (OOM - Out of Memory kill), el sistema debe recuperar el estado completo de la sesión de reproducción (pista exacta, posición en milisegundos, composición de la cola y modo de reproducción) en menos de 2 segundos durante el próximo reinicio de la aplicación. Si la pista sonaba, la posición puede ser hasta 10 segundos anterior.
 
 ### Categoría: Seguridad, Privacidad y Aislamiento (Equilibrio de Soberanía)
 

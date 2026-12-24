@@ -255,7 +255,7 @@ graph TB
     - `EditTrackTagsUseCase`: patrón parcial de campos + recálculo de FKs + purga de dimensiones huérfanas (Bucle de Coherencia, SDD §4.1).
     - `DeleteFileUseCase`: guardia de Invariante 5 (rechaza `confirmed=false` → `ERR_CONFIRMATION_REQUIRED`).
     - `PlayContextUseCase`, `EnqueueUseCase`, `ToggleShuffleUseCase`, `ReorderQueueUseCase`: construcción/mutación de cola preservando doble orden y reversibilidad ([F-3]/[F-8]/[F-13]).
-    - `RestoreSessionUseCase`: rehidratación de sesión <2s sin autoplay; invocado por `PlaybackService` al arranque ([RNF-05], `TRG-ENV-05`).
+    - `RestoreSessionUseCase`: rehidratación de sesión <2s sin autoplay; invocado por la presentación cada vez que la aplicación pasa a estar visible, a través de `PlaybackController` ([RNF-05], `TRG-ENV-05`). La política pura `toRestoration` decide la pista y la posición.
     - `BrowseCatalogUseCase`, `ObserveNowPlayingUseCase`: consultas observables ([RNF-01]).
 
 ### Núcleo Transversal — Capa de Datos (`:core:data`) · resguarda al `Contenedor C-03`
@@ -314,11 +314,11 @@ graph TB
 ### Contenedor: `C-02` (Servicio de Reproducción — Foreground Service)
 
 - **Módulo / Componente:** `PlaybackService (Host de Sesión de Medios)`
-  - **Responsabilidad (SRP):** Ser el `Foreground Service` de tipo `mediaPlayback` que mantiene vivo el Motor de Reproducción con independencia de la UI ([RNF-04]); publica la `MediaSession` y la notificación persistente ([RF-13]). Al arranque invoca `RestoreSessionUseCase` para rehidratar la sesión ([RNF-05]).
+  - **Responsabilidad (SRP):** Ser el `Foreground Service` de tipo `mediaPlayback` que mantiene vivo el Motor de Reproducción con independencia de la UI ([RNF-04]); publica la `MediaSession` y la notificación persistente ([RF-13]). Rehidrata la sesión cuando la aplicación lo pide ([RNF-05]); su arranque por sí solo no restaura nada.
   - **Interfaces Expuestas:** `MediaSession` hacia el SO (C3) y hacia `MediaController` de C-01; ciclo de vida de servicio.
-  - **Dependencias Internas:** `SonusPlayer`, `MediaSessionCallback`, `InterruptionCoordinator`, `SessionPersistenceCoordinator`, `RestoreSessionUseCase`.
+  - **Dependencias Internas:** `SonusPlayer`, `MediaSessionCallback`, `InterruptionCoordinator`, `SessionPersistenceCoordinator`, `SessionRestoreCoordinator`.
   - **Estructuras Atómicas Clave (Clases/Tipos):**
-    - `PlaybackService` (`MediaSessionService`): orquesta el arranque en primer plano, la restauración inicial y el retiro de la notificación al `STOP`. Registra la `MediaSession` con `addSession`: sin ello, Media3 no muestra la notificación ni activa el primer plano. Se enlaza a sí mismo para que la sesión detenida siga viva mientras la aplicación siga abierta; al quitarla de recientes suelta el enlace y se cierra, salvo que una pista suene o se prepare para sonar. Android no lo recrea por su cuenta (`START_NOT_STICKY`).
+    - `PlaybackService` (`MediaSessionService`): orquesta el arranque en primer plano y el retiro de la notificación al `STOP`. Registra la `MediaSession` con `addSession`: sin ello, Media3 no muestra la notificación ni activa el primer plano. Se enlaza a sí mismo para que la sesión detenida siga viva mientras la aplicación siga abierta; al quitarla de recientes suelta el enlace y se cierra, salvo que una pista suene o se prepare para sonar. Android no lo recrea por su cuenta (`START_NOT_STICKY`).
     - `PlaybackNotificationManager`: configura la notificación, que construye Media3: icono, canal "Reproducción" y retiro cuando ya no hay sesión, también al iniciar el proceso. `PlaybackNotificationProvider` pone los botones en orden; desde Android 13 lo decide el sistema.
     - `NotificationPolicy`: decide cuándo la notificación puede seguir al motor. No aparece hasta que una pista va a sonar, tampoco si el SO rechaza el foco de audio, y no se retira mientras se comprueban pistas en silencio.
     - `LibraryMetadataPlayer`: capa sobre `PersistingPlayer`, usada solo por la `MediaSession`, que muestra el título y el artista de `NowPlayingState` en lugar de las etiquetas del archivo. La carátula es la que Media3 lee del archivo.
@@ -354,8 +354,9 @@ graph TB
     - `TrackSeekCoordinator`: dueño de toda búsqueda dentro de la pista (`TRG-PLAY-05`). Aplica la política pura `resolveSeek` del dominio, guarda la posición y recuerda la pista que quedó en pausa al final.
     - `NowPlayingPublisher`: proyecta el motor en `NowPlayingState`; mientras suena, `PositionTicker` actualiza la posición cada 500 ms. Entre dos pistas mantiene la anterior hasta que la siguiente se puede reproducir.
     - `LoadedQueue`: relaciona cada posición del motor con su `QueueItem` por identificador. El motor carga la cola en `originalPosition` y la recorre en el orden vigente, así que alternar el aleatorio, o mover una pista con él activo, no cambia ninguna posición. Mover una pista con el aleatorio desactivado sí las cambia (`QueueMove`), como encolar y quitar. Se usa el identificador porque una pista purgada del catálogo corre las posiciones de la cola guardada. Mantiene al día, observando el catálogo, qué pistas están marcadas como no reproducibles.
-    - `SessionPersistenceCoordinator`: único punto donde el motor escribe la sesión (`PlaybackState`/`PlaybackProgress`), a través de `SessionRepository`. Escribe en serie ante cada pausa, búsqueda, detención, cambio de pista, fin de cola y cambio de modo de repetición o de aleatorio. El punto de escucha se guarda además al cambiar de cola, cada 10 s y ante interrupciones, y se borra al terminar la pista; el orden en serie impide que un guardado anterior lo recupere.
-    - `ListeningPointCoordinator`: dueño de los guardados del punto de escucha que no nacen de una orden sobre la pista: cada 10 s mientras suena, cuando el sistema calla el audio y antes de que otra cola reemplace a la actual.
+    - `SessionPersistenceCoordinator`: único punto donde el motor escribe la sesión (`PlaybackState`/`PlaybackProgress`), a través de `SessionRepository`. Escribe en serie ante cada pausa, búsqueda, detención, cambio de pista, fin de cola y cambio de modo de repetición o de aleatorio. La sesión se guarda además cada 10 s mientras suena, y queda como en pausa desde que se pide que suene. El punto de escucha se guarda también al cambiar de cola y ante interrupciones, y se borra al terminar la pista; el orden en serie impide que un guardado anterior lo recupere.
+    - `SessionRestoreCoordinator`: carga en el motor la sesión guardada, con los dos órdenes y los modos, sin que suene (`TRG-ENV-05`). La pista en pausa la comprueba `TrackSkipCoordinator`; la detenida, solo al retomarla.
+    - `ListeningPointCoordinator`: dueño de los guardados que no nacen de una orden sobre la pista: el de la sesión y el punto de escucha cada 10 s mientras suena, y el del punto de escucha cuando el sistema calla el audio y antes de que otra cola reemplace a la actual.
 
 ### Contenedor: `C-04` (Motor de Biblioteca — Operaciones en Segundo Plano)
 
@@ -365,7 +366,7 @@ graph TB
   - **Dependencias Internas:** `SafDataSource`, `Id3DataSource`, `CatalogSynchronizer`, DAOs de C-03.
   - **Estructuras Atómicas Clave (Clases/Tipos):**
     - `LibraryScanWorker` (`CoroutineWorker`): punto de entrada del escaneo; corre en `Dispatchers.IO`, reporta progreso vía `setProgress`/`Flow` y respeta cancelación por el Oyente.
-    - `CatalogSynchronizer`: núcleo determinista de [RF-03] — diff sistema-de-archivos vs. catálogo (modos `FULL` e `INCREMENTAL` por `fileLastModifiedMs`/`uri`), altas, revisión de las pistas marcadas, purga por fidelidad (Invariante 2) y purga de dimensiones huérfanas ([RNF-08]) en transacción.
+    - `CatalogSynchronizer`: núcleo determinista de [RF-03] — diff sistema-de-archivos vs. catálogo (modos `FULL` e `INCREMENTAL` por `fileLastModifiedMs`/`uri`), altas, revisión de las pistas marcadas, purga por fidelidad (Invariante 2) y purga de dimensiones huérfanas ([RNF-08]) en transacción. Con `SessionPointerKeeper` (C-03), purgar la pista actual deja la sesión guardada en la que la seguía.
     - `ScanStateEmitter`: publica `ScanState.Scanning(processed,total)`/`Syncing`/`Finished`/`Aborted` ([RNF-03]); conserva el último catálogo coherente ante `ERR_SCAN_ABORTED`.
 - **Módulo / Componente:** `Ejecución de Metadatos y Borrado`
   - **Responsabilidad (SRP):** Ejecutar la edición de metadatos ([RF-04]) y el borrado físico confirmado ([RF-06]) como corrutinas puntuales en `Dispatchers.IO`, delegando la orquestación en los repositorios del dominio (`MetadataEditor`, `FileSystemGateway`). No usa WorkManager.
@@ -393,7 +394,7 @@ graph TB
 | **[RF-11]** Corte de seguridad periférica | `TRG-ENV-02` | Media3 (pausa instantánea) + `OutputLossCoordinator` (foco, guardado y órdenes en curso) | C-02 |
 | **[RF-12]** Navegación taxonómica multicapa | `TRG-NAV-01` | `LibraryViewModel` → `BrowseCatalogUseCase` → `CatalogRepositoryImpl` → `TrackDao` (índices) | C-01 / Datos / C-03 |
 | **[RF-13]** Control persistente en 2º plano | `TRG-OBS-01`, `TRG-ENV-03` | `PlaybackService` + `MediaSessionCallback` + `TransportControlsPlayer` + `PlaybackNotificationManager` + `LibraryMetadataPlayer` | C-02 |
-| **[RF-14]** Persistencia del estado de sesión | `TRG-ENV-05` | `SessionPersistenceCoordinator` + `RestoreSessionUseCase` → `SessionRepository` | C-02 / Dominio / C-03 |
+| **[RF-14]** Persistencia del estado de sesión | `TRG-ENV-05` | `SessionPersistenceCoordinator` + `RestoreSessionUseCase` + `SessionRestoreCoordinator` → `SessionRepository` | C-02 / Dominio / C-03 |
 | **Configuración y Onboarding** *(soporta Apalancamiento 5, SDD §4.1; sin RF asociado)* | `TRG-CFG-01/02` | `SetThemeUseCase` · `CompleteOnboardingUseCase` → `SettingsRepository` → `SettingsDao`; `SettingsViewModel`/`OnboardingViewModel` | C-01 / C-03 |
 
 ### 4.2. Requerimientos No Funcionales → Componentes / Estrategias
@@ -404,7 +405,7 @@ graph TB
 | **[RNF-02]** Latencia de reproducción sub-segundo | `SonusPlayer` (estado `PREPARING` visible; sin congelar UI) | C-02 |
 | **[RNF-03]** Escaneo asíncrono con progreso | `LibraryScanWorker` (`CoroutineWorker`, `Dispatchers.IO`) + `ScanStateEmitter`; single-flight | C-04 |
 | **[RNF-04]** Supervivencia ante el SO | `PlaybackService` como Foreground Service `mediaPlayback` + notificación persistente | C-02 |
-| **[RNF-05]** Restauración de estado < 2 s | `RestoreSessionUseCase` + `SessionPersistenceCoordinator` → `SessionRepository` (rehidrata sin autoplay) | Dominio / C-02 |
+| **[RNF-05]** Restauración de estado < 2 s | `RestoreSessionUseCase` + `SessionRestoreCoordinator` → `SessionRepository` (rehidrata sin autoplay) | Dominio / C-02 |
 | **[RNF-06]** Aislamiento de red (air-gapped) | Ausencia de `android.permission.INTERNET`; sin data sources remotos; auditable en CI (ADR-010) | Transversal / `:app` |
 | **[RNF-07]** Integridad de datos comportamentales | Anti-convención del esquema Room (sin `playCount`/`lastPlayedAt`…, modelo §1); sin componentes de *tracking* | C-03 / Transversal |
 | **[RNF-08]** Huella de almacenamiento | Esquema Room normalizado; carátulas no persistidas (`ArtworkImage`/Coil solo-memoria, [F-5]); purga de huérfanos (`CatalogSynchronizer`) | C-03 / C-01 / C-04 |
@@ -502,12 +503,12 @@ graph TB
 ### ADR-007: Foreground Service `mediaPlayback` como estrategia de supervivencia (defensa en profundidad)
 
 - **Contexto:** La perturbación más crítica es la terminación forzada de procesos por MIUI/HyperOS (Perturbación 3, [RNF-04]); el SO tiene la última palabra ([Restricción 5]).
-- **Decisión:** Defensa en profundidad: (1) `Foreground Service` `mediaPlayback` con notificación persistente; (2) persistencia periódica de `PlaybackState`/`QueueItem`; (3) restauración <2s al reinicio sin autoplay ([RNF-05]). La estrategia de supervivencia se aísla en un componente actualizable (SDD §4.2).
+- **Decisión:** Defensa en profundidad: (1) `Foreground Service` `mediaPlayback` con notificación persistente; (2) persistencia de `QueueItem` en cada cambio y de `PlaybackState` además cada 10 s mientras suena; (3) restauración <2s al volver a abrir, sin autoplay ([RNF-05]). La estrategia de supervivencia se aísla en un componente actualizable (SDD §4.2).
 - **Consecuencias:**
   - **(+)** Maximiza la continuidad (Invariante 6) dentro de lo que el SO permite; la restauración evita perder el contexto de sesión.
   - **(+)** Aislar la estrategia permite adaptarla a futuras versiones del SO sin tocar el resto.
   - **(−)** La notificación persistente es obligatoria. Android exime a las notificaciones multimedia de `POST_NOTIFICATIONS` (API 33+), así que puede verse sin ese permiso; el audio no depende de él.
-  - **(−)** En pausa, el servicio no se retiene en primer plano: Android puede cerrarlo, y hasta que exista la restauración la sesión se pierde.
+  - **(−)** En pausa, el servicio no se retiene en primer plano: Android puede cerrarlo. La sesión se restaura al volver a abrir la aplicación.
   - **(−)** No hay garantía absoluta de supervivencia; se acepta la tensión con el entorno como propiedad inherente (SDD Emergencia 4).
 
 ### ADR-008: Hilt para inyección de dependencias

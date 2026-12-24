@@ -3,6 +3,7 @@ package com.estebancoloradogonzalez.sonus.feature.player.presentation
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.estebancoloradogonzalez.sonus.core.domain.command.PlayerCommand
+import com.estebancoloradogonzalez.sonus.core.domain.model.NowPlayingState
 import com.estebancoloradogonzalez.sonus.core.domain.result.OperationResult
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.ObserveNowPlayingUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.ObserveQueueUseCase
@@ -32,7 +33,7 @@ import javax.inject.Inject
 /**
  * Drives the queue screen (US-021): the saved queue in the order it plays, with the current track of the engine, and
  * removing a place from it (`TRG-QUEUE-02`) or moving it (`TRG-QUEUE-03`, US-022). Without a session there is no queue
- * to show, even if one was saved.
+ * to show; while the saved one is being restored, it is not known yet (US-030 RN-09).
  */
 @HiltViewModel
 class QueueViewModel
@@ -50,22 +51,24 @@ class QueueViewModel
             combine(
                 observeQueue(),
                 // The position changes all the time, and the list does not depend on it.
-                observeNowPlaying().map { it.status.hasSession() to it.currentQueueItemId }.distinctUntilChanged(),
+                observeNowPlaying().map { it.toQueueSession() }.distinctUntilChanged(),
                 drag,
-            ) { tracks, (hasSession, currentQueueItemId), move ->
+            ) { tracks, session, move ->
+                val hasSession = session.isLoaded
                 val validMove = move?.takeIf { hasSession && it.startsFrom(tracks) }
                 if (validMove == null) {
                     // The queue is another one: what was being moved no longer applies (US-022 Scenario 11).
                     drag.compareAndSet(move, null)
                 }
-                if (hasSession) {
-                    QueueUiState(
-                        tracks = validMove?.arrange(tracks) ?: tracks,
-                        currentQueueItemId = currentQueueItemId,
-                        draggedQueueItemId = validMove?.takeIf { !it.isDropped }?.queueItemId,
-                    )
-                } else {
-                    QueueUiState(emptyList())
+                when {
+                    session.isRestoring -> QueueUiState()
+                    hasSession ->
+                        QueueUiState(
+                            tracks = validMove?.arrange(tracks) ?: tracks,
+                            currentQueueItemId = session.currentQueueItemId,
+                            draggedQueueItemId = validMove?.takeIf { !it.isDropped }?.queueItemId,
+                        )
+                    else -> QueueUiState(emptyList())
                 }
             }.stateIn(
                 scope = viewModelScope,
@@ -166,6 +169,16 @@ class QueueViewModel
             drag.compareAndSet(dropped, null)
             return isApplied
         }
+
+        private fun NowPlayingState.toQueueSession() =
+            QueueSession(status.hasSession(), isRestoring, currentQueueItemId)
+
+        /** What the list needs to know about the session. */
+        private data class QueueSession(
+            val isLoaded: Boolean,
+            val isRestoring: Boolean,
+            val currentQueueItemId: Long?,
+        )
 
         companion object {
             private const val SUBSCRIPTION_TIMEOUT_MS = 5_000L

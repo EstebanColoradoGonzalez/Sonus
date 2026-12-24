@@ -29,6 +29,8 @@ class NowPlayingPublisher(
         get() =
             when {
                 coordinators.interruptions.isWaiting -> PlaybackStatus.INTERRUPTED
+                // Its file is still being checked, but it can already be played (US-030 RN-09).
+                skips.isRestoring && !skips.isPlaybackExpected -> PlaybackStatus.PAUSED
                 skips.isNavigating -> PlaybackStatus.PREPARING
                 skips.closure.isQueueEnded -> PlaybackStatus.QUEUE_ENDED
                 skips.closure.stoppedAt != null -> PlaybackStatus.STOPPED
@@ -42,6 +44,10 @@ class NowPlayingPublisher(
                 player.playWhenReady -> PlaybackStatus.PREPARING
                 else -> PlaybackStatus.PAUSED
             }
+
+    /** Whether the saved session is awaited; not anymore once another queue is about to be played (US-030 RN-10). */
+    val isRestorationAwaited: Boolean
+        get() = nowPlayingBus.state.value.isRestoring
 
     /** Whether the current track, already prepared, allows moving within it. */
     private val isSeekable: Boolean

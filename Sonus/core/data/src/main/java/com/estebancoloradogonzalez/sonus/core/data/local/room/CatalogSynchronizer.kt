@@ -28,6 +28,7 @@ import javax.inject.Inject
  * deterministic writer and receives the full discovered URI set so purge never removes a skipped but
  * still-present track.
  */
+@Suppress("LongParameterList") // One DAO per table the scan writes, all in the same transaction.
 class CatalogSynchronizer
     @Inject
     constructor(
@@ -37,6 +38,7 @@ class CatalogSynchronizer
         private val albumDao: AlbumDao,
         private val trackDao: TrackDao,
         private val timeProvider: TimeProvider,
+        private val sessionPointerKeeper: SessionPointerKeeper,
     ) {
         /**
          * `uri → fileLastModifiedMs` of the tracks that can be played, driving the `INCREMENTAL` diff (AC1). The ones
@@ -68,10 +70,12 @@ class CatalogSynchronizer
                     }
                 }
                 val purged =
-                    if (discoveredUris.isEmpty()) {
-                        trackDao.deleteAll()
-                    } else {
-                        trackDao.deleteWhereUriNotIn(discoveredUris)
+                    sessionPointerKeeper.keepingPlace {
+                        if (discoveredUris.isEmpty()) {
+                            trackDao.deleteAll()
+                        } else {
+                            trackDao.deleteWhereUriNotIn(discoveredUris)
+                        }
                     }
                 val orphanDimsPurged =
                     albumDao.purgeOrphans() + genreDao.purgeOrphans() + artistDao.purgeOrphans()

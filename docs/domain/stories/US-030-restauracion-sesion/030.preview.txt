@@ -1,0 +1,48 @@
+PROTOTIPO: propuesta pendiente de validación con diseño
+
+HU #030: Persistencia y restauración de sesión
+Plataforma: móvil
+
+1. SE ABRE SONUS, TODAVÍA RESTAURANDO (menos de 2 segundos)
+
++------------------------------------------+
+|  Mi Biblioteca          Carpetas fuente  |
++------------------------------------------+
+|  Música  Podcasts  Géneros  Artistas  Ál |
+|  [ Buscar por título, artista o álbum… ] |
+|------------------------------------------|
+|  De Música Ligera                  [ ⋮ ] |
+|  Soda Stereo · Canción Animal            |
+|  Eterna Soledad                    [ ⋮ ] |
+|  Enanitos Verdes · Big Bang              |
+|                                          |
++------------------------------------------+
+  Sin barra ni indicador. La biblioteca ya se puede usar.
+  Sin nada que restaurar, se queda así.
+
+2. SESIÓN RESTAURADA, SIN SONAR
+
+|  Eterna Soledad                    [ ⋮ ] |
+|  Enanitos Verdes · Big Bang              |
++==============----------------------------+  <- progreso guardado
+| [M]  Mi Primer Día Sin Ti    ( |> ) [>|] |
+|      Enanitos Verdes                     |
++------------------------------------------+
+  Sin aviso, sin notificación.
+
+3. REPRODUCCIÓN COMPLETA RESTAURADA
+   (Android recuperó la pantalla, o se tocó la notificación)
+
++------------------------------------------+
+|  ‹            Reproduciendo              |
+|           +------------------+           |
+|           |        M         |           |
+|           +------------------+           |
+|  Mi Primer Día Sin Ti                    |
+|  Enanitos Verdes · Big Bang              |
+|  En pausa                                |  <- o "Detenido"
+|                                          |
+|  1:20 --------o------------------ 4:05   |
+|        [|<]      ( |> )      [>|]        |
++------------------------------------------+
+  Mientras restaura: sin datos ni controles, y sin "Inactivo".

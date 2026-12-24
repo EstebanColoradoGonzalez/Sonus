@@ -54,6 +54,12 @@ class CatalogSynchronizerTest {
                     albumDao = database.albumDao(),
                     trackDao = database.trackDao(),
                     timeProvider = timeProvider,
+                    sessionPointerKeeper =
+                        SessionPointerKeeper(
+                            database.queueDao(),
+                            database.playbackStateDao(),
+                            database.playbackProgressDao(),
+                        ),
                 )
         }
 

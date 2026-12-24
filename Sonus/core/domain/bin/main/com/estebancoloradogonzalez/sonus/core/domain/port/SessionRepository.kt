@@ -5,16 +5,27 @@ import com.estebancoloradogonzalez.sonus.core.domain.model.QueueInsertion
 import com.estebancoloradogonzalez.sonus.core.domain.model.QueueTrackView
 import com.estebancoloradogonzalez.sonus.core.domain.model.RepeatMode
 import com.estebancoloradogonzalez.sonus.core.domain.model.ResumeMarker
+import com.estebancoloradogonzalez.sonus.core.domain.model.SavedSession
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackId
 import kotlinx.coroutines.flow.Flow
 
 /**
  * Durable session state port (`PlaybackState`/`QueueItem`/`PlaybackProgress`, [RF-14]/[RNF-05]).
  * Keeps the Playback Engine from touching DAOs directly (blueprint §3). Implemented in `:core:data`
- * over Room.
+ * over Room. What cannot be saved is ignored, so playback goes on (US-030 RN-11), except in [replaceActiveQueue]:
+ * without its queue saved there is nothing to play.
  */
 @Suppress("TooManyFunctions") // One function per write of the session; the set grows story by story.
 interface SessionRepository {
+    /**
+     * The saved session, read at once, or `null` when its queue is empty or it cannot be read (US-030 RN-11). Reading
+     * changes nothing.
+     */
+    suspend fun savedSession(): SavedSession?
+
+    /** Leaves the session as paused, because it is asked to sound again, wherever it is (US-030 RN-03). */
+    suspend fun persistOpened()
+
     /**
      * Resume marker for a track, or `0` if there is none. Only `PODCAST` tracks ever have one
      * (US-013 Escenario 6, `PlaybackProgress`).
@@ -34,8 +45,8 @@ interface SessionRepository {
      * Replaces the active queue with [entries] in a **single transaction** (Escenario 7): purges the
      * previous `QueueItem` rows and inserts the new ones preserving the double order (`[F-3]`/`[F-8]`),
      * then points `PlaybackState.currentQueueItemId` at the inserted item whose `playbackPosition` is
-     * [startPlaybackPosition] (`[F-2]`) and sets `positionMs` to [startPositionMs]. `resumeStatus`
-     * is left untouched (no autoplay decision is taken here, [RNF-05]).
+     * [startPlaybackPosition] (`[F-2]`) and sets `positionMs` to [startPositionMs]. The session
+     * is left as paused, since it is about to sound (US-030 RN-03).
      */
     suspend fun replaceActiveQueue(
         entries: List<QueueEntry>,
@@ -58,8 +69,9 @@ interface SessionRepository {
     /**
      * Points the session at the queue position that just became current (US-015 RN-07), or at a new
      * position within it (US-016 RN-04): sets `currentQueueItemId` = [queueItemId] and `positionMs` =
-     * [positionMs], leaving `resumeStatus` and repeat/shuffle untouched. [podcastMarker] saves, in the same
-     * transaction, the listening point of the `PODCAST` that was left behind or sought.
+     * [positionMs], leaving repeat/shuffle untouched. Only an open session gets here, so it is left as paused (US-030
+     * RN-03). [podcastMarker] saves, in the same transaction, the listening point of the `PODCAST` that was left
+     * behind, sought or is sounding.
      */
     suspend fun persistCurrentTrack(
         queueItemId: Long,
@@ -96,7 +108,7 @@ interface SessionRepository {
      * transaction (US-020 RN-04). [queueItemIds] is the enlarged queue in its original order, with `null` where an
      * item is not saved, like the new one; the ids that are no longer in the queue are ignored. The current track is
      * left untouched. Returns the id of the new item, or `null`, writing nothing, when the track is no longer in the
-     * library or the saved queue is another one.
+     * library, the saved queue is another one or it cannot be saved (US-030 RN-11).
      */
     suspend fun enqueue(
         trackId: TrackId,

@@ -10,6 +10,7 @@ import com.estebancoloradogonzalez.sonus.service.playback.PlaybackService.Compan
 import com.estebancoloradogonzalez.sonus.service.playback.PlaybackService.Companion.ACTION_PLAY_CURRENT
 import com.estebancoloradogonzalez.sonus.service.playback.PlaybackService.Companion.ACTION_REMOVE_FROM_QUEUE
 import com.estebancoloradogonzalez.sonus.service.playback.PlaybackService.Companion.ACTION_REORDER_QUEUE
+import com.estebancoloradogonzalez.sonus.service.playback.PlaybackService.Companion.ACTION_RESTORE_SESSION
 import com.estebancoloradogonzalez.sonus.service.playback.PlaybackService.Companion.ACTION_SAVE_LISTENING_POINT
 import com.estebancoloradogonzalez.sonus.service.playback.PlaybackService.Companion.ACTION_SEEK_TO
 import com.estebancoloradogonzalez.sonus.service.playback.PlaybackService.Companion.ACTION_SKIP_TO_NEXT
@@ -34,6 +35,7 @@ internal class PlaybackOrders(
     private val queueRequests: QueueRequests,
     private val scope: CoroutineScope,
     private val onStop: (startId: Int) -> Unit,
+    private val onSessionRestored: () -> Unit,
 ) {
     /** Does what [intent] asks; [startId] lets an order that finds no session close the service it started. */
     fun follow(
@@ -45,6 +47,7 @@ internal class PlaybackOrders(
                 val startShuffled = intent.getBooleanExtra(EXTRA_START_SHUFFLED, false)
                 scope.launch { sonusPlayer.prepareAndPlayCurrentSession(startShuffled) }
             }
+            ACTION_RESTORE_SESSION -> changeQueue(intent, startId, ::restoreSession)
             ACTION_TOGGLE_PLAY_PAUSE -> sonusPlayer.togglePlayPause()
             ACTION_SKIP_TO_NEXT -> sonusPlayer.skipToNext()
             ACTION_SKIP_TO_PREVIOUS -> sonusPlayer.skipToPrevious()
@@ -65,6 +68,14 @@ internal class PlaybackOrders(
                 )
         }
     }
+
+    private suspend fun restoreSession(player: SonusPlayer): OperationResult<Unit> =
+        player.restoreSession().also { result ->
+            when (result) {
+                is OperationResult.Success -> onSessionRestored()
+                is OperationResult.Failure -> Unit
+            }
+        }
 
     private fun enqueue(
         intent: Intent,

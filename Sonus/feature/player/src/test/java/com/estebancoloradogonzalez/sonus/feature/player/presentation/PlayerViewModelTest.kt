@@ -121,7 +121,7 @@ class PlayerViewModelTest {
             val viewModel = playerViewModel()
 
             // Assert
-            assertThat(viewModel.uiState.value).isEqualTo(NowPlayingState.IDLE)
+            assertThat(viewModel.uiState.value).isEqualTo(NowPlayingState.IDLE.copy(isRestoring = true))
         }
 
     @Test

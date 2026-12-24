@@ -85,6 +85,11 @@ class TrackSeekCoordinator(
         scope.launch { session.persistSeek(index, savedPositionMs, isAtEnd) }
     }
 
+    /** The saved session was paused at the very end of the current track, and it is there again (US-030 RN-08). */
+    fun onRestoredAtEnd() {
+        heldAtEnd = current
+    }
+
     /** The engine can play again from the position it was moved to. */
     fun onEngineReady() {
         repositioned = null

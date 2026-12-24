@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.estebancoloradogonzalez.sonus.core.data.local.room.SessionPointerKeeper
 import com.estebancoloradogonzalez.sonus.core.data.local.room.SonusDatabase
 import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.Album
 import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.Artist
@@ -43,6 +44,12 @@ class SourceFolderRemovalDaoTest {
                     artistDao = database.artistDao(),
                     albumDao = database.albumDao(),
                     genreDao = database.genreDao(),
+                    sessionPointerKeeper =
+                        SessionPointerKeeper(
+                            database.queueDao(),
+                            database.playbackStateDao(),
+                            database.playbackProgressDao(),
+                        ),
                 )
             // Seed the dimension sentinels (id = 1), normally seeded by the creation callback.
             database.artistDao().insertIgnore(Artist(id = 1, name = ""))

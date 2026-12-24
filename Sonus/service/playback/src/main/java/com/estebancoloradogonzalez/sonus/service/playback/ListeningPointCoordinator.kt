@@ -6,7 +6,9 @@ import kotlinx.coroutines.launch
 /**
  * Saves the listening point of the current `PODCAST` when it is not the Listener who leaves it (US-024): periodically
  * while it sounds, when the system silences it and when another queue is about to replace its own. Where it is left and
- * whether that point counts is up to [TrackSkipCoordinator.currentCut]. Confined to the main thread, like the engine.
+ * whether that point counts is up to [TrackSkipCoordinator.currentCut]. The periodic save also covers the session, for
+ * any type of track, because the system may close the app at any time (US-030 RN-01). Confined to the main thread, like
+ * the engine.
  */
 class ListeningPointCoordinator(
     private val skips: TrackSkipCoordinator,
@@ -47,7 +49,10 @@ class ListeningPointCoordinator(
 
     private fun savePeriodically() {
         if (!skips.isNavigating) {
-            launchSave()
+            // Read before launching: the write belongs to this very moment.
+            val point = skips.displayedPoint
+            val cut = skips.currentCut
+            scope.launch { session.persistPosition(point.index, point.positionMs, cut) }
             skips.protection.release()
         }
     }

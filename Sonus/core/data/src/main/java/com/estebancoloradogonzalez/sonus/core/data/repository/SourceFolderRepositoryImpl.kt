@@ -1,6 +1,7 @@
 package com.estebancoloradogonzalez.sonus.core.data.repository
 
 import androidx.room.withTransaction
+import com.estebancoloradogonzalez.sonus.core.data.local.room.SessionPointerKeeper
 import com.estebancoloradogonzalez.sonus.core.data.local.room.SonusDatabase
 import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.AlbumDao
 import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.ArtistDao
@@ -17,6 +18,7 @@ import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 
 /** Room-backed implementation of [SourceFolderRepository] (blueprint §3, C-03). */
+@Suppress("LongParameterList") // One DAO per table that removing a folder purges, all in the same transaction.
 class SourceFolderRepositoryImpl
     @Inject
     constructor(
@@ -26,6 +28,7 @@ class SourceFolderRepositoryImpl
         private val artistDao: ArtistDao,
         private val albumDao: AlbumDao,
         private val genreDao: GenreDao,
+        private val sessionPointerKeeper: SessionPointerKeeper,
     ) : SourceFolderRepository {
         override fun observeAll(): Flow<List<SourceFolder>> =
             dao.observeAll().map { entities -> entities.map { it.toDomain() } }
@@ -46,7 +49,7 @@ class SourceFolderRepositoryImpl
          */
         override suspend fun remove(id: FolderId) {
             database.withTransaction {
-                dao.deleteById(id)
+                sessionPointerKeeper.keepingPlace { dao.deleteById(id) }
                 albumDao.purgeOrphans()
                 genreDao.purgeOrphans()
                 artistDao.purgeOrphans()

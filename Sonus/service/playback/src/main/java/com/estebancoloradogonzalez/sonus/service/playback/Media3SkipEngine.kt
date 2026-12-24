@@ -79,6 +79,11 @@ class Media3SkipEngine(
             player.pauseAtEndOfMediaItems = value
         }
 
+    override fun load(
+        uris: List<String>,
+        index: Int,
+    ) = player.setMediaItems(uris.map(MediaItem::fromUri), index, 0L)
+
     override fun silence() {
         player.volume = SILENT_VOLUME
     }

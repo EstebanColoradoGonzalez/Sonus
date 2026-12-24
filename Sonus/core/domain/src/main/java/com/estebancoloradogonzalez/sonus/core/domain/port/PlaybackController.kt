@@ -25,9 +25,17 @@ interface PlaybackController {
     suspend fun prepareAndPlay(startShuffled: Boolean)
 
     /**
+     * Takes up the saved session again, paused or stopped as it was, without playing it or claiming the audio
+     * (`TRG-ENV-05`, US-030). Changes nothing when one is loaded. What is requested meanwhile prevails: another queue
+     * replaces it, and a track added goes to it. Fails with `NoActiveSession` when nothing can be restored.
+     */
+    suspend fun restoreSession(): OperationResult<Unit>
+
+    /**
      * Saves the listening point of the `PODCAST` that is playing or paused, because its queue is about to be replaced
      * (US-024 RN-03), with the same rules as leaving it with [skipToNext]. Returns once it, and everything requested
-     * before, is saved. Playback goes on untouched. A safe no-op without a session.
+     * before, is saved. Playback goes on untouched. Without a session it saves nothing, and gives up the one that is
+     * being restored (US-030 RN-10).
      */
     suspend fun saveListeningPoint()
 
@@ -90,7 +98,8 @@ interface PlaybackController {
     /**
      * Adds [trackId] to the active queue (`TRG-QUEUE-01`, US-020), right after the current track or at the end. It
      * never plays, pauses or moves. Orders apply in the order they arrive, also after [prepareAndPlay]. Fails with
-     * `NoActiveSession` when no queue is loaded, even if one was saved, or `EntityNotFound` when the track is gone.
+     * `NoActiveSession` when no queue is loaded, once any restoration in progress is over, or `EntityNotFound` when the
+     * track is gone.
      */
     suspend fun enqueue(
         trackId: TrackId,

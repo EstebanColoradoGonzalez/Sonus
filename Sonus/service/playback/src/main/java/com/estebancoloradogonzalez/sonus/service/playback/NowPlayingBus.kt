@@ -25,6 +25,12 @@ class NowPlayingBus
             _state.value = state
         }
 
+        /** Whether there is a session is not known until the saved one is read (US-030 RN-09). */
+        fun awaitRestoration() = _state.update { it.copy(isRestoring = true) }
+
+        /** Nothing is going to be restored. */
+        fun endRestoration() = _state.update { it.copy(isRestoring = false) }
+
         /** Advances the position of the current track, leaving the rest untouched. */
         fun updatePosition(positionMs: Long) {
             _state.update { it.copy(positionMs = positionMs) }

@@ -42,6 +42,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** Before anything is drawn, so no screen takes the session that is about to be restored for a lost one. */
+    override fun onStart() {
+        super.onStart()
+        appViewModel.onVisible()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         attend(intent)

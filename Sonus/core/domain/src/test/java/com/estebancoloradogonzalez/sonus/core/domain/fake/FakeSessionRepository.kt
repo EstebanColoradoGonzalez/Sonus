@@ -5,6 +5,7 @@ import com.estebancoloradogonzalez.sonus.core.domain.model.QueueInsertion
 import com.estebancoloradogonzalez.sonus.core.domain.model.QueueTrackView
 import com.estebancoloradogonzalez.sonus.core.domain.model.RepeatMode
 import com.estebancoloradogonzalez.sonus.core.domain.model.ResumeMarker
+import com.estebancoloradogonzalez.sonus.core.domain.model.SavedSession
 import com.estebancoloradogonzalez.sonus.core.domain.port.SessionRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
@@ -37,6 +38,12 @@ class FakeSessionRepository(
 
     /** The saved queue in the order it plays. */
     var queue: List<QueueTrackView> = emptyList()
+
+    /** Not used by the use cases: the engine reads the session. */
+    override suspend fun savedSession(): SavedSession? = null
+
+    /** Not used by the use cases: the engine saves that the session goes on. */
+    override suspend fun persistOpened() = Unit
 
     override suspend fun resumePositionMsFor(trackId: Long): Long = resumeMarkers[trackId] ?: 0L
 

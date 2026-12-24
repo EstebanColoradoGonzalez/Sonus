@@ -2,22 +2,23 @@ package com.estebancoloradogonzalez.sonus.navigation
 
 import app.cash.turbine.test
 import com.estebancoloradogonzalez.sonus.core.domain.command.SettingsCommand
-import com.estebancoloradogonzalez.sonus.core.domain.model.NowPlayingState
-import com.estebancoloradogonzalez.sonus.core.domain.model.PlaybackStatus
+import com.estebancoloradogonzalez.sonus.core.domain.error.DomainError
 import com.estebancoloradogonzalez.sonus.core.domain.result.OperationResult
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.CompleteOnboardingUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.IsOnboardingCompletedUseCase
-import com.estebancoloradogonzalez.sonus.core.domain.usecase.ObserveNowPlayingUseCase
+import com.estebancoloradogonzalez.sonus.core.domain.usecase.RestoreSessionUseCase
 import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
 import io.mockk.coVerify
-import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.jupiter.api.AfterEach
@@ -28,7 +29,7 @@ import org.junit.jupiter.api.Test
 class SonusAppViewModelTest {
     private val isOnboardingCompleted = mockk<IsOnboardingCompletedUseCase>()
     private val completeOnboarding = mockk<CompleteOnboardingUseCase>()
-    private val observeNowPlaying = mockk<ObserveNowPlayingUseCase>()
+    private val restoreSession = mockk<RestoreSessionUseCase>()
 
     @BeforeEach
     fun setUp() {
@@ -40,11 +41,11 @@ class SonusAppViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private fun viewModel() = SonusAppViewModel(isOnboardingCompleted, completeOnboarding, observeNowPlaying)
+    private fun viewModel() = SonusAppViewModel(isOnboardingCompleted, completeOnboarding, restoreSession)
 
-    private fun viewModelWith(status: PlaybackStatus): SonusAppViewModel {
+    private fun viewModelWith(restoration: OperationResult<Unit>): SonusAppViewModel {
         coEvery { isOnboardingCompleted() } returns true
-        every { observeNowPlaying() } returns flowOf(NowPlayingState.IDLE.copy(status = status))
+        coEvery { restoreSession() } returns restoration
         return viewModel()
     }
 
@@ -93,7 +94,7 @@ class SonusAppViewModelTest {
     fun `attends a touch on the notification only once when it arrives before the graph`() =
         runTest {
             // Arrange
-            val vm = viewModelWith(PlaybackStatus.PLAYING)
+            val vm = viewModelWith(OperationResult.Success(Unit))
 
             // Act
             repeat(3) { vm.requestPlayer() }
@@ -107,28 +108,55 @@ class SonusAppViewModelTest {
         }
 
     @Test
-    fun `reports the lost session only the first time when the system restores the screens`() =
+    fun `tells each time that the session is lost when the app is shown and nothing can be restored`() =
         runTest {
             // Arrange
-            val vm = viewModelWith(PlaybackStatus.IDLE)
+            val vm = viewModelWith(OperationResult.Failure(DomainError.NoActiveSession))
+
+            var lostCount = 0
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.lostSessions.collect { lostCount++ } }
 
             // Act
-            val answers = List(2) { vm.hasLostSession() }
+            vm.onVisible()
+            runCurrent()
+            vm.onVisible()
+            runCurrent()
 
             // Assert
-            assertThat(answers).containsExactly(true, false).inOrder()
+            assertThat(lostCount).isEqualTo(2)
         }
 
     @Test
-    fun `reports no lost session when it is still alive, even stopped`() =
+    fun `restores the session and tells nothing when the app is shown`() =
         runTest {
             // Arrange
-            val vm = viewModelWith(PlaybackStatus.STOPPED)
+            val vm = viewModelWith(OperationResult.Success(Unit))
 
             // Act
-            val isLost = vm.hasLostSession()
+            vm.onVisible()
 
             // Assert
-            assertThat(isLost).isFalse()
+            coVerify(exactly = 1) { restoreSession() }
+            vm.lostSessions.test { expectNoEvents() }
+        }
+
+    @Test
+    fun `tells that there is a session only when the restoration ends`() =
+        runTest {
+            // Arrange
+            val restoration = CompletableDeferred<OperationResult<Unit>>()
+            val vm = viewModelWith(OperationResult.Success(Unit))
+            coEvery { restoreSession() } coAnswers { restoration.await() }
+            val answer = async { vm.hasSession() }
+            runCurrent()
+            val wasAnswered = answer.isCompleted
+
+            // Act
+            restoration.complete(OperationResult.Success(Unit))
+            val hasSession = answer.await()
+
+            // Assert
+            assertThat(wasAnswered).isFalse()
+            assertThat(hasSession).isTrue()
         }
 }

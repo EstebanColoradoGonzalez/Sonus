@@ -35,6 +35,7 @@ class PlayerUnderTest(
     val points = coordinators.points
     val interruptions = coordinators.interruptions
     val outputLosses = coordinators.outputLosses
+    val restores = coordinators.restores
 
     /** What the Listener was told about the tracks passed over. */
     var notices: List<SkipNotice> = emptyList()
@@ -200,7 +201,46 @@ fun TestScope.playerUnderTest(
     val scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
     val engine = FakeSkipEngine(queue.size)
     engine.damaged = damaged
-    val repository = FakeSessionRepository(markers, queue)
+    val player = wiredPlayer(queue, engine, FakeSessionRepository(markers, queue), scope)
+    // What other sessions added to the shared queue is not part of this one.
+    scope.launch { player.loadedQueue.onLoaded(player.loadedQueue.persisted().take(queue.size)) }
+    player.skips.onSessionLoaded(index, savedRepeatMode = RepeatMode.OFF)
+    player.skips.onTrackReady(index)
+    engine.currentIndex = index
+    engine.currentPositionMs = positionMs
+    player.follow()
+    player.sound()
+    return player
+}
+
+/** The app was closed and is open again, over what [repository] saved of [queue]. Nothing is loaded yet. */
+@OptIn(ExperimentalCoroutinesApi::class)
+fun TestScope.reopenedPlayer(
+    queue: FakeActivePlaybackDao,
+    repository: FakeSessionRepository,
+    damaged: Set<Int> = emptySet(),
+): PlayerUnderTest {
+    val engine = FakeSkipEngine(itemCount = 0)
+    engine.isPlaying = false
+    engine.isReady = false
+    engine.damaged = damaged
+    val player = wiredPlayer(queue, engine, repository, CoroutineScope(UnconfinedTestDispatcher(testScheduler)))
+    player.follow()
+    return player
+}
+
+/** Like the service does when it starts. */
+private fun PlayerUnderTest.follow() {
+    points.followSaved()
+    skips.followAvailability()
+}
+
+private fun TestScope.wiredPlayer(
+    queue: FakeActivePlaybackDao,
+    engine: FakeSkipEngine,
+    repository: FakeSessionRepository,
+    scope: CoroutineScope,
+): PlayerUnderTest {
     val loadedQueue = LoadedQueue(queue)
     val session = SessionPersistenceCoordinator(loadedQueue, repository)
     var onOrderRejected = {}
@@ -209,22 +249,13 @@ fun TestScope.playerUnderTest(
     val failures = TrackFailureCoordinator(loadedQueue, availability, scope) { onNotice(it) }
     val skips = TrackSkipCoordinator(engine, loadedQueue, session, scope, failures) { onOrderRejected() }
     engine.answerChecksOf(skips, scope)
-    // What other sessions added to the shared queue is not part of this one.
-    scope.launch { loadedQueue.onLoaded(loadedQueue.persisted().take(queue.size)) }
-    skips.onSessionLoaded(index, savedRepeatMode = RepeatMode.OFF)
-    skips.onTrackReady(index)
-    engine.currentIndex = index
-    engine.currentPositionMs = positionMs
     val stops = TrackStopCoordinator(engine, skips, session, scope)
     val random = FakeRandom()
     queue.listeningPoints = repository.listeningPoints
     val coordinators = coordinatorsOver(engine, skips, loadedQueue, session, scope, random)
-    coordinators.points.followSaved()
-    skips.followAvailability()
     val player = PlayerUnderTest(coordinators, stops, engine, repository, random, loadedQueue, availability)
     onOrderRejected = { player.rejectedCount++ }
     onNotice = { player.notices += it }
-    player.sound()
     return player
 }
 
@@ -240,6 +271,7 @@ private fun TestScope.coordinatorsOver(
 ): PlaybackCoordinators {
     val seeks = TrackSeekCoordinator(engine, skips, session, scope)
     val queueLock = Mutex()
+    val enqueues = TrackEnqueueCoordinator(engine, skips, loadedQueue, session, queueLock)
     val points = ListeningPointCoordinator(skips, loadedQueue, session, scope)
     val interruptions =
         InterruptionCoordinator(engine, skips, session, points, scope) { testScheduler.currentTime + engine.asleepMs }
@@ -248,12 +280,13 @@ private fun TestScope.coordinatorsOver(
         seeks = seeks,
         repeats = TrackRepeatCoordinator(engine, session, scope),
         shuffles = TrackShuffleCoordinator(engine, skips, session, scope, random),
-        enqueues = TrackEnqueueCoordinator(engine, skips, loadedQueue, session, queueLock),
+        enqueues = enqueues,
         removals = TrackRemovalCoordinator(engine, skips, seeks, loadedQueue, session, queueLock),
         reorders = TrackReorderCoordinator(engine, skips, seeks, loadedQueue, session, queueLock),
         points = points,
         interruptions = interruptions,
         outputLosses = OutputLossCoordinator(engine, skips, interruptions),
+        restores = SessionRestoreCoordinator(engine, skips, seeks, enqueues, loadedQueue, session),
     )
 }
 

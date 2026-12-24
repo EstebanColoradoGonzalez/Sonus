@@ -2,6 +2,7 @@ package com.estebancoloradogonzalez.sonus.service.playback
 
 import android.content.Context
 import android.content.Intent
+import com.estebancoloradogonzalez.sonus.core.domain.error.DomainError
 import com.estebancoloradogonzalez.sonus.core.domain.model.EnqueueMode
 import com.estebancoloradogonzalez.sonus.core.domain.model.NowPlayingState
 import com.estebancoloradogonzalez.sonus.core.domain.model.PlaybackStatus
@@ -36,7 +37,35 @@ class ServicePlaybackController
                 putExtra(PlaybackService.EXTRA_START_SHUFFLED, startShuffled)
             }
 
-        /** Without a session there is nothing to save, and the order would start the service just for it. */
+        override suspend fun restoreSession(): OperationResult<Unit> {
+            if (nowPlayingBus.state.value.status != PlaybackStatus.IDLE) {
+                return OperationResult.Success(Unit)
+            }
+            nowPlayingBus.awaitRestoration()
+            val result = requestRestoration()
+            when (result) {
+                // The session, or the queue that replaces it, is published by the engine.
+                is OperationResult.Success -> Unit
+                is OperationResult.Failure -> nowPlayingBus.endRestoration()
+            }
+            return result
+        }
+
+        private suspend fun requestRestoration(): OperationResult<Unit> =
+            queueRequests.request { requestId ->
+                val isSent =
+                    context.trySendOrder(PlaybackService.ACTION_RESTORE_SESSION) {
+                        putExtra(PlaybackService.EXTRA_REQUEST_ID, requestId)
+                    }
+                if (!isSent) {
+                    queueRequests.complete(requestId, OperationResult.Failure(DomainError.NoActiveSession))
+                }
+            }
+
+        /**
+         * Without a session there is nothing to save, and the order would start the service just for it. The one being
+         * restored must not appear anymore: another queue is about to replace it (US-030 RN-10).
+         */
         override suspend fun saveListeningPoint() {
             if (nowPlayingBus.state.value.status != PlaybackStatus.IDLE) {
                 queueRequests.request { requestId ->
@@ -44,6 +73,8 @@ class ServicePlaybackController
                         putExtra(PlaybackService.EXTRA_REQUEST_ID, requestId)
                     }
                 }
+            } else {
+                nowPlayingBus.endRestoration()
             }
         }
 
@@ -118,3 +149,20 @@ private fun Context.sendOrder(
     val intent = Intent(this, PlaybackService::class.java).apply { action = orderAction }
     startService(intent.apply(configure))
 }
+
+/**
+ * Like [sendOrder], for an order that the Listener did not give. The system may still take the app for hidden while its
+ * screen appears, and then it starts no service: returns `false`. Only the call to the system is guarded, because the
+ * cancellation of a coroutine is an [IllegalStateException] too.
+ */
+@Suppress("SwallowedException")
+private fun Context.trySendOrder(
+    orderAction: String,
+    configure: Intent.() -> Unit,
+): Boolean =
+    try {
+        sendOrder(orderAction, configure)
+        true
+    } catch (error: IllegalStateException) {
+        false
+    }

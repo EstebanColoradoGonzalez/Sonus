@@ -1,6 +1,7 @@
 package com.estebancoloradogonzalez.sonus.service.playback
 
 import com.estebancoloradogonzalez.sonus.core.domain.model.ContentType
+import com.estebancoloradogonzalez.sonus.core.domain.model.ResumeStatus
 import com.estebancoloradogonzalez.sonus.service.playback.FakeActivePlaybackDao.Companion.queueItemId
 import com.estebancoloradogonzalez.sonus.service.playback.FakeActivePlaybackDao.Companion.trackId
 import com.google.common.truth.Truth.assertThat
@@ -70,14 +71,14 @@ class SessionPersistenceCoordinatorTest {
         }
 
     @Test
-    fun `leaves the resume status untouched when a seek is saved`() =
+    fun `leaves the session as paused when a seek is saved`() =
         runTest {
             // Act
             session.persistSeek(index = 0, positionMs = 45_000, isAtEnd = false)
 
             // Assert
             assertThat(repository.positionMs).isEqualTo(45_000L)
-            assertThat(repository.resumeStatus).isNull()
+            assertThat(repository.resumeStatus).isEqualTo(ResumeStatus.PAUSED)
         }
 
     @Test

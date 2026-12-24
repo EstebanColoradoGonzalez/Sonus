@@ -12,4 +12,5 @@ data class PlaybackCoordinators(
     val points: ListeningPointCoordinator,
     val interruptions: InterruptionCoordinator,
     val outputLosses: OutputLossCoordinator,
+    val restores: SessionRestoreCoordinator,
 )

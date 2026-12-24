@@ -11,6 +11,7 @@ import com.estebancoloradogonzalez.sonus.core.domain.model.SkipResolution
 import com.estebancoloradogonzalez.sonus.core.domain.model.resolveEntry
 import com.estebancoloradogonzalez.sonus.core.domain.model.resolveResume
 import com.estebancoloradogonzalez.sonus.core.domain.model.resolveSkips
+import com.estebancoloradogonzalez.sonus.core.domain.model.restorablePositionMs
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -20,11 +21,12 @@ import kotlinx.coroutines.launch
 /**
  * One burst of consecutive skips (US-015 RN-05, contract §4.1), from the first tap until its destination
  * starts; without any skip, it resumes the session stopped at [point] (US-017 RN-04) or enters the track that takes
- * the place of a removed one (US-021 RN-05) or that starts at its listening point (US-024 RN-02). Accumulates the
- * taps and finds out where they lead, checking in silence the tracks whose playability is unknown. [cut] is the point
- * where the original track was left, when it must be kept as its listening point. [point] is what the surfaces
- * show meanwhile.
+ * the place of a removed one (US-021 RN-05) or that starts at its listening point (US-024 RN-02), or takes up the saved
+ * session again when it [isRestoring] (US-030). Accumulates the taps and finds out where they lead, checking in silence
+ * the tracks whose playability is unknown. [cut] is the point where the original track was left, when it must be kept
+ * as its listening point. [point] is what the surfaces show meanwhile.
  */
+@Suppress("LongParameterList", "TooManyFunctions") // What it starts from, and one function per event that changes it.
 internal class SkipBurst(
     origin: SkipOrigin,
     point: PlaybackPoint,
@@ -32,6 +34,7 @@ internal class SkipBurst(
     isOriginPlayable: Boolean,
     private val engine: SkipEngine,
     private val scope: CoroutineScope,
+    val isRestoring: Boolean = false,
 ) {
     var origin: SkipOrigin = origin
         private set
@@ -68,8 +71,16 @@ internal class SkipBurst(
     /** Some of its orders came from a screen, which must know if the system rejects them (US-027 RN-07). */
     var isFromScreen = false
 
-    /** `false` when playback was paused after the last order of the burst. */
-    var playWhenSettled = true
+    /** `false` when playback was paused after the last order of the burst. A restored session is not to sound. */
+    var playWhenSettled = !isRestoring
+
+    /** The saved point turned out not to be valid for the file, so it is not the one saved anymore (US-030 RN-08). */
+    var isPointCorrected = false
+        private set
+
+    /** The restored track is at its very end and the Listener asks to play, which finishes it (US-030 RN-08). */
+    val finishesRestoredTrack: Boolean
+        get() = isRestoring && playWhenSettled && point.isAtEnd
 
     /**
      * Whether more taps arrived, or the repeat mode (US-018 RN-07) or the queue (US-019 RN-09, US-020 RN-07,
@@ -192,7 +203,10 @@ internal class SkipBurst(
         return when {
             skips.isNotEmpty() -> resolveSkips(origin, skips, playability, repeatMode, order)
             fallback != null -> resolveEntry(origin.index, fallback, playability, repeatMode, order)
-            else -> resolveResume(origin.index, point.isAtEnd, playability, repeatMode, order)
+            else -> {
+                val isAtEnd = if (isRestoring) finishesRestoredTrack else point.isAtEnd
+                resolveResume(origin.index, isAtEnd, playability, repeatMode, order)
+            }
         }
     }
 
@@ -203,6 +217,17 @@ internal class SkipBurst(
         val isPlayable = check.isPlayable.await()
         // Read after waiting: a track added, removed or moved meanwhile may have moved it.
         check.index?.let { checks[it] = isPlayable }
+        if (isRestoring && isPlayable && check.index == origin.index) {
+            confirmPoint()
+        }
+    }
+
+    /** The restored track is prepared, so what its file allows is known. */
+    private fun confirmPoint() {
+        val positionMs = restorablePositionMs(point.positionMs, engine.durationMs, engine.isSeekable)
+        isPointCorrected = isPointCorrected || positionMs != point.positionMs
+        point = point.copy(positionMs = positionMs, durationMs = engine.durationMs)
+        origin = origin.copy(positionMs = positionMs)
     }
 
     /** Reports what the engine found out about [index]; ignored unless that track is being checked. */

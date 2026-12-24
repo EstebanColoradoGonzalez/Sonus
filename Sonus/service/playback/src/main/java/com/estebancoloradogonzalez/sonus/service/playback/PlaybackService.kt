@@ -37,7 +37,8 @@ import kotlin.random.Random
  * [PlaybackNotificationManager] configures and [NotificationPolicy] holds back when it must not change. Audio focus
  * and becoming-noisy are handled by ExoPlayer's built-ins ([RF-10]/[RF-11]), [InterruptionCoordinator] decides how
  * long to wait for another app (US-027) and [OutputLossCoordinator] what follows a lost output (US-028).
- * On [ACTION_PLAY_CURRENT] it hydrates and plays the persisted session (`TRG-PLAY-01`).
+ * On [ACTION_PLAY_CURRENT] it hydrates and plays the persisted session (`TRG-PLAY-01`), and on [ACTION_RESTORE_SESSION]
+ * it takes it up again without playing it (`TRG-ENV-05`): starting the service does not restore anything by itself.
  */
 @AndroidEntryPoint
 class PlaybackService : MediaSessionService() {
@@ -103,7 +104,7 @@ class PlaybackService : MediaSessionService() {
         val sonusPlayer =
             SonusPlayer(persistingPlayer, loadedQueue, playbackStateDao, publisher, coordinators, rejectedOrderBus)
         this.sonusPlayer = sonusPlayer
-        orders = PlaybackOrders(sonusPlayer, queueRequests, scope, onStop = ::stopSelf)
+        orders = PlaybackOrders(sonusPlayer, queueRequests, scope, ::stopSelf, ::keepAlive)
         this.skips = skips
         val policy = NotificationPolicy(skips)
         notificationPolicy = policy
@@ -127,17 +128,19 @@ class PlaybackService : MediaSessionService() {
         val interruptions =
             InterruptionCoordinator(engine, skips, session, points, scope, SystemClock::elapsedRealtime)
         val queueLock = Mutex()
+        val enqueues = TrackEnqueueCoordinator(engine, skips, loadedQueue, session, queueLock)
         return PlaybackCoordinators(
             skips = skips,
             seeks = seeks,
             repeats = TrackRepeatCoordinator(engine, session, scope),
             shuffles = TrackShuffleCoordinator(engine, skips, session, scope, random),
-            enqueues = TrackEnqueueCoordinator(engine, skips, loadedQueue, session, queueLock),
+            enqueues = enqueues,
             removals = TrackRemovalCoordinator(engine, skips, seeks, loadedQueue, session, queueLock),
             reorders = TrackReorderCoordinator(engine, skips, seeks, loadedQueue, session, queueLock),
             points = points,
             interruptions = interruptions,
             outputLosses = OutputLossCoordinator(engine, skips, interruptions),
+            restores = SessionRestoreCoordinator(engine, skips, seeks, enqueues, loadedQueue, session),
         )
     }
 
@@ -224,7 +227,9 @@ class PlaybackService : MediaSessionService() {
             player == null || player.mediaItemCount == 0 -> {
                 // A button of a session that is gone, because the system closed the app (US-025 Scenario 8).
                 foregroundPromise?.dismissControls(isPromised = isMediaButton)
-                stopSelf(startId)
+                if (!nowPlayingBus.state.value.isRestoring) {
+                    stopSelf(startId)
+                }
                 return START_NOT_STICKY
             }
             isMediaButton -> foregroundPromise?.keep(player)
@@ -305,6 +310,8 @@ class PlaybackService : MediaSessionService() {
         /** What the action of every order of the app starts with. */
         private const val ORDER_PREFIX = "com.estebancoloradogonzalez.sonus.service.playback.action."
         const val ACTION_PLAY_CURRENT = "com.estebancoloradogonzalez.sonus.service.playback.action.PLAY_CURRENT"
+        const val ACTION_RESTORE_SESSION =
+            "com.estebancoloradogonzalez.sonus.service.playback.action.RESTORE_SESSION"
         const val ACTION_TOGGLE_PLAY_PAUSE =
             "com.estebancoloradogonzalez.sonus.service.playback.action.TOGGLE_PLAY_PAUSE"
         const val ACTION_SKIP_TO_NEXT = "com.estebancoloradogonzalez.sonus.service.playback.action.SKIP_TO_NEXT"

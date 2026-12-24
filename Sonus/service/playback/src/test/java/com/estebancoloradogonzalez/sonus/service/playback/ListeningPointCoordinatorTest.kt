@@ -4,6 +4,7 @@ import com.estebancoloradogonzalez.sonus.core.domain.model.ContentType.MUSIC
 import com.estebancoloradogonzalez.sonus.core.domain.model.ContentType.PODCAST
 import com.estebancoloradogonzalez.sonus.core.domain.model.ContentType.UNKNOWN
 import com.estebancoloradogonzalez.sonus.core.domain.model.RepeatMode
+import com.estebancoloradogonzalez.sonus.core.domain.model.ResumeStatus
 import com.estebancoloradogonzalez.sonus.core.domain.model.SkipDirection.NEXT
 import com.estebancoloradogonzalez.sonus.core.domain.model.SkipDirection.PREVIOUS
 import com.estebancoloradogonzalez.sonus.service.playback.FakeActivePlaybackDao.Companion.trackId
@@ -50,18 +51,52 @@ class ListeningPointCoordinatorTest {
     @Nested
     inner class Periodically {
         @Test
-        fun `saves only the listening point when the podcast sounds for ten seconds`() =
+        fun `saves the session and the same listening point when the podcast sounds for ten seconds`() =
             runTest {
                 // Arrange
                 val player = podcastAt(2_410_000)
-                val sessionMs = player.repository.positionMs
 
                 // Act
                 soundFor(player, INTERVAL_MS + 1)
 
                 // Assert
                 assertThat(player.repository.markers).containsExactly(P, 2_410_000L)
-                assertThat(player.repository.positionMs).isEqualTo(sessionMs)
+                assertThat(player.repository.positionMs).isEqualTo(2_410_000L)
+                assertThat(player.repository.resumeStatus).isEqualTo(ResumeStatus.PAUSED)
+            }
+
+        @Test
+        fun `saves the session every ten seconds when a track of any type sounds`() =
+            runTest {
+                // Arrange
+                val others = FakeActivePlaybackDao(listOf(MUSIC, UNKNOWN))
+                val players = List(2) { playerUnderTest(others, index = it, positionMs = 60_000) }
+                val writes = players.map { it.repository.writeCount }
+
+                // Act
+                players.forEach { soundFor(it, 3 * INTERVAL_MS + 5_000) }
+
+                // Assert
+                assertThat(players.map { it.repository.positionMs }.distinct()).containsExactly(60_000L)
+                assertThat(players.mapIndexed { index, player -> player.repository.writeCount - writes[index] })
+                    .containsExactly(3, 3)
+            }
+
+        @Test
+        fun `saves no session when it is paused or stopped`() =
+            runTest {
+                // Arrange
+                val players = List(2) { playerUnderTest(queue, index = 0, positionMs = 60_000) }
+                players.first().pause()
+                players.last().stops.stop()
+                val writes = players.map { it.repository.writeCount }
+
+                // Act
+                players.forEach { it.points.onSoundingChanged(isSounding = false) }
+                advanceTimeBy(6 * INTERVAL_MS)
+
+                // Assert
+                assertThat(players.map { it.repository.writeCount }).isEqualTo(writes)
             }
 
         @Test

@@ -22,7 +22,7 @@ class TrackEnqueueCoordinator(
     private val queueLock: Mutex,
 ) {
     /** Runs [load], which replaces the whole queue, in its turn: tracks added right after go to the new one (RN-09). */
-    suspend fun whileLoading(load: suspend () -> Unit) = queueLock.withLock { load() }
+    suspend fun <T> whileLoading(load: suspend () -> T): T = queueLock.withLock { load() }
 
     /** Adds a track, in the order requested. Without a session nothing changes, not even the saved queue. */
     suspend fun enqueue(command: PlayerCommand.Enqueue): OperationResult<Unit> =

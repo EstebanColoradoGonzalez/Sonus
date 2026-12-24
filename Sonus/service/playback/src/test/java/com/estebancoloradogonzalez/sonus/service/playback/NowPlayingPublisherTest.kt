@@ -6,6 +6,7 @@ import com.estebancoloradogonzalez.sonus.core.domain.model.PlaybackStatus
 import com.estebancoloradogonzalez.sonus.core.domain.model.RepeatMode
 import com.estebancoloradogonzalez.sonus.core.domain.model.SkipDirection.NEXT
 import com.estebancoloradogonzalez.sonus.core.domain.model.ToggleAction
+import com.estebancoloradogonzalez.sonus.service.playback.FakeActivePlaybackDao.Companion.queueItemId
 import com.estebancoloradogonzalez.sonus.service.playback.FakeActivePlaybackDao.Companion.trackId
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -56,6 +57,45 @@ class NowPlayingPublisherTest {
             scope,
         )
     }
+
+    @Test
+    fun `shows the restored session paused when its file is still being checked`() =
+        runTest {
+            // Arrange
+            val closed = playerUnderTest(queue, index = 1)
+            closed.repository.persistCurrentTrack(queueItemId(1), positionMs = 74_000)
+            val player = reopenedPlayer(queue, closed.repository)
+            val publisher = publisherOf(player)
+            bus.awaitRestoration()
+
+            // Act
+            player.restores.restore(isWanted = { publisher.isRestorationAwaited })
+            publisher.publish()
+
+            // Assert
+            assertThat(player.skips.isRestoring).isTrue()
+            assertThat(bus.state.value.status).isEqualTo(PlaybackStatus.PAUSED)
+            assertThat(bus.state.value.positionMs).isEqualTo(74_000)
+            assertThat(bus.state.value.isRestoring).isFalse()
+        }
+
+    @Test
+    fun `tells that the track is being prepared when the restored session is asked to sound`() =
+        runTest {
+            // Arrange
+            val closed = playerUnderTest(queue, index = 1)
+            closed.repository.persistCurrentTrack(queueItemId(1), positionMs = 74_000)
+            val player = reopenedPlayer(queue, closed.repository)
+            val publisher = publisherOf(player)
+            player.restores.restore(isWanted = { true })
+
+            // Act
+            player.skips.onPlayRequestChanged(isRequested = true)
+            val status = publisher.status
+
+            // Assert
+            assertThat(status).isEqualTo(PlaybackStatus.PREPARING)
+        }
 
     @Test
     fun `tells that another app has interrupted the track when it waits for it`() =

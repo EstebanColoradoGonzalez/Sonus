@@ -5,6 +5,7 @@ import com.estebancoloradogonzalez.sonus.core.domain.model.QueueInsertion
 import com.estebancoloradogonzalez.sonus.core.domain.model.QueueOrder
 import com.estebancoloradogonzalez.sonus.core.domain.model.RepeatMode
 import com.estebancoloradogonzalez.sonus.core.domain.model.ResumeMarker
+import com.estebancoloradogonzalez.sonus.core.domain.model.SavedSession
 import com.estebancoloradogonzalez.sonus.core.domain.model.SkipOrigin
 import com.estebancoloradogonzalez.sonus.core.domain.model.SkipResolution
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackAvailability
@@ -14,8 +15,8 @@ import kotlinx.coroutines.sync.withLock
 
 /**
  * Single place where the engine writes the durable session (blueprint §3 C-02, [RF-14]): the cut of a
- * pause, a seek or a stop, the current track after any change, the end of the queue, the repeat mode, shuffle and
- * every track added to the queue, removed from it or moved within it.
+ * pause, a seek or a stop, where it is while it sounds, the current track after any change, the end of the
+ * queue, the repeat mode, shuffle and every track added to the queue, removed from it or moved within it.
  * Every surface (C1 and C3) funnels here. Resolves queue positions to their `QueueItem` and whether the
  * track is a `PODCAST`, the only type with a listening point, then delegates the transactional write to the
  * [SessionRepository] port.
@@ -57,6 +58,25 @@ class SessionPersistenceCoordinator(
         writeLock.withQueue(loadedQueue) { queue ->
             loadedQueue.markerFor(cut, queue)?.let { sessionRepository.saveListeningPoint(it) }
         }
+
+    /**
+     * Saves that the track at [index] is at [positionMs], and its listening point when it is a `PODCAST` that is at
+     * [cut] (US-030 RN-01). A no-op when the track left the library.
+     */
+    suspend fun persistPosition(
+        index: Int,
+        positionMs: Long,
+        cut: TrackCut?,
+    ) = writeLock.withQueue(loadedQueue) { queue ->
+        val item = queue.getOrNull(index) ?: return@withQueue
+        sessionRepository.persistCurrentTrack(item.queueItemId, positionMs, loadedQueue.markerFor(cut, queue))
+    }
+
+    /** Saves that the closed session is asked to sound again (US-030 RN-03). */
+    suspend fun persistOpened() = writeLock.withLock { sessionRepository.persistOpened() }
+
+    /** What is saved, after the writes already requested; `null` when there is nothing or it cannot be read. */
+    suspend fun savedSession(): SavedSession? = writeLock.withLock { sessionRepository.savedSession() }
 
     /** Forgets the listening point of [trackId], heard to its end, after any other write already requested. */
     suspend fun clearListeningPoint(trackId: Long) =

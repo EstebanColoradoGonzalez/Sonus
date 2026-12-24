@@ -99,7 +99,20 @@ class SonusPlayer(
             ToggleAction.PLAY -> playFromScreen()
             ToggleAction.NONE -> Unit
         }
+        if (skips.isNavigating) {
+            // The engine may have nothing to tell: only what happens once it settles has changed.
+            publisher.publish()
+        }
     }
+
+    /** Takes up the saved session again (`TRG-ENV-05`), without playing it, and publishes it. */
+    suspend fun restoreSession(): OperationResult<Unit> =
+        coordinators.restores.restore(isWanted = { publisher.isRestorationAwaited }).also { result ->
+            when (result) {
+                is OperationResult.Success -> if (player.mediaItemCount > 0) publisher.publish()
+                is OperationResult.Failure -> Unit
+            }
+        }
 
     private fun playFromScreen() {
         player.play()

@@ -125,6 +125,9 @@ interface QueueDao {
         )
     }
 
+    @Query("SELECT * FROM queue_item WHERE id = :id")
+    suspend fun findById(id: Long): QueueItem?
+
     @Query("DELETE FROM queue_item WHERE id = :id")
     suspend fun delete(id: Long): Int
 

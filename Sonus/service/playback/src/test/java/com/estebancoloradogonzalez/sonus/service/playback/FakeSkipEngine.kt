@@ -68,6 +68,16 @@ class FakeSkipEngine(
     var sought: List<Long> = emptyList()
         private set
 
+    override fun load(
+        uris: List<String>,
+        index: Int,
+    ) {
+        itemCount = uris.size
+        moveTo(index, positionMs = 0)
+        isIdle = true
+        isReady = false
+    }
+
     override fun silence() {
         isSilent = true
     }

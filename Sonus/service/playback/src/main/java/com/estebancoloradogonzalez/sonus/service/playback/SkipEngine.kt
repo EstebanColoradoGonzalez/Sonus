@@ -60,6 +60,12 @@ interface SkipEngine {
     val order: QueueOrder
         get() = shuffledOrder ?: QueueOrder.sequential(itemCount)
 
+    /** Takes the tracks at [uris] as its queue, at the start of the one at [index], without opening any file. */
+    fun load(
+        uris: List<String>,
+        index: Int,
+    )
+
     /** Stops emitting sound without pausing, so the service keeps its foreground state. */
     fun silence()
 

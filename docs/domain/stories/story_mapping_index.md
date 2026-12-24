@@ -70,7 +70,7 @@ Las épicas siguen el orden cronológico de la relación del Oyente con su bibli
 - **[US-027]** Gestión activa del foco de audio (ducking / pausa) -> `./US-027-foco-audio/historia.md` | **Estado:** `Lista para Revisión`
 - **[US-028]** Corte de seguridad ante desconexión de la salida de audio -> `./US-028-desconexion-salida-audio/historia.md` | **Estado:** `Lista para Revisión`
 - **[US-029]** Tolerancia a fallos de pista con salto automático -> `./US-029-tolerancia-fallos-pista/historia.md` | **Estado:** `Lista para Revisión`
-- **[US-030]** Persistencia y restauración de sesión tras terminación forzada -> `./US-030_restauracion_sesion.md` | **Estado:** `Todo`
+- **[US-030]** Persistencia y restauración de sesión tras terminación forzada -> `./US-030-restauracion-sesion/historia.md` | **Estado:** `Lista para Revisión`
 
 ### [EPIC-06] Soberanía Informacional (Curación de la Biblioteca)
 

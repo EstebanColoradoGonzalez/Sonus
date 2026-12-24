@@ -5,6 +5,7 @@ import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.ActivePlayback
 import com.estebancoloradogonzalez.sonus.core.domain.model.ContentType
 import com.estebancoloradogonzalez.sonus.core.domain.model.QueueTrackView
 import com.estebancoloradogonzalez.sonus.core.domain.model.ResumeMarker
+import com.estebancoloradogonzalez.sonus.core.domain.model.SavedQueueTrack
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackAvailability
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackView
 import kotlinx.coroutines.flow.Flow
@@ -72,6 +73,20 @@ class FakeActivePlaybackDao(
                 availability = availabilityOf(trackAt(index)),
             )
         } + added.filter { it.trackId !in purgedTracks && it.queueItemId !in removedItems }
+
+    /** The tracks play in the order they are in. */
+    override suspend fun savedQueue(): List<SavedQueueTrack> =
+        activeQueue().mapIndexed { position, item ->
+            SavedQueueTrack(
+                queueItemId = item.queueItemId,
+                trackId = item.trackId,
+                uri = item.uri,
+                availability = item.availability,
+                playbackPosition = position,
+                durationMs = 3_600_000,
+                listeningPointMs = 0,
+            )
+        }
 
     private fun contentTypeOf(trackId: Long): ContentType? =
         contentTypes.getOrNull(trackId.toInt() - 1)

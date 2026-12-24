@@ -7,6 +7,7 @@ import com.estebancoloradogonzalez.sonus.core.domain.model.QueueTrackView
 import com.estebancoloradogonzalez.sonus.core.domain.model.RepeatMode
 import com.estebancoloradogonzalez.sonus.core.domain.model.ResumeMarker
 import com.estebancoloradogonzalez.sonus.core.domain.model.ResumeStatus
+import com.estebancoloradogonzalez.sonus.core.domain.model.SavedSession
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackAvailability
 import com.estebancoloradogonzalez.sonus.core.domain.port.SessionRepository
 import kotlinx.coroutines.delay
@@ -44,6 +45,39 @@ class FakeSessionRepository(
     /** `QueueItem` ids in the last original order saved, after adding or moving a track. */
     var originalOrder: List<Long>? = null
 
+    /** Reading the session fails. */
+    var cannotBeRead: Boolean = false
+
+    /** How long reading the session takes. */
+    var readingMs: Long = 0
+
+    /** What was saved, or `null` when nothing was played yet or it [cannotBeRead]. */
+    override suspend fun savedSession(): SavedSession? {
+        delay(readingMs)
+        val status = resumeStatus
+        if (cannotBeRead || status == null) {
+            return null
+        }
+        val tracks =
+            queue?.savedQueue().orEmpty().map { track ->
+                val place = playbackOrder?.indexOf(track.queueItemId) ?: track.playbackPosition
+                track.copy(playbackPosition = place, listeningPointMs = markers[track.trackId] ?: 0L)
+            }
+        return SavedSession(
+            tracks = tracks,
+            currentQueueItemId = currentQueueItemId,
+            positionMs = positionMs,
+            repeatMode = repeatMode ?: RepeatMode.OFF,
+            shuffleEnabled = isShuffled ?: false,
+            resumeStatus = status,
+        )
+    }
+
+    override suspend fun persistOpened() {
+        writeCount++
+        resumeStatus = ResumeStatus.PAUSED
+    }
+
     override suspend fun resumePositionMsFor(trackId: Long): Long = markers[trackId] ?: 0L
 
     override suspend fun saveListeningPoint(marker: ResumeMarker) {
@@ -76,6 +110,7 @@ class FakeSessionRepository(
         save(podcastMarker)
         currentQueueItemId = queueItemId
         this.positionMs = positionMs
+        resumeStatus = ResumeStatus.PAUSED
     }
 
     override suspend fun persistStopped(

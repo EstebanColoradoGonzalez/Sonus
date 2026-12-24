@@ -20,6 +20,8 @@ class ClosedSessionPlayer(
         when {
             // The session was closed with its queue (US-021 RN-08): a media button must not start an empty player.
             mediaItemCount == 0 -> Unit
+            // The audio is claimed only once, when the restored track is ready (US-030).
+            skips.isRestoring -> skips.onPlayRequestChanged(isRequested = true)
             skips.closure.isOpen -> super.play()
             skips.isNavigating -> skips.onPlayRequestChanged(isRequested = true)
             else -> stops.resume()

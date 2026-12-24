@@ -48,6 +48,10 @@ interface PlaybackStateDao {
         resumeStatus: ResumeStatus,
     )
 
+    /** Saves how the session is taken up again (US-030 RN-03), leaving the rest untouched. */
+    @Query("UPDATE playback_state SET resumeStatus = :resumeStatus WHERE id = 1")
+    suspend fun updateResumeStatus(resumeStatus: ResumeStatus)
+
     /** Saves the repeat mode (`TRG-PLAY-07`, US-018 RN-10), leaving the session untouched. */
     @Query("UPDATE playback_state SET repeatMode = :repeatMode WHERE id = 1")
     suspend fun updateRepeatMode(repeatMode: RepeatMode)
