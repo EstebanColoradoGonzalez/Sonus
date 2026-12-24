@@ -1,0 +1,62 @@
+PROTOTIPO: propuesta pendiente de validación con diseño
+
+HU #035: Remover una pista de una playlist
+Plataforma: móvil
+
+1. MENÚ DE UNA PISTA, dentro de una playlist
+
+|  ‹ Volver   Para correr                  |
+|  [ Reproducir en aleatorio ]             |
+|  Matador                            [ ⋮ ]|
+|  Los Fabulosos C… +----------------------+
+|  Lamento Bolivia… | Reproducir a         |
+|  Enanitos Verdes  |   continuación       |
+|                   | Añadir al final de   |
+|                   |   la cola            |
+|                   | Añadir a playlist    |
+|                   | Editar información   |
+|                   | Quitar de la playlist|
+|                   +----------------------+
+
+2. PISTA "NO REPRODUCIBLE", dentro de una playlist
+
+|  Demo ensayo        No reproducible [ ⋮ ]|
+|  Sin artista · S… +----------------------+
+|                   | Quitar de la playlist|
+|                   +----------------------+
+
+3. PISTA QUITADA
+
++------------------------------------------+
+|  ‹ Volver   Para correr                  |
+|  [ Reproducir en aleatorio ]             |
+|  Lamento Boliviano                  [ ⋮ ]|
+|  Enanitos Verdes · Big Bang              |
+|  Demo ensayo        No reproducible [ ⋮ ]|
+|  Sin artista · Sin álbum                 |
+|  +------------------------------------+  |
+|  | Quitada de «Para correr»           |  |
+|  +------------------------------------+  |
++------------------------------------------+
+
+4. SE QUITÓ LA ÚLTIMA PISTA
+
++------------------------------------------+
+|  ‹ Volver   Para correr                  |
+|                                          |
+|     Esta playlist no tiene pistas.       |
+|     Añádelas desde el menú «⋮» de        |
+|     cada pista.                          |
+|  +------------------------------------+  |
+|  | Quitada de «Para correr»           |  |
+|  +------------------------------------+  |
++------------------------------------------+
+
+5. NO SE PUDO GUARDAR: la pista sigue en su lugar
+
+|  Matador                            [ ⋮ ]|
+|  Los Fabulosos Cadillacs · Vasos Vacíos  |
+|  +------------------------------------+  |
+|  | No se pudo quitar la pista.        |  |
+|  | Inténtalo de nuevo                 |  |
+|  +------------------------------------+  |

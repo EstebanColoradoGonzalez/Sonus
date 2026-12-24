@@ -39,6 +39,16 @@ interface PlaylistRepository {
         updatedAtMs: Long,
     ): OperationResult<Int>
 
+    /**
+     * Takes the track out of the playlist and tells whether it was there. The other tracks keep their order, and
+     * nothing changes when it fails (US-035 Scenario 8).
+     */
+    suspend fun removeTrack(
+        playlistId: PlaylistId,
+        trackId: TrackId,
+        updatedAtMs: Long,
+    ): OperationResult<Boolean>
+
     /** How many playlists have a visible track of that source folder (US-034 Scenario 15). */
     suspend fun countWithTracksUnder(folderId: FolderId): Int
 }

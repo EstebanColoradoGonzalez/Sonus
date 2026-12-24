@@ -31,6 +31,12 @@ sealed interface LibraryUiEvent {
     /** Nothing was added: the playlist already had the track (US-034 Scenario 2). */
     data class TrackAlreadyInPlaylist(val playlistName: String) : LibraryUiEvent
 
+    /** The track is no longer in the playlist (US-035 Scenario 1). */
+    data class TrackRemovedFromPlaylist(val playlistName: String) : LibraryUiEvent
+
+    /** The track is still in its playlist: the change could not be saved (US-035 Scenario 8). */
+    data object TrackNotRemoved : LibraryUiEvent
+
     /** The list must show the [playlist], as soon as it has it as it was saved. */
     sealed interface PlaylistSaved : LibraryUiEvent {
         val playlist: PlaylistView
@@ -58,6 +64,9 @@ internal fun LibraryUiEvent.message(context: Context): String? =
         is LibraryUiEvent.TrackAddedToPlaylist -> context.getString(R.string.library_added_to_playlist, playlistName)
         is LibraryUiEvent.TrackAlreadyInPlaylist ->
             context.getString(R.string.library_already_in_playlist, playlistName)
+        is LibraryUiEvent.TrackRemovedFromPlaylist ->
+            context.getString(R.string.library_removed_from_playlist, playlistName)
+        LibraryUiEvent.TrackNotRemoved -> context.getString(R.string.library_remove_from_playlist_error)
         is LibraryUiEvent.PlaylistCreated -> context.getString(R.string.library_playlist_created)
         is LibraryUiEvent.PlaylistRenamed -> context.getString(R.string.library_playlist_renamed)
     }

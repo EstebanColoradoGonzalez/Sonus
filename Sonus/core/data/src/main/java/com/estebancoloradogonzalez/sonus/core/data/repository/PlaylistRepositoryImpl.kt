@@ -73,6 +73,20 @@ class PlaylistRepositoryImpl
                 }
             }
 
+        /** The track may be of any availability, or no longer exist (US-035 RN-02, RN-08). */
+        override suspend fun removeTrack(
+            playlistId: PlaylistId,
+            trackId: TrackId,
+            updatedAtMs: Long,
+        ): OperationResult<Boolean> =
+            inTransaction {
+                val isRemoved = dao.deleteTrack(playlistId, trackId) > 0
+                if (isRemoved) {
+                    dao.updateDate(playlistId, updatedAtMs)
+                }
+                OperationResult.Success(isRemoved)
+            }
+
         override suspend fun countWithTracksUnder(folderId: FolderId): Int = dao.countBySourceFolder(folderId)
 
         /** The date only changes with the tracks. */

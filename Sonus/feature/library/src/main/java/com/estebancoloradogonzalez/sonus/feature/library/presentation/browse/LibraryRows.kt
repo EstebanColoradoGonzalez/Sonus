@@ -30,12 +30,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.estebancoloradogonzalez.sonus.core.domain.model.AlbumView
 import com.estebancoloradogonzalez.sonus.core.domain.model.ArtistView
-import com.estebancoloradogonzalez.sonus.core.domain.model.EnqueueMode
 import com.estebancoloradogonzalez.sonus.core.domain.model.GenreView
-import com.estebancoloradogonzalez.sonus.core.domain.model.PlaybackSource
-import com.estebancoloradogonzalez.sonus.core.domain.model.TrackAvailability
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackSort
-import com.estebancoloradogonzalez.sonus.core.domain.model.TrackView
 import com.estebancoloradogonzalez.sonus.feature.library.R
 
 /** Free-text search field of the library screen (US-011). A trailing clear button appears when the
@@ -114,18 +110,17 @@ private fun TrackSort.labelRes(): Int =
 
 /**
  * Renders the current navigation level as a virtualized list (US-010). Called from `LibraryScreen`.
- * When browsing inside an album or a playlist ([playbackSource] non-null), tapping a track starts playback from
+ * When browsing inside an album or a playlist ([node]), tapping a track starts playback from
  * that context (US-013 Scenario 1, US-034 Scenario 10); in the flat/search track lists rows are not playable in
  * Slice A. Every list of tracks lets add them to the queue (US-020 Scenario 4) or to a playlist (US-034 Scenario 1)
- * and correct them (US-031 RN-01).
+ * and correct them (US-031 RN-01), and the one of a playlist, take them out of it (US-035 Scenario 5).
  */
 @Composable
 internal fun ContentList(
     content: LibraryContent,
     onCommand: (LibraryCommand) -> Unit,
-    onAddToPlaylist: (Long) -> Unit,
-    onEditTrack: (Long) -> Unit,
-    playbackSource: PlaybackSource?,
+    trackActions: TrackActions,
+    node: LibraryNode,
 ) {
     LazyColumn(modifier = Modifier.fillMaxSize()) {
         when (content) {
@@ -148,16 +143,7 @@ internal fun ContentList(
             is LibraryContent.Playlists -> Unit
             is LibraryContent.TrackList ->
                 items(content.items, key = { it.id }) { track ->
-                    TrackRow(
-                        track = track,
-                        onPlay =
-                            playbackSource?.let { source ->
-                                { onCommand(LibraryCommand.PlayTrack(track.id, source)) }
-                            },
-                        onEnqueue = { mode -> onCommand(LibraryCommand.Enqueue(track.id, mode)) },
-                        onAddToPlaylist = { onAddToPlaylist(track.id) },
-                        onEdit = { onEditTrack(track.id) },
-                    )
+                    TrackRow(track, node, onCommand, trackActions)
                     HorizontalDivider()
                 }
         }
@@ -208,48 +194,6 @@ private fun AlbumRow(
         headlineContent = { Text(text = album.name.orLabel(R.string.library_no_album)) },
         supportingContent = { Text(text = album.artistName.orLabel(R.string.library_no_artist)) },
         trailingContent = { Text(text = stringResource(R.string.library_item_count, album.trackCount) + "  ›") },
-    )
-}
-
-@Composable
-private fun TrackRow(
-    track: TrackView,
-    onPlay: (() -> Unit)?,
-    onEnqueue: (EnqueueMode) -> Unit,
-    onAddToPlaylist: () -> Unit,
-    onEdit: () -> Unit,
-) {
-    val title = track.title.orLabel(R.string.library_no_title)
-    val playable = onPlay != null && track.availability == TrackAvailability.AVAILABLE
-    ListItem(
-        modifier =
-            if (playable) {
-                Modifier
-                    .fillMaxWidth()
-                    .clickable(onClick = onPlay!!)
-            } else {
-                Modifier.fillMaxWidth()
-            },
-        headlineContent = { Text(text = title) },
-        supportingContent = {
-            Text(
-                text =
-                    track.artistName.orLabel(R.string.library_no_artist) + " · " +
-                        track.albumName.orLabel(R.string.library_no_album),
-            )
-        },
-        trailingContent = {
-            when (track.availability) {
-                TrackAvailability.AVAILABLE -> TrackOptionsMenu(title, onEnqueue, onAddToPlaylist, onEdit)
-                TrackAvailability.UNSUPPORTED ->
-                    Text(
-                        text = stringResource(R.string.library_track_unsupported),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                TrackAvailability.MISSING -> Unit
-            }
-        },
     )
 }
 

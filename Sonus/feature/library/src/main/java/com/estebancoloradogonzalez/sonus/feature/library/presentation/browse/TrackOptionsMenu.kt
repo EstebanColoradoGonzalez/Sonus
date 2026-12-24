@@ -13,19 +13,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import com.estebancoloradogonzalez.sonus.core.domain.model.EnqueueMode
 import com.estebancoloradogonzalez.sonus.feature.library.R
 
-/**
- * Button of a track, named [title], that opens the ways to add it to the queue (US-020) or to a playlist (US-034), and
- * its editor (US-031).
- */
+/** Button of a track, named [title], that opens its [options]. */
 @Composable
 internal fun TrackOptionsMenu(
     title: String,
-    onEnqueue: (EnqueueMode) -> Unit,
-    onAddToPlaylist: () -> Unit,
-    onEdit: () -> Unit,
+    options: List<TrackOption>,
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box {
@@ -36,35 +30,15 @@ internal fun TrackOptionsMenu(
             )
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            EnqueueMode.entries.forEach { mode ->
+            options.forEach { option ->
                 DropdownMenuItem(
-                    text = { Text(text = stringResource(mode.labelRes())) },
+                    text = { Text(text = stringResource(option.labelRes)) },
                     onClick = {
                         expanded = false
-                        onEnqueue(mode)
+                        option.onSelect()
                     },
                 )
             }
-            DropdownMenuItem(
-                text = { Text(text = stringResource(R.string.library_add_to_playlist)) },
-                onClick = {
-                    expanded = false
-                    onAddToPlaylist()
-                },
-            )
-            DropdownMenuItem(
-                text = { Text(text = stringResource(R.string.library_edit_track)) },
-                onClick = {
-                    expanded = false
-                    onEdit()
-                },
-            )
         }
     }
 }
-
-private fun EnqueueMode.labelRes(): Int =
-    when (this) {
-        EnqueueMode.PLAY_NEXT -> R.string.library_play_next
-        EnqueueMode.APPEND -> R.string.library_add_to_queue
-    }

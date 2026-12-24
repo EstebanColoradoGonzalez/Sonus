@@ -37,10 +37,9 @@ import com.estebancoloradogonzalez.sonus.feature.library.presentation.playlist.A
 import com.estebancoloradogonzalez.sonus.feature.library.presentation.playlist.CreatePlaylistCommand
 import com.estebancoloradogonzalez.sonus.feature.library.presentation.playlist.CreatePlaylistViewModel
 import com.estebancoloradogonzalez.sonus.feature.library.presentation.playlist.PlaylistDialogs
+import com.estebancoloradogonzalez.sonus.feature.library.presentation.playlist.RemoveFromPlaylistViewModel
 import com.estebancoloradogonzalez.sonus.feature.library.presentation.playlist.RenamePlaylistCommand
 import com.estebancoloradogonzalez.sonus.feature.library.presentation.playlist.RenamePlaylistViewModel
-import kotlinx.coroutines.flow.merge
-import kotlinx.coroutines.flow.onEach
 
 /**
  * Library navigation screen (US-010, `TRG-NAV-01`). Presents the taxonomic dimensions as tabs
@@ -51,7 +50,7 @@ import kotlinx.coroutines.flow.onEach
  * surfaces a non-blocking snackbar (Scenario 9). An album can also be played shuffled (US-019). Adding a
  * track to the queue stays here and shows a notice, which replaces the previous one (US-020). The playlists
  * have their own tab, where they are created (US-032), renamed (US-033) and opened, and any track can be added to
- * them (US-034). The system
+ * them (US-034) and taken out of them (US-035). The system
  * back button navigates up the hierarchy before leaving. The list rows and their label helpers live in
  * `LibraryRows.kt`.
  */
@@ -66,16 +65,18 @@ fun LibraryScreen(
     val createPlaylistViewModel: CreatePlaylistViewModel = hiltViewModel()
     val renamePlaylistViewModel: RenamePlaylistViewModel = hiltViewModel()
     val addToPlaylistViewModel: AddToPlaylistViewModel = hiltViewModel()
+    val removeFromPlaylistViewModel: RemoveFromPlaylistViewModel = hiltViewModel()
     val uiState by viewModel.uiState.collectAsState()
     var savedPlaylist by rememberSaveable(stateSaver = PLAYLIST_SAVER) { mutableStateOf(null) }
     val snackbarHostState = remember { SnackbarHostState() }
     val events =
-        remember(viewModel, createPlaylistViewModel, renamePlaylistViewModel, addToPlaylistViewModel) {
-            // A playlist created to add a track to it ends that too, so both dialogs close (US-034 Scenario 3).
-            val created =
-                createPlaylistViewModel.events.onEach { addToPlaylistViewModel.onCommand(AddToPlaylistCommand.Close) }
-            merge(viewModel.events, created, renamePlaylistViewModel.events, addToPlaylistViewModel.events)
-        }
+        rememberLibraryEvents(
+            viewModel,
+            createPlaylistViewModel,
+            renamePlaylistViewModel,
+            addToPlaylistViewModel,
+            removeFromPlaylistViewModel,
+        )
 
     LibraryEventsEffect(events, snackbarHostState, onNavigateToPlayer, onPlaylistSaved = { savedPlaylist = it })
 
@@ -89,8 +90,12 @@ fun LibraryScreen(
         modifier = modifier,
         onCommand = viewModel::onCommand,
         onNavigateToSourceFolders = onNavigateToSourceFolders,
-        onEditTrack = onEditTrack,
-        onAddToPlaylist = { addToPlaylistViewModel.onCommand(AddToPlaylistCommand.Open(it)) },
+        trackActions =
+            TrackActions(
+                onAddToPlaylist = { addToPlaylistViewModel.onCommand(AddToPlaylistCommand.Open(it)) },
+                onEdit = onEditTrack,
+                onRemoveFromPlaylist = removeFromPlaylistViewModel::onRemove,
+            ),
         onNewPlaylist = { createPlaylistViewModel.onCommand(CreatePlaylistCommand.Open()) },
         playlistList = { content ->
             PlaylistList(
@@ -114,8 +119,7 @@ private fun LibraryScaffold(
     snackbarHostState: SnackbarHostState,
     onCommand: (LibraryCommand) -> Unit,
     onNavigateToSourceFolders: () -> Unit,
-    onEditTrack: (Long) -> Unit,
-    onAddToPlaylist: (Long) -> Unit,
+    trackActions: TrackActions,
     onNewPlaylist: () -> Unit,
     playlistList: @Composable (LibraryContent.Playlists) -> Unit,
     modifier: Modifier = Modifier,
@@ -167,7 +171,7 @@ private fun LibraryScaffold(
                     Text(text = stringResource(R.string.library_new_playlist))
                 }
             }
-            LibraryBody(uiState, onCommand, onAddToPlaylist, onEditTrack, playlistList)
+            LibraryBody(uiState, onCommand, trackActions, playlistList)
         }
     }
 }
@@ -216,8 +220,7 @@ private fun Breadcrumb(
 private fun LibraryBody(
     uiState: LibraryUiState,
     onCommand: (LibraryCommand) -> Unit,
-    onAddToPlaylist: (Long) -> Unit,
-    onEditTrack: (Long) -> Unit,
+    trackActions: TrackActions,
     playlistList: @Composable (LibraryContent.Playlists) -> Unit,
 ) {
     val content = uiState.content
@@ -229,9 +232,8 @@ private fun LibraryBody(
             ContentList(
                 content = content,
                 onCommand = onCommand,
-                onAddToPlaylist = onAddToPlaylist,
-                onEditTrack = onEditTrack,
-                playbackSource = uiState.currentNode.playbackSource,
+                trackActions = trackActions,
+                node = uiState.currentNode,
             )
     }
 }

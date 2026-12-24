@@ -201,6 +201,47 @@ class PlaylistRepositoryImplTest {
                 .containsExactly(OperationResult.Failure(DomainError.StorageIo))
         }
 
+    @Test
+    fun `removes the track and changes the date when the playlist has it`() =
+        runTest {
+            // Arrange (US-035 QA-01)
+            coEvery { dao.deleteTrack(PLAYLIST, TRACK) } returns 1
+
+            // Act
+            val result = repository.removeTrack(PLAYLIST, TRACK, updatedAtMs = 9)
+
+            // Assert
+            assertThat(result).isEqualTo(OperationResult.Success(true))
+            coVerify(exactly = 1) { dao.updateDate(PLAYLIST, 9) }
+        }
+
+    @Test
+    fun `removes none and keeps the date when the playlist does not have the track`() =
+        runTest {
+            // Arrange (US-035 QA-11)
+            coEvery { dao.deleteTrack(PLAYLIST, TRACK) } returns 0
+
+            // Act
+            val result = repository.removeTrack(PLAYLIST, TRACK, updatedAtMs = 9)
+
+            // Assert
+            assertThat(result).isEqualTo(OperationResult.Success(false))
+            coVerify(exactly = 0) { dao.updateDate(any(), any()) }
+        }
+
+    @Test
+    fun `returns StorageIo when the track cannot be removed`() =
+        runTest {
+            // Arrange (US-035 QA-08)
+            coEvery { dao.deleteTrack(any(), any()) } throws SQLiteException()
+
+            // Act
+            val result = repository.removeTrack(PLAYLIST, TRACK, updatedAtMs = 9)
+
+            // Assert
+            assertThat(result).isEqualTo(OperationResult.Failure(DomainError.StorageIo))
+        }
+
     private companion object {
         const val ROOM_TRANSACTIONS = "androidx.room.RoomDatabaseKt"
         const val PLAYLIST = 7L

@@ -40,13 +40,20 @@ interface PlaylistDao {
     @Query("SELECT EXISTS(SELECT 1 FROM playlist WHERE id = :id)")
     suspend fun exists(id: Long): Boolean
 
-    /** Place after the last track. There may be gaps before it (US-034 Scenario 14). */
+    /** Place after the last track. There may be gaps before it (US-034 Scenario 14, US-035 RN-05). */
     @Query("SELECT COALESCE(MAX(position) + 1, 0) FROM playlist_track WHERE playlistId = :playlistId")
     suspend fun nextPosition(playlistId: Long): Int
 
     /** Returns -1, changing nothing, when the playlist already has the track (US-034 RN-04). */
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertTrack(place: PlaylistTrackCrossRef): Long
+
+    /** Returns how many tracks were taken out: none when the playlist does not have it (US-035 RN-07). */
+    @Query("DELETE FROM playlist_track WHERE playlistId = :playlistId AND trackId = :trackId")
+    suspend fun deleteTrack(
+        playlistId: Long,
+        trackId: Long,
+    ): Int
 
     @Query("UPDATE playlist SET updatedAtMs = :updatedAtMs WHERE id = :id")
     suspend fun updateDate(

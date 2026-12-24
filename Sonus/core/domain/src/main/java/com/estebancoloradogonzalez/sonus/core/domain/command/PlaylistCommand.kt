@@ -25,4 +25,10 @@ sealed interface PlaylistCommand {
         val playlistId: PlaylistId,
         val trackIds: List<TrackId>,
     ) : PlaylistCommand
+
+    /** Takes a track out of a playlist, and only out of it (`TRG-PLST-04`, US-035 RN-01). */
+    data class RemoveTrack(
+        val playlistId: PlaylistId,
+        val trackId: TrackId,
+    ) : PlaylistCommand
 }

@@ -82,6 +82,9 @@
     <string name="library_added_to_playlist">Añadida a «%1$s»</string>
     <string name="library_already_in_playlist">Ya está en «%1$s»</string>
     <string name="add_to_playlist_error">No se pudo añadir la pista. Inténtalo de nuevo</string>
+    <string name="library_remove_from_playlist">Quitar de la playlist</string>
+    <string name="library_removed_from_playlist">Quitada de «%1$s»</string>
+    <string name="library_remove_from_playlist_error">No se pudo quitar la pista. Inténtalo de nuevo</string>
     <string name="library_new_playlist">Nueva playlist</string>
     <string name="library_playlist_created">Playlist creada</string>
     <string name="library_playlist_options">Opciones de %1$s</string>

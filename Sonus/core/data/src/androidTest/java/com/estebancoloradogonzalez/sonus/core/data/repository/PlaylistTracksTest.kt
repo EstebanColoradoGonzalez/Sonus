@@ -26,8 +26,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * The tracks of the playlists over an in-memory Room database (US-034): how they are added, seen, played and lost. The
- * library is the one of `qa.md`: A and B in the folder "Rock"; C and D in "Pop".
+ * The tracks of the playlists over an in-memory Room database (US-034, US-035): how they are added, seen, played,
+ * removed and lost. The library is the one of `qa.md`: A and B in the folder "Rock"; C and D in "Pop".
  */
 @RunWith(AndroidJUnit4::class)
 class PlaylistTracksTest {
@@ -80,6 +80,11 @@ class PlaylistTracksTest {
         title: String,
         playlistId: Long,
     ) = repository.addTracks(playlistId, listOf(ids.getValue(title)), updatedAtMs = 2)
+
+    private suspend fun remove(
+        title: String,
+        playlistId: Long,
+    ) = repository.removeTrack(playlistId, ids.getValue(title), updatedAtMs = 3)
 
     private suspend fun titles(
         playlistId: Long,
@@ -292,6 +297,160 @@ class PlaylistTracksTest {
 
             // Assert
             assertThat(titles(playlist)).containsExactly("C", "Z", "B").inOrder()
+        }
+
+    @Test
+    fun keepsTheOrderOfTheOthersWhenTheFirstTheMiddleOrTheLastIsRemoved() =
+        runTest {
+            // Arrange (US-035 QA-01)
+            val playlists = listOf("B", "A", "C").associateWith { playlistOf("A", "B", "C") }
+
+            // Act
+            val results = playlists.map { (title, playlist) -> remove(title, playlist) }
+
+            // Assert
+            assertThat(results.distinct()).containsExactly(OperationResult.Success(true))
+            assertThat(playlists.values.map { titles(it) })
+                .containsExactly(listOf("A", "C"), listOf("B", "C"), listOf("A", "B"))
+                .inOrder()
+            assertThat(counts()).containsExactly(2, 2, 2)
+        }
+
+    @Test
+    fun keepsThePlaylistWhenItsOnlyTrackIsRemoved() =
+        runTest {
+            // Arrange (US-035 QA-02)
+            val playlist = playlistOf("A")
+
+            // Act
+            remove("A", playlist)
+
+            // Assert
+            assertThat(titles(playlist)).isEmpty()
+            assertThat(counts()).containsExactly(0)
+        }
+
+    @Test
+    fun removesTheTrackWhenItCannotBePlayedOrWasNotFound() =
+        runTest {
+            // Arrange (US-035 QA-03, QA-12)
+            val playlist = playlistOf("A", "B", "C")
+            mark("A", TrackAvailability.UNSUPPORTED)
+            mark("B", TrackAvailability.MISSING)
+
+            // Act
+            val results = listOf("A", "B").map { remove(it, playlist) }
+            mark("B", TrackAvailability.AVAILABLE)
+
+            // Assert
+            assertThat(results.distinct()).containsExactly(OperationResult.Success(true))
+            assertThat(titles(playlist)).containsExactly("C")
+        }
+
+    @Test
+    fun keepsTheTrackInTheLibraryAndInOtherPlaylistsWhenItIsRemovedFromOne() =
+        runTest {
+            // Arrange (US-035 QA-06)
+            val playlist = playlistOf("A", "B", "C")
+            val other = playlistOf("D", "B")
+            val before = database.trackDao().findById(ids.getValue("B"))
+
+            // Act
+            remove("B", playlist)
+
+            // Assert
+            assertThat(titles(other)).containsExactly("D", "B").inOrder()
+            assertThat(database.trackDao().findById(ids.getValue("B"))).isEqualTo(before)
+        }
+
+    @Test
+    fun queuesOnlyTheTracksLeftWhenThePlaylistIsPlayedAgain() =
+        runTest {
+            // Arrange (US-035 QA-07)
+            val playlist = playlistOf("A", "B", "C")
+
+            // Act
+            remove("B", playlist)
+
+            // Assert
+            assertThat(queue(playlist).map { it.trackId })
+                .containsExactly(ids.getValue("A"), ids.getValue("C"))
+                .inOrder()
+        }
+
+    @Test
+    fun keepsTheTrackWhenItsRemovalCannotBeSaved() =
+        runTest {
+            // Arrange (US-035 QA-08) - the track can be taken out, but the date cannot be written
+            val playlist = playlistOf("A", "B", "C")
+            val block = "BEFORE UPDATE ON playlist BEGIN SELECT RAISE(ABORT, 'full'); END"
+            database.openHelper.writableDatabase.execSQL("CREATE TRIGGER block $block")
+
+            // Act
+            val failed = remove("B", playlist)
+            val afterFailure = titles(playlist)
+            database.openHelper.writableDatabase.execSQL("DROP TRIGGER block")
+            val retried = remove("B", playlist)
+
+            // Assert
+            assertThat(listOf(failed, retried))
+                .containsExactly(OperationResult.Failure(DomainError.StorageIo), OperationResult.Success(true))
+                .inOrder()
+            assertThat(afterFailure).containsExactly("A", "B", "C").inOrder()
+            assertThat(titles(playlist)).containsExactly("A", "C").inOrder()
+        }
+
+    @Test
+    fun keepsTheTrackOutWhenTheLibraryIsScanned() =
+        runTest {
+            // Arrange (US-035 QA-09)
+            val playlist = playlistOf("A", "B", "C")
+            remove("B", playlist)
+
+            // Act - every file is still there
+            database.trackDao().deleteWhereUriNotIn(listOf("A", "B", "C", "D").map { "content://doc/$it" })
+
+            // Assert
+            assertThat(titles(playlist)).containsExactly("A", "C").inOrder()
+        }
+
+    @Test
+    fun putsTheTrackAtTheEndWhenItIsAddedAfterRemovingIt() =
+        runTest {
+            // Arrange (US-035 QA-10)
+            val playlist = playlistOf("A", "B", "C")
+
+            // Act
+            remove("A", playlist)
+            val added = add("A", playlist)
+            val withA = titles(playlist)
+            remove("C", playlist)
+            add("D", playlist)
+
+            // Assert
+            assertThat(added).isEqualTo(OperationResult.Success(1))
+            assertThat(withA).containsExactly("B", "C", "A").inOrder()
+            assertThat(titles(playlist)).containsExactly("B", "A", "D").inOrder()
+        }
+
+    @Test
+    fun changesNothingWhenTheTrackIsNoLongerInThePlaylist() =
+        runTest {
+            // Arrange (US-035 QA-11) - B is removed twice, and a scan no longer finds the file of D
+            val playlist = playlistOf("A", "B", "C", "D")
+            database.trackDao().deleteWhereUriNotIn(listOf("A", "B", "C").map { "content://doc/$it" })
+
+            // Act
+            val results = listOf("B", "B", "D").map { remove(it, playlist) }
+
+            // Assert
+            assertThat(results)
+                .containsExactly(
+                    OperationResult.Success(true),
+                    OperationResult.Success(false),
+                    OperationResult.Success(false),
+                ).inOrder()
+            assertThat(titles(playlist)).containsExactly("A", "C").inOrder()
         }
 
     private companion object {

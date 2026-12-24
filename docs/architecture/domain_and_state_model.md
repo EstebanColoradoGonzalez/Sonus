@@ -128,7 +128,7 @@ data class Playlist(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,           // PK.
     val name: String,                                            // Obligatorio. Nombre definido por el Oyente. Editable. Máximo 100 caracteres visibles; se puede repetir.
     val createdAtMs: Long,                                       // Obligatorio. Fecha de creación (epoch ms UTC, dato operativo).
-    val updatedAtMs: Long                                        // Obligatorio. Última modificación estructural de la playlist (renombrar/reordenar/poblar).
+    val updatedAtMs: Long                                        // Obligatorio. Última modificación estructural de la playlist (renombrar/reordenar/poblar/quitar pistas).
 )
 
 // ==========================================
@@ -150,7 +150,7 @@ data class Playlist(
 data class PlaylistTrackCrossRef(
     val playlistId: Long,                                        // FK -> Playlist.
     val trackId: Long,                                           // FK -> Track.
-    val position: Int                                            // Obligatorio. Orden del track dentro de la playlist (>= 0, contiguo salvo tras una purga, ver [F-8]). Reordenar reescribe posiciones (ver §3, nota reordenamiento).
+    val position: Int                                            // Obligatorio. Orden del track dentro de la playlist (>= 0, contiguo salvo tras una purga o al quitar una pista, ver [F-8]). Reordenar reescribe posiciones (ver §3, nota reordenamiento).
 )
 
 // ==========================================
@@ -238,7 +238,7 @@ data class AppSettings(
 **Notas topológicas:**
 
 - **`[F-7]` Doble artista (pista vs. álbum):** `Track.artistId` es el **intérprete de la pista**; `Album.artistId` es el **artista del álbum**. En compilaciones o colaboraciones ("feat.") pueden diferir. Consecuencia para [RF-12]: "artista → álbumes" se resuelve por `Album.artistId` y "artista → pistas" por `Track.artistId`; la UI debe elegir la relación correcta según el contexto de navegación para no producir resultados aparentemente inconsistentes. **Limitación conocida:** hoy el Catálogo no lee el artista del álbum y usa el de la pista para los dos, también al editar ([RF-04]).
-- **`[F-8]` Reordenamiento y contigüidad:** Tanto `PlaylistTrackCrossRef.position` como los órdenes de `QueueItem` se mantienen **contiguos desde 0 y sin huecos**. Reordenar/insertar/eliminar reescribe las posiciones afectadas dentro de una única transacción. La unicidad `(playlistId, position)` y la de los órdenes de cola lo garantizan a nivel de esquema. **Excepción:** cuando una pista sale de la biblioteca, el `CASCADE` puede dejar huecos en las playlists que la tenían, como en la cola. No cambian el orden, y una pista nueva va después de la última posición (US-034).
+- **`[F-8]` Reordenamiento y contigüidad:** Tanto `PlaylistTrackCrossRef.position` como los órdenes de `QueueItem` se mantienen **contiguos desde 0 y sin huecos**. Reordenar/insertar/eliminar reescribe las posiciones afectadas dentro de una única transacción. La unicidad `(playlistId, position)` y la de los órdenes de cola lo garantizan a nivel de esquema. **Excepción:** cuando una pista sale de la biblioteca, el `CASCADE` puede dejar huecos en las playlists que la tenían, como en la cola. Quitar una pista de una playlist también deja un hueco (US-035). No cambian el orden, y una pista nueva va después de la última posición (US-034).
 - **`[F-3]` Reversibilidad del shuffle:** Al activar shuffle se recalcula `playbackPosition` preservando `originalPosition`: la pista actual queda primera y las demás después, al azar; al desactivarlo, `playbackPosition ← originalPosition`. La restauración tras OOM reconstruye la cola por `playbackPosition` y reposiciona el puntero con `currentQueueItemId`.
 - **Doble eje de organización (Equifinalidad, SDD §1.2):** El eje **objetivo** (`Artist`/`Album`/`Genre` → `Track`) coexiste con el eje **subjetivo** (`Playlist` N:M `Track`). Un mismo track pertenece simultáneamente a su clasificación por metadatos y a 0..N playlists — sin conflicto.
 - **Efimeridad vs. durabilidad:** `QueueItem` y `PlaybackState` son conceptualmente transitorios (SDD §3.2), pero se **persisten deliberadamente** como excepción controlada para cumplir la restauración de sesión ([RF-14]/[RNF-05]). Se reconstruyen/vacían al iniciar una nueva sesión. Mientras suena una pista, `PlaybackState` se guarda cada 10 s.

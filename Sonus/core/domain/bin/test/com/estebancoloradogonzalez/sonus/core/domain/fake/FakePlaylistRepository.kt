@@ -13,13 +13,15 @@ import kotlinx.coroutines.flow.update
 
 /**
  * In-memory [PlaylistRepository]. [result] is what creating a playlist returns, and [renameResult] what renaming it
- * does, and [addResult] what adding tracks does; [created], [renamed] and [added] are what was asked for.
+ * does, [addResult] what adding tracks does and [removeResult] what removing one does; [created], [renamed], [added]
+ * and [removed] are what was asked for.
  */
 class FakePlaylistRepository(
     playlists: List<PlaylistView> = emptyList(),
     private val result: OperationResult<PlaylistId> = OperationResult.Success(1),
     private val renameResult: OperationResult<Unit> = OperationResult.Success(Unit),
     private val addResult: OperationResult<Int> = OperationResult.Success(1),
+    private val removeResult: OperationResult<Boolean> = OperationResult.Success(true),
 ) : PlaylistRepository {
     private val stored = MutableStateFlow(playlists)
 
@@ -42,6 +44,11 @@ class FakePlaylistRepository(
 
     /** What was added to each playlist, and when. */
     val added: List<Pair<PlaylistCommand.AddTracks, Long>> = _added
+
+    private val _removed = mutableListOf<Pair<PlaylistCommand.RemoveTrack, Long>>()
+
+    /** What was removed from each playlist, and when. */
+    val removed: List<Pair<PlaylistCommand.RemoveTrack, Long>> = _removed
 
     /** Configurable count of playlists per folder id, consumed by [countWithTracksUnder]. */
     val playlistsUnder = mutableMapOf<FolderId, Int>()
@@ -84,6 +91,15 @@ class FakePlaylistRepository(
     ): OperationResult<Int> {
         _added += PlaylistCommand.AddTracks(playlistId, trackIds) to updatedAtMs
         return addResult
+    }
+
+    override suspend fun removeTrack(
+        playlistId: PlaylistId,
+        trackId: TrackId,
+        updatedAtMs: Long,
+    ): OperationResult<Boolean> {
+        _removed += PlaylistCommand.RemoveTrack(playlistId, trackId) to updatedAtMs
+        return removeResult
     }
 
     override suspend fun countWithTracksUnder(folderId: FolderId): Int = playlistsUnder[folderId] ?: 0

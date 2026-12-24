@@ -304,6 +304,7 @@ graph TB
     - `CreatePlaylistViewModel`: diálogo que crea una playlist (US-032). Está en `:feature:library`, donde se abre, porque un `:feature` no puede usar otro.
     - `RenamePlaylistViewModel`: diálogo que renombra una playlist (US-033), junto al anterior. Los dos comparten `PlaylistNameDialog`.
     - `AddToPlaylistViewModel`: diálogo que añade una pista a una playlist (US-034). Para crear una con la pista, `CreatePlaylistViewModel` se abre encima.
+    - `RemoveFromPlaylistViewModel`: quita una pista de la playlist abierta (US-035). No tiene diálogo ni estado, solo avisos.
     - `PlayerViewModel`: observa `NowPlayingState` y despacha comandos de transporte (mini-reproductor + pantalla completa) sobre `ObserveNowPlayingUseCase` + `PlaybackController`. Cada superficie tiene su instancia y ambas observan el mismo estado; `toMiniPlayerUiState` lo proyecta para la barra (US-023).
     - `MetadataEditorViewModel`, `SettingsViewModel`, `OnboardingViewModel`: uno por flujo funcional.
     - `UiState` (por pantalla) y `UiEvent`: `data class`/`sealed interface` inmutables; los eventos efímeros (errores, "pista omitida") viajan por `SharedFlow`/`Channel` para no re-emitirse en recomposición (contrato §1.2).
@@ -392,7 +393,7 @@ graph TB
 | **[RF-02]** Escaneo + extracción ID3 | `TRG-LIB-03` | `LibraryScanWorker` → `SafDataSource` + `Id3DataSource` | C-04 |
 | **[RF-03]** Sincronización determinista del Catálogo | `TRG-LIB-03/04` | `CatalogSynchronizer` (diff, altas, revisión de pistas marcadas, purga por fidelidad + huérfanos) | C-04 / C-03 |
 | **[RF-04]** Edición directa de metadatos | `TRG-META-01` | `EditTrackTagsUseCase` → `MetadataEditor` → `MetadataEditorImpl` → `TagWriterDataSource` | Dominio / Datos / C-04 |
-| **[RF-05]** Gestión de Playlists | `TRG-PLST-01…06`, `TRG-NAV-02` | `Create/Rename/RemoveTrack/Reorder/DeletePlaylistUseCase`, `AddTracksToPlaylistUseCase`, `ListPlaylistsUseCase` → `PlaylistRepository` → `PlaylistDao` | Dominio / C-03 |
+| **[RF-05]** Gestión de Playlists | `TRG-PLST-01…06`, `TRG-NAV-02` | `Create/Rename/Reorder/DeletePlaylistUseCase`, `AddTracksToPlaylistUseCase`, `RemoveTrackFromPlaylistUseCase`, `ListPlaylistsUseCase` → `PlaylistRepository` → `PlaylistDao` | Dominio / C-03 |
 | **[RF-06]** Eliminación física con confirmación | `TRG-FILE-01` | `DeleteFileUseCase` (guardia Invariante 5) → `FileSystemGateway`/`SafDataSource` + purga en cascada (Room) | Dominio / C-04 / C-03 |
 | **[RF-07]** Decodificación y emisión continua | `TRG-PLAY-01/02/03/04/05/06` | `SonusPlayer` (ExoPlayer) y `TrackSkipCoordinator`, hospedados en `PlaybackService` | C-02 |
 | **[RF-08]** Cola multimodal (seq/shuffle/repeat) | `TRG-PLAY-07/08`, `TRG-QUEUE-01/02/03` | `QueueManager` (doble orden [F-3], contigüidad [F-8]) + `SessionRepository` | C-02 / C-03 |

@@ -273,12 +273,12 @@ data class AddTracksToPlaylist(
 
 - **Estado / Efecto:** altas en `PlaylistTrackCrossRef` después de la última posición, en una sola transacción; `updatedAtMs` actualizado si se añadió alguna. No cambia la cola ni lo que suena.
 - **Evento emitido:** `OperationResult<Int>` (nº de pistas efectivamente añadidas; 0 si ya estaban) — `EntityNotFound` si la playlist o algún track no existe, o si el track está `MISSING`; `StorageIo` si no se puede guardar, sin añadir nada ni reintentar.
-- **Qué ve el Oyente (US-034):** añade las pistas de una en una, y solo desde las reproducibles: las `UNSUPPORTED` no tienen menú. Si la pista ya estaba, se le avisa. Si pasa a `UNSUPPORTED` con el diálogo abierto, se añade.
+- **Qué ve el Oyente (US-034):** añade las pistas de una en una, y solo desde las reproducibles: las `UNSUPPORTED` no tienen menú, salvo dentro de una playlist, donde solo sirve para quitarlas (`TRG-PLST-04`). Si la pista ya estaba, se le avisa. Si pasa a `UNSUPPORTED` con el diálogo abierto, se añade.
 
 #### `TRG-PLST-04`: Remover Pista de Playlist
 
 - **Tipo de Trigger (Entrada):** Comando C1 `PlaylistCommand.RemoveTrack`.
-- **Descripción:** Quita el vínculo pista↔playlist y **recompacta posiciones** para mantener contigüidad sin huecos ([F-8]). No afecta al `Track` ni al archivo.
+- **Descripción:** Quita el vínculo pista↔playlist. Las demás pistas conservan su orden y no se renumeran, así que puede quedar un hueco ([F-8]). No afecta al `Track`, al archivo, a las demás playlists, a la cola ni al punto de escucha.
 
 **Payload / Parámetros (Input):**
 
@@ -291,7 +291,9 @@ data class RemoveTrackFromPlaylist(
 
 **Respuesta / Salida (Output Esperado):**
 
-- **Evento emitido:** `OperationResult<Unit>` — idempotente (remover un vínculo inexistente es `Success`).
+- **Estado / Efecto:** baja en `PlaylistTrackCrossRef` y `updatedAtMs` actualizado, en una sola transacción. Si la pista no estaba, no cambia nada.
+- **Evento emitido:** `OperationResult<Boolean>` — `true` si se quitó y `false` si ya no estaba, también si la pista o la playlist no existen (idempotente). `StorageIo` si no se puede guardar, sin quitar nada ni reintentar.
+- **Qué ve el Oyente (US-035):** quita las pistas de una en una, sin confirmación, desde el menú de cada una dentro de la playlist. Se puede quitar cualquiera que se vea, también las `UNSUPPORTED`. Solo hay aviso si la pista se quitó o si falló.
 
 #### `TRG-PLST-05`: Reordenar Pistas de Playlist
 
@@ -1024,7 +1026,7 @@ enum class IoCauseCode { NOT_FOUND, ACCESS_DENIED, WRITE_FAILED, DECODE_FAILED, 
 | `ERR_STORAGE_FULL` | ERROR | No hay espacio para las copias que protegen el archivo (`TRG-META-01`). | Informar; nada cambió. |
 | `ERR_TRACK_IN_USE` | WARNING | Se editan las etiquetas de la pista actual del reproductor (`TRG-META-01`). | Pedir que se cambie de pista o se detenga la reproducción. |
 | `ERR_SCAN_IN_PROGRESS` | WARNING | Se guarda una edición durante un escaneo (`TRG-META-01`). | Pedir que se espere a que termine. |
-| `ERR_STORAGE_IO` | ERROR | Fallo genérico de I/O local no clasificado (lectura SAF, transacción Room). | Reintentar una vez, salvo durante la reproducción (`TRG-ENV-04`) y al crear, renombrar o poblar una playlist (`TRG-PLST-01`, `TRG-PLST-02`, `TRG-PLST-03`), donde se informa al primer fallo; si persiste, informar sin bloquear el resto de la app. `details = Io(UNKNOWN_LOCAL)`. |
+| `ERR_STORAGE_IO` | ERROR | Fallo genérico de I/O local no clasificado (lectura SAF, transacción Room). | Reintentar una vez, salvo durante la reproducción (`TRG-ENV-04`) y al crear, renombrar o poblar una playlist, o quitarle una pista (`TRG-PLST-01` a `TRG-PLST-04`), donde se informa al primer fallo; si persiste, informar sin bloquear el resto de la app. `details = Io(UNKNOWN_LOCAL)`. |
 
 **Categoría D — Reproducción** *(Invariante 6 / [RF-07], [RF-08], [RF-09] — mayormente absorbidos por P2)*
 

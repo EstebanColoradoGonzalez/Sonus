@@ -14,7 +14,7 @@
 ### Dominio de Soberanía Informacional (Gestión de Metadatos y Entidades)
 
 - **[RF-04] [Edición Directa de Metadatos Embebidos]:** El sistema debe permitir al Oyente modificar los valores de las etiquetas ID3 desde la interfaz visual y escribir estos cambios directamente en el archivo físico, propagando la actualización a la vista del Catálogo en cuanto termina de escribirse. El tipo de contenido también se puede cambiar, y se guarda solo en Sonus.
-- **[RF-05] [Gestión de Agrupaciones (Playlists)]:** El sistema debe permitir al Oyente crear, renombrar, reordenar, poblar y eliminar colecciones lógicas de archivos de audio, almacenando estas referencias localmente.
+- **[RF-05] [Gestión de Agrupaciones (Playlists)]:** El sistema debe permitir al Oyente crear, renombrar, reordenar, poblar y eliminar colecciones lógicas de archivos de audio, y quitar pistas de ellas, almacenando estas referencias localmente.
 - **[RF-06] [Eliminación Física con Confirmación]:** El sistema debe ejecutar la eliminación física permanente de un archivo de audio del dispositivo, previa confirmación explícita del Oyente, purgando simultáneamente su registro en el Catálogo y cualquier agrupación asociada.
 
 ### Dominio de Ejecución Acústica (Motor de Reproducción)

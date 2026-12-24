@@ -30,6 +30,7 @@ import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -643,5 +644,63 @@ class LibraryViewModelTest {
                     playContext(PlayerCommand.PlayContext(source, startTrackId = null, startShuffled = true))
                 }
             }
+        }
+
+    @Test
+    fun `follows the tracks of the playlist until it is empty when they are removed`() =
+        runTest {
+            // Arrange (US-035 QA-01, QA-02)
+            val other = track.copy(id = 41)
+            val tracks = MutableStateFlow(listOf(track, other))
+            val vm = viewModel()
+            every { browseCatalog(BrowseQuery(playlistId = 50)) } returns tracks
+            keepSubscribed(vm)
+            vm.onCommand(LibraryCommand.SelectDimension(BrowseDimension.PLAYLISTS))
+            vm.onCommand(LibraryCommand.OpenPlaylist(playlist))
+
+            // Act
+            tracks.value = listOf(other)
+            val withOne = vm.uiState.value
+            tracks.value = emptyList()
+            val withNone = vm.uiState.value
+
+            // Assert
+            assertThat(withOne.content)
+                .isEqualTo(LibraryContent.PlaylistTracks(50, listOf(other), isPlaylistEmpty = false))
+            assertThat(withNone.content)
+                .isEqualTo(LibraryContent.PlaylistTracks(50, emptyList(), isPlaylistEmpty = true))
+            assertThat(listOf(withOne.shuffleSource, withNone.shuffleSource))
+                .containsExactly(PlaybackSource.PlaylistRef(50), null)
+                .inOrder()
+            assertThat(withNone.isContentPending).isFalse()
+        }
+
+    @Test
+    fun `keeps the text and the other matches when a track found in the playlist is removed`() =
+        runTest {
+            // Arrange (US-035 QA-04)
+            val other = track.copy(id = 41)
+            val found = MutableStateFlow(listOf(track, other))
+            val vm = viewModel()
+            every { browseCatalog(BrowseQuery(playlistId = 50, textFilter = "zeta")) } returns found
+            keepSubscribed(vm)
+            vm.onCommand(LibraryCommand.SelectDimension(BrowseDimension.PLAYLISTS))
+            vm.onCommand(LibraryCommand.OpenPlaylist(playlist))
+            vm.onCommand(LibraryCommand.SetTextFilter("zeta"))
+            advanceUntilIdle()
+
+            // Act
+            found.value = listOf(other)
+            val withOne = vm.uiState.value
+            found.value = emptyList()
+            val withNone = vm.uiState.value
+
+            // Assert
+            assertThat(listOf(withOne, withNone).map { it.textFilter }.distinct()).containsExactly("zeta")
+            assertThat(withOne.content)
+                .isEqualTo(LibraryContent.PlaylistTracks(50, listOf(other), isPlaylistEmpty = false))
+            assertThat(withNone.content)
+                .isEqualTo(LibraryContent.PlaylistTracks(50, emptyList(), isPlaylistEmpty = false))
+            assertThat(withNone.shuffleSource).isEqualTo(PlaybackSource.PlaylistRef(50))
         }
 }
