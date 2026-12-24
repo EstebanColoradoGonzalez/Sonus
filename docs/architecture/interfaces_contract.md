@@ -223,14 +223,15 @@ enum class TagField { TITLE, ARTIST, ALBUM, GENRE, TRACK_NUMBER, YEAR }   // Nú
 
 ```kotlin
 data class CreatePlaylist(
-    val name: String   // Obligatorio. No vacío tras trim. No se exige unicidad global (el Oyente es soberano).
+    val name: String   // Obligatorio. No vacío tras trim. Máximo 100 caracteres visibles, contados antes del trim, y sin saltos de línea. No se exige unicidad global (el Oyente es soberano).
 )
 ```
 
 **Respuesta / Salida (Output Esperado):**
 
 - **Estado / Efecto:** alta de fila `Playlist`; visible en C2.
-- **Evento emitido:** `OperationResult<PlaylistId>` — `Failure(DomainError.ValidationBlankName)` si el nombre queda vacío.
+- **Evento emitido:** `OperationResult<PlaylistId>` — `Failure(DomainError.ValidationBlankName)` si el nombre queda vacío; `Failure(DomainError.StorageIo)` si no se puede guardar, sin crear nada ni reintentar.
+- **Nombre:** los saltos de línea se cambian por espacios y se quitan los espacios de los extremos. Lo que pase de 100 caracteres se descarta; un emoji cuenta como uno.
 
 #### `TRG-PLST-02`: Renombrar Playlist
 
@@ -805,6 +806,24 @@ enum class TrackSort { TITLE_ASC, TITLE_DESC, ALBUM_ASC, ARTIST_ASC, DATE_ADDED_
 
 - **Código de Éxito / Estado:** flujo `Flow<List<TrackView>>` (Canal C2), donde `TrackView` es el modelo de dominio proyectado para presentación (los centinelas id=1 y `title=NULL` se resuelven a la etiqueta localizada en la capa de presentación, §1). La ausencia de coincidencias devuelve **lista vacía**, no un error.
 
+#### `TRG-NAV-02`: Observar las Playlists
+
+- **Tipo de Trigger (Entrada):** Consulta C1 observada: se vuelve a emitir cuando cambian las playlists.
+- **Descripción:** Lista las playlists del Oyente para la pestaña "Playlists" de la biblioteca ([RF-05]/[RF-12]). Van en orden alfabético, sin distinguir mayúsculas ni tildes y con la "ñ" después de la "n". Entre nombres iguales para ese orden, va primero la creada antes. `TrackSort` y el filtro textual no la afectan.
+
+**Payload / Parámetros (Input):** *(N/A — solo salida)*
+
+**Respuesta / Salida (Output Esperado):**
+
+- **Código de Éxito / Estado:** flujo `Flow<List<PlaylistView>>` (Canal C2). Sin playlists es una lista vacía, no un error.
+
+```kotlin
+data class PlaylistView(
+    val id: PlaylistId,
+    val name: String
+)
+```
+
 #### `TRG-OBS-01`: Observar Estado de Reproducción
 
 - **Tipo de Trigger (Entrada):** Suscripción C2 `PlayerQuery.ObserveNowPlaying` (canal de salida continuo).
@@ -998,7 +1017,7 @@ enum class IoCauseCode { NOT_FOUND, ACCESS_DENIED, WRITE_FAILED, DECODE_FAILED, 
 | `ERR_STORAGE_FULL` | ERROR | No hay espacio para las copias que protegen el archivo (`TRG-META-01`). | Informar; nada cambió. |
 | `ERR_TRACK_IN_USE` | WARNING | Se editan las etiquetas de la pista actual del reproductor (`TRG-META-01`). | Pedir que se cambie de pista o se detenga la reproducción. |
 | `ERR_SCAN_IN_PROGRESS` | WARNING | Se guarda una edición durante un escaneo (`TRG-META-01`). | Pedir que se espere a que termine. |
-| `ERR_STORAGE_IO` | ERROR | Fallo genérico de I/O local no clasificado (lectura SAF, transacción Room). | Reintentar una vez, salvo durante la reproducción (`TRG-ENV-04`); si persiste, informar sin bloquear el resto de la app. `details = Io(UNKNOWN_LOCAL)`. |
+| `ERR_STORAGE_IO` | ERROR | Fallo genérico de I/O local no clasificado (lectura SAF, transacción Room). | Reintentar una vez, salvo durante la reproducción (`TRG-ENV-04`) y al crear una playlist (`TRG-PLST-01`), donde se informa al primer fallo; si persiste, informar sin bloquear el resto de la app. `details = Io(UNKNOWN_LOCAL)`. |
 
 **Categoría D — Reproducción** *(Invariante 6 / [RF-07], [RF-08], [RF-09] — mayormente absorbidos por P2)*
 

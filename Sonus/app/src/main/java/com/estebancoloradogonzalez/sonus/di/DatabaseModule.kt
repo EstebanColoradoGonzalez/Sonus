@@ -9,6 +9,7 @@ import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.AlbumDao
 import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.ArtistDao
 import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.CatalogBrowseDao
 import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.GenreDao
+import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.PlaylistDao
 import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.SettingsDao
 import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.SourceFolderDao
 import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.TrackDao
@@ -17,6 +18,7 @@ import com.estebancoloradogonzalez.sonus.core.data.local.room.migration.CATALOG_
 import com.estebancoloradogonzalez.sonus.core.data.local.room.migration.MIGRATION_1_2
 import com.estebancoloradogonzalez.sonus.core.data.local.room.migration.MIGRATION_2_3
 import com.estebancoloradogonzalez.sonus.core.data.local.room.migration.MIGRATION_3_4
+import com.estebancoloradogonzalez.sonus.core.data.local.room.migration.MIGRATION_4_5
 import com.estebancoloradogonzalez.sonus.core.data.local.room.migration.PLAYBACK_STATE_SINGLETON_SEED
 import dagger.Module
 import dagger.Provides
@@ -44,7 +46,7 @@ object DatabaseModule {
             context,
             SonusDatabase::class.java,
             DATABASE_NAME,
-        ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+        ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
             .addCallback(SentinelSeedCallback)
             .build()
 
@@ -68,6 +70,9 @@ object DatabaseModule {
 
     @Provides
     fun provideSettingsDao(database: SonusDatabase): SettingsDao = database.settingsDao()
+
+    @Provides
+    fun providePlaylistDao(database: SonusDatabase): PlaylistDao = database.playlistDao()
 
     private const val DATABASE_NAME = "sonus.db"
 

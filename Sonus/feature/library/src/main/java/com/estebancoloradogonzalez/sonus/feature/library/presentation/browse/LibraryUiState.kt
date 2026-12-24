@@ -5,6 +5,8 @@ import com.estebancoloradogonzalez.sonus.core.domain.model.ArtistView
 import com.estebancoloradogonzalez.sonus.core.domain.model.BrowseQuery
 import com.estebancoloradogonzalez.sonus.core.domain.model.ContentType
 import com.estebancoloradogonzalez.sonus.core.domain.model.GenreView
+import com.estebancoloradogonzalez.sonus.core.domain.model.PlaylistId
+import com.estebancoloradogonzalez.sonus.core.domain.model.PlaylistView
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackSort
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackView
 
@@ -33,6 +35,18 @@ data class LibraryUiState(
     val canNavigateUp: Boolean get() = backStack.size > 1
 
     val isSearchActive: Boolean get() = textFilter.isNotBlank()
+
+    /** The playlists are on screen, so one can be created. With a text written there are only tracks (US-032 RN-08). */
+    val canCreatePlaylist: Boolean get() = selectedDimension == BrowseDimension.PLAYLISTS && !isSearchActive
+
+    /**
+     * The [content] is still the one of the tab left behind, coming from the playlists or going to them. It is not
+     * shown, so that neither says the other is empty (US-032 Scenario 7).
+     */
+    val isContentPending: Boolean
+        get() =
+            !isSearchActive &&
+                (selectedDimension == BrowseDimension.PLAYLISTS) != (content is LibraryContent.Playlists)
 
     /**
      * Album that can be played shuffled, or `null` outside an album or until its tracks are loaded. It is offered
@@ -63,7 +77,11 @@ internal fun LibraryNode.toBrowseQuery(
                 BrowseDimension.MUSIC -> BrowseQuery(contentType = ContentType.MUSIC, textFilter = filter, sort = sort)
                 BrowseDimension.PODCASTS ->
                     BrowseQuery(contentType = ContentType.PODCAST, textFilter = filter, sort = sort)
-                BrowseDimension.GENRES, BrowseDimension.ARTISTS, BrowseDimension.ALBUMS ->
+                BrowseDimension.GENRES,
+                BrowseDimension.ARTISTS,
+                BrowseDimension.ALBUMS,
+                BrowseDimension.PLAYLISTS,
+                ->
                     BrowseQuery(textFilter = filter, sort = sort)
             }
         is LibraryNode.GenreArtists -> BrowseQuery(genreId = genreId, textFilter = filter, sort = sort)
@@ -71,6 +89,13 @@ internal fun LibraryNode.toBrowseQuery(
         is LibraryNode.AlbumTracks -> BrowseQuery(albumId = albumId, textFilter = filter, sort = sort)
     }
 }
+
+/** Place of the playlist in the list, or `null` when the content does not have it (yet). */
+internal fun LibraryContent.indexOfPlaylist(playlistId: PlaylistId?): Int? =
+    (this as? LibraryContent.Playlists)
+        ?.items
+        ?.indexOfFirst { it.id == playlistId }
+        ?.takeIf { it >= 0 }
 
 /** Polymorphic content of the current navigation level. */
 sealed interface LibraryContent {
@@ -85,6 +110,10 @@ sealed interface LibraryContent {
     }
 
     data class Albums(val items: List<AlbumView>) : LibraryContent {
+        override val isEmpty: Boolean get() = items.isEmpty()
+    }
+
+    data class Playlists(val items: List<PlaylistView>) : LibraryContent {
         override val isEmpty: Boolean get() = items.isEmpty()
     }
 

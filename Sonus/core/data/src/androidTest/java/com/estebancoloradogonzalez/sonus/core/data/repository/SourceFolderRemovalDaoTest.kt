@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.estebancoloradogonzalez.sonus.core.data.local.room.PlaylistBuilder
 import com.estebancoloradogonzalez.sonus.core.data.local.room.SessionPointerKeeper
 import com.estebancoloradogonzalez.sonus.core.data.local.room.SonusDatabase
 import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.Album
@@ -14,6 +15,7 @@ import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.Track
 import com.estebancoloradogonzalez.sonus.core.domain.model.ContentType
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackAvailability
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Before
@@ -112,6 +114,22 @@ class SourceFolderRemovalDaoTest {
             assertThat(database.albumDao().findId("Jazz Album", jazzArtist)).isEqualTo(jazzAlbum)
             assertThat(database.artistDao().findIdByName("")).isEqualTo(1L)
             assertThat(database.genreDao().findIdByName("")).isEqualTo(1L)
+        }
+
+    @Test
+    fun keepsThePlaylistsWhenTheOnlyFolderIsRemoved() =
+        runTest {
+            // Arrange (US-032 Scenario 9)
+            val folder = SourceFolder(treeUri = "content://tree/a", displayPath = "A", dateAddedMs = 1L)
+            val folderId = database.sourceFolderDao().insert(folder)
+            database.trackDao().insert(track("content://a/1", 1, 1, 1, folderId))
+            database.playlistDao().insert(PlaylistBuilder().build())
+
+            // Act
+            repository.remove(folderId)
+
+            // Assert
+            assertThat(database.playlistDao().observeAll().first().map { it.name }).containsExactly("Para correr")
         }
 
     private fun track(

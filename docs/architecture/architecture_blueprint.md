@@ -300,7 +300,8 @@ graph TB
   - **Interfaces Expuestas:** `val uiState: StateFlow<UiState>`, `val events: SharedFlow<UiEvent>` (one-shot), y funciones `onCommand(cmd)` (canal C1).
   - **Dependencias Internas:** Casos de uso del dominio (inyectados por Hilt). Nunca repositorios ni data sources directamente.
   - **Estructuras Atómicas Clave (Clases/Tipos):**
-    - `LibraryViewModel`: expone catálogo filtrado y paginado; aplica *debounce* del filtro textual (contrato §4.1) y consume `BrowseCatalogUseCase`.
+    - `LibraryViewModel`: expone catálogo filtrado y paginado, y la lista de playlists; aplica *debounce* del filtro textual (contrato §4.1) y consume `BrowseCatalogUseCase` y `ListPlaylistsUseCase`.
+    - `CreatePlaylistViewModel`: diálogo que crea una playlist (US-032). Está en `:feature:library`, donde se abre, porque un `:feature` no puede usar otro.
     - `PlayerViewModel`: observa `NowPlayingState` y despacha comandos de transporte (mini-reproductor + pantalla completa) sobre `ObserveNowPlayingUseCase` + `PlaybackController`. Cada superficie tiene su instancia y ambas observan el mismo estado; `toMiniPlayerUiState` lo proyecta para la barra (US-023).
     - `PlaylistViewModel`, `MetadataEditorViewModel`, `SettingsViewModel`, `OnboardingViewModel`: uno por flujo funcional.
     - `UiState` (por pantalla) y `UiEvent`: `data class`/`sealed interface` inmutables; los eventos efímeros (errores, "pista omitida") viajan por `SharedFlow`/`Channel` para no re-emitirse en recomposición (contrato §1.2).
@@ -310,7 +311,7 @@ graph TB
   - **Dependencias Internas:** `ViewModels` (vía `hiltViewModel()`).
   - **Estructuras Atómicas Clave (Clases/Tipos):**
     - `MainActivity`: única `Activity` anfitriona; host del `NavHost` y del `ThemePreference` efectivo.
-    - `SonusNavHost` + `Screen` (rutas): biblioteca, reproducción completa, editor de metadatos, playlists, configuración, onboarding.
+    - `SonusNavHost` + `Screen` (rutas): biblioteca, reproducción completa, editor de metadatos, configuración, onboarding. La lista de playlists no tiene ruta propia: es una pestaña de la biblioteca (US-032).
     - `MiniPlayerBar` (persistente): visible siempre que hay sesión, también detenida o con la cola terminada, en la biblioteca y en "Carpetas fuente". No se muestra en la primera configuración, en la reproducción completa ni en "Cola", y se oculta con el teclado abierto. Vive en `:feature:player`; `:app` la coloca con `MiniPlayerScaffold` dentro de cada destino, y el aviso de escaneo la cubre (US-023).
     - `ArtworkImage` (Coil, caché solo en memoria, [F-5]).
 
@@ -389,7 +390,7 @@ graph TB
 | **[RF-02]** Escaneo + extracción ID3 | `TRG-LIB-03` | `LibraryScanWorker` → `SafDataSource` + `Id3DataSource` | C-04 |
 | **[RF-03]** Sincronización determinista del Catálogo | `TRG-LIB-03/04` | `CatalogSynchronizer` (diff, altas, revisión de pistas marcadas, purga por fidelidad + huérfanos) | C-04 / C-03 |
 | **[RF-04]** Edición directa de metadatos | `TRG-META-01` | `EditTrackTagsUseCase` → `MetadataEditor` → `MetadataEditorImpl` → `TagWriterDataSource` | Dominio / Datos / C-04 |
-| **[RF-05]** Gestión de Playlists | `TRG-PLST-01…06` | `Create/Rename/AddTracks/RemoveTrack/Reorder/DeletePlaylistUseCase` → `PlaylistRepository` → `PlaylistDao` | Dominio / C-03 |
+| **[RF-05]** Gestión de Playlists | `TRG-PLST-01…06`, `TRG-NAV-02` | `Create/Rename/AddTracks/RemoveTrack/Reorder/DeletePlaylistUseCase`, `ListPlaylistsUseCase` → `PlaylistRepository` → `PlaylistDao` | Dominio / C-03 |
 | **[RF-06]** Eliminación física con confirmación | `TRG-FILE-01` | `DeleteFileUseCase` (guardia Invariante 5) → `FileSystemGateway`/`SafDataSource` + purga en cascada (Room) | Dominio / C-04 / C-03 |
 | **[RF-07]** Decodificación y emisión continua | `TRG-PLAY-01/02/03/04/05/06` | `SonusPlayer` (ExoPlayer) y `TrackSkipCoordinator`, hospedados en `PlaybackService` | C-02 |
 | **[RF-08]** Cola multimodal (seq/shuffle/repeat) | `TRG-PLAY-07/08`, `TRG-QUEUE-01/02/03` | `QueueManager` (doble orden [F-3], contigüidad [F-8]) + `SessionRepository` | C-02 / C-03 |

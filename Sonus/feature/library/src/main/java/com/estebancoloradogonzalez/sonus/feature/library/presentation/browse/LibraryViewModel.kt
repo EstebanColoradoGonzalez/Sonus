@@ -10,9 +10,6 @@ import com.estebancoloradogonzalez.sonus.core.domain.model.PlaybackSource
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackSort
 import com.estebancoloradogonzalez.sonus.core.domain.result.OperationResult
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.BrowseCatalogUseCase
-import com.estebancoloradogonzalez.sonus.core.domain.usecase.ListAlbumsUseCase
-import com.estebancoloradogonzalez.sonus.core.domain.usecase.ListArtistsUseCase
-import com.estebancoloradogonzalez.sonus.core.domain.usecase.ListGenresUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.ObserveCatalogEmptyUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -52,9 +49,7 @@ class LibraryViewModel
     @Inject
     constructor(
         private val browseCatalog: BrowseCatalogUseCase,
-        private val listGenres: ListGenresUseCase,
-        private val listArtists: ListArtistsUseCase,
-        private val listAlbums: ListAlbumsUseCase,
+        private val dimensions: DimensionUseCases,
         private val queue: QueueUseCases,
         observeCatalogEmpty: ObserveCatalogEmptyUseCase,
     ) : ViewModel() {
@@ -186,9 +181,9 @@ class LibraryViewModel
             when (node) {
                 is LibraryNode.Root -> rootContent(node.dimension, sort)
                 is LibraryNode.GenreArtists ->
-                    listArtists(genreId = node.genreId).map { LibraryContent.Artists(it) }
+                    dimensions.listArtists(genreId = node.genreId).map { LibraryContent.Artists(it) }
                 is LibraryNode.ArtistAlbums ->
-                    listAlbums(artistId = node.artistId).map { LibraryContent.Albums(it) }
+                    dimensions.listAlbums(artistId = node.artistId).map { LibraryContent.Albums(it) }
                 is LibraryNode.AlbumTracks ->
                     browseCatalog(BrowseQuery(albumId = node.albumId)).map { LibraryContent.Tracks(it) }
             }
@@ -204,9 +199,10 @@ class LibraryViewModel
                 BrowseDimension.PODCASTS ->
                     browseCatalog(BrowseQuery(contentType = ContentType.PODCAST, sort = sort))
                         .map { LibraryContent.Tracks(it) }
-                BrowseDimension.GENRES -> listGenres().map { LibraryContent.Genres(it) }
-                BrowseDimension.ARTISTS -> listArtists().map { LibraryContent.Artists(it) }
-                BrowseDimension.ALBUMS -> listAlbums().map { LibraryContent.Albums(it) }
+                BrowseDimension.GENRES -> dimensions.listGenres().map { LibraryContent.Genres(it) }
+                BrowseDimension.ARTISTS -> dimensions.listArtists().map { LibraryContent.Artists(it) }
+                BrowseDimension.ALBUMS -> dimensions.listAlbums().map { LibraryContent.Albums(it) }
+                BrowseDimension.PLAYLISTS -> dimensions.listPlaylists().map { LibraryContent.Playlists(it) }
             }
 
         companion object {

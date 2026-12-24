@@ -141,6 +141,8 @@ internal fun ContentList(
                     AlbumRow(album = album, onClick = { onCommand(LibraryCommand.OpenAlbum(album)) })
                     HorizontalDivider()
                 }
+            // They have their own list, which keeps its own place.
+            is LibraryContent.Playlists -> Unit
             is LibraryContent.Tracks ->
                 items(content.items, key = { it.id }) { track ->
                     TrackRow(

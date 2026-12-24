@@ -187,5 +187,7 @@ private fun DomainError.messageRes(): Int =
         DomainError.EmptyPlayableQueue,
         DomainError.ReorderMismatch,
         DomainError.NoActiveSession,
+        DomainError.ValidationBlankName,
+        DomainError.StorageIo,
         -> R.string.edit_track_error_failed
     }

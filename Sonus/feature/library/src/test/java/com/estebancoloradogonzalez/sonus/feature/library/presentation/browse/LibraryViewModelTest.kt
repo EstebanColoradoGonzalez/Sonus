@@ -19,6 +19,7 @@ import com.estebancoloradogonzalez.sonus.core.domain.usecase.EnqueueUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.ListAlbumsUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.ListArtistsUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.ListGenresUseCase
+import com.estebancoloradogonzalez.sonus.core.domain.usecase.ListPlaylistsUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.ObserveCatalogEmptyUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.PlayContextUseCase
 import com.google.common.truth.Truth.assertThat
@@ -48,6 +49,7 @@ class LibraryViewModelTest {
     private val listGenres = mockk<ListGenresUseCase>()
     private val listArtists = mockk<ListArtistsUseCase>()
     private val listAlbums = mockk<ListAlbumsUseCase>()
+    private val listPlaylists = mockk<ListPlaylistsUseCase>()
     private val playContext = mockk<PlayContextUseCase>()
     private val enqueue = mockk<EnqueueUseCase>()
     private val observeCatalogEmpty = mockk<ObserveCatalogEmptyUseCase>()
@@ -68,6 +70,7 @@ class LibraryViewModelTest {
     private val artist = ArtistView(id = 20, name = "Queen", trackCount = 12)
     private val album =
         AlbumView(id = 30, name = "Opera", artistId = 20, artistName = "Queen", hasArtwork = true, trackCount = 12)
+    private val playlist = PlaylistViewBuilder().build()
     private val track =
         TrackView(
             id = 40,
@@ -91,9 +94,11 @@ class LibraryViewModelTest {
         every { listGenres(any()) } returns flowOf(listOf(genre))
         every { listArtists(any(), any()) } returns flowOf(listOf(artist))
         every { listAlbums(any(), any()) } returns flowOf(listOf(album))
+        every { listPlaylists() } returns flowOf(listOf(playlist))
         every { observeCatalogEmpty() } returns flowOf(catalogEmpty)
         val queue = QueueUseCases(playContext, enqueue)
-        return LibraryViewModel(browseCatalog, listGenres, listArtists, listAlbums, queue, observeCatalogEmpty)
+        val dimensions = DimensionUseCases(listGenres, listArtists, listAlbums, listPlaylists)
+        return LibraryViewModel(browseCatalog, dimensions, queue, observeCatalogEmpty)
     }
 
     private fun TestScope.keepSubscribed(viewModel: LibraryViewModel) {
@@ -128,6 +133,59 @@ class LibraryViewModelTest {
             // Assert
             assertThat(vm.uiState.value.selectedDimension).isEqualTo(BrowseDimension.MUSIC)
             assertThat(vm.uiState.value.content).isEqualTo(LibraryContent.Tracks(listOf(track)))
+        }
+
+    @Test
+    fun `lists the playlists when their tab is selected whatever the sort is`() =
+        runTest {
+            // Arrange (US-032 RN-04)
+            val vm = viewModel()
+            keepSubscribed(vm)
+            vm.onCommand(LibraryCommand.SelectDimension(BrowseDimension.PLAYLISTS))
+
+            // Act
+            vm.onCommand(LibraryCommand.SetSort(TrackSort.TITLE_DESC))
+
+            // Assert
+            assertThat(vm.uiState.value.content).isEqualTo(LibraryContent.Playlists(listOf(playlist)))
+            assertThat(vm.uiState.value.canCreatePlaylist).isTrue()
+        }
+
+    @Test
+    fun `finds tracks of the whole library when searching in the playlists tab`() =
+        runTest(dispatcher) {
+            // Arrange (US-032 RN-08)
+            val vm = viewModel()
+            keepSubscribed(vm)
+            vm.onCommand(LibraryCommand.SelectDimension(BrowseDimension.PLAYLISTS))
+
+            // Act
+            vm.onCommand(LibraryCommand.SetTextFilter("soledad"))
+            advanceUntilIdle()
+
+            // Assert
+            assertThat(vm.uiState.value.content).isEqualTo(LibraryContent.Tracks(listOf(track)))
+            assertThat(vm.uiState.value.canCreatePlaylist).isFalse()
+            assertThat(browseQueries.last()).isEqualTo(BrowseQuery(textFilter = "soledad"))
+        }
+
+    @Test
+    fun `lists the playlists again when the search in their tab is cleared`() =
+        runTest(dispatcher) {
+            // Arrange (US-032 RN-08)
+            val vm = viewModel()
+            keepSubscribed(vm)
+            vm.onCommand(LibraryCommand.SelectDimension(BrowseDimension.PLAYLISTS))
+            vm.onCommand(LibraryCommand.SetTextFilter("soledad"))
+            advanceUntilIdle()
+
+            // Act
+            vm.onCommand(LibraryCommand.ClearTextFilter)
+            advanceUntilIdle()
+
+            // Assert
+            assertThat(vm.uiState.value.content).isEqualTo(LibraryContent.Playlists(listOf(playlist)))
+            assertThat(vm.uiState.value.canCreatePlaylist).isTrue()
         }
 
     @Test

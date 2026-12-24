@@ -166,3 +166,19 @@ val MIGRATION_3_4: Migration =
             PLAYBACK_STATE_SINGLETON_SEED.forEach(db::execSQL)
         }
     }
+
+/**
+ * Adds the playlists on top of the playback session database (US-032). The `CREATE TABLE` mirrors Room's generated
+ * schema for version 5. Nothing else changes and nothing is seeded: Sonus never creates playlists on its own (RN-06).
+ * Validated by `MigrationTest` against the exported `5.json`.
+ */
+val MIGRATION_4_5: Migration =
+    object : Migration(4, 5) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `playlist` " +
+                    "(`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, " +
+                    "`createdAtMs` INTEGER NOT NULL, `updatedAtMs` INTEGER NOT NULL)",
+            )
+        }
+    }

@@ -161,6 +161,8 @@ class SettingsSourceFoldersViewModel
                 DomainError.ScanInProgress,
                 DomainError.ReorderMismatch,
                 DomainError.NoActiveSession,
+                DomainError.ValidationBlankName,
+                DomainError.StorageIo,
                 -> SettingsSourceFoldersEvent.NotifyPermissionDenied
             }
 

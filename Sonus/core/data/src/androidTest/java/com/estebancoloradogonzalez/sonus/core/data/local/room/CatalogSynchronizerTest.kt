@@ -15,6 +15,7 @@ import com.estebancoloradogonzalez.sonus.core.domain.model.ScannedTrack
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackAvailability
 import com.estebancoloradogonzalez.sonus.core.domain.port.TimeProvider
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Before
@@ -104,6 +105,21 @@ class CatalogSynchronizerTest {
             assertThat(summary.added).isEqualTo(1)
             assertThat(database.trackDao().findByUri("content://doc/a")).isNotNull()
             assertThat(database.artistDao().findIdByName("")).isEqualTo(1)
+        }
+
+    @Test
+    fun keepsThePlaylistsWhenScanning() =
+        runTest {
+            // Arrange (US-032 Scenario 9)
+            database.playlistDao().insert(PlaylistBuilder().build())
+            val track = scannedTrack("content://doc/a", "Rock", "Album", "Pop")
+
+            // Act - a track arrives and then goes
+            synchronizer.sync(listOf(track), listOf(track.uri))
+            synchronizer.sync(emptyList(), emptyList())
+
+            // Assert
+            assertThat(database.playlistDao().observeAll().first().map { it.name }).containsExactly("Para correr")
         }
 
     @Test

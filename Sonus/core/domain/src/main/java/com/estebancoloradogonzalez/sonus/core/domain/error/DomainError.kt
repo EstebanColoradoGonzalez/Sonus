@@ -152,6 +152,24 @@ sealed class DomainError(
         override val details: ErrorDetails? = null
     }
 
+    /** The name of a playlist is blank (`TRG-PLST-01`, US-032 Scenario 3). */
+    data object ValidationBlankName : DomainError(
+        code = "ERR_VALIDATION_BLANK_NAME",
+        severity = Severity.ERROR,
+        recoverable = true,
+    ) {
+        override val details: ErrorDetails = ErrorDetails.Field(name = "name", constraint = "not_blank")
+    }
+
+    /** The local storage failed for a reason with no code of its own (`TRG-PLST-01`, US-032 Scenario 8). */
+    data object StorageIo : DomainError(
+        code = "ERR_STORAGE_IO",
+        severity = Severity.ERROR,
+        recoverable = true,
+    ) {
+        override val details: ErrorDetails = ErrorDetails.Io(IoCauseCode.UNKNOWN_LOCAL)
+    }
+
     /** The engine has no queue loaded, so there is nothing to add a track to (`TRG-QUEUE-01`, US-020 Scenario 9). */
     data object NoActiveSession : DomainError(
         code = "ERR_NO_ACTIVE_SESSION",

@@ -1,0 +1,78 @@
+PROTOTIPO: propuesta pendiente de validación con diseño
+
+HU #032: Crear una playlist
+Plataforma: móvil
+
+1. PESTAÑA SIN PLAYLISTS
+
++------------------------------------------+
+|  Mi Biblioteca          Carpetas fuente  |
++------------------------------------------+
+|  Géneros   Artistas   Álbumes  Playlists |
+|                                ========= |
+|  [ Buscar por título, artista o álbum… ] |
+|  Ordenar: Título A→Z                     |
+|  [ Nueva playlist ]                      |
+|                                          |
+|    No hay playlists en tu biblioteca.    |
+|                                          |
++------------------------------------------+
+
+2. DIÁLOGO: sin nombre, "Crear" desactivado
+
++------------------------------------------+
+|  Nueva playlist                          |
+|  Nombre                                  |
+|  [ |                                   ] |
+|                     [Cancelar]  (Crear)  |
++------------------------------------------+
+|                 teclado                  |
++------------------------------------------+
+
+3. DIÁLOGO: con nombre
+
++------------------------------------------+
+|  Nueva playlist                          |
+|  Nombre                                  |
+|  [ Para correr|                        ] |
+|                     [Cancelar]  [Crear]  |
++------------------------------------------+
+
+4. CREADA: en orden alfabético
+
++------------------------------------------+
+|  Géneros   Artistas   Álbumes  Playlists |
+|                                ========= |
+|  [ Buscar por título, artista o álbum… ] |
+|  Ordenar: Título A→Z                     |
+|  [ Nueva playlist ]                      |
+|  Ánimo                                   |
+|  Concentración                           |
+|  Para correr                             |
+|  Viajes largos por carretera con toda l… |
+|  +------------------------------------+  |
+|  | Playlist creada                    |  |
+|  +------------------------------------+  |
++------------------------------------------+
+
+5. NO SE PUDO GUARDAR: conserva el nombre
+
++------------------------------------------+
+|  Nueva playlist                          |
+|  Nombre                                  |
+|  [ Para correr                         ] |
+|  ! No se pudo crear la playlist.         |
+|    Inténtalo de nuevo                    |
+|                     [Cancelar]  [Crear]  |
++------------------------------------------+
+
+6. BÚSQUEDA EN LA PESTAÑA: pistas, sin "Nueva playlist"
+
++------------------------------------------+
+|  Géneros   Artistas   Álbumes  Playlists |
+|                                ========= |
+|  [ soledad                    Limpiar  ] |
+|  Ordenar: Título A→Z                     |
+|  Eterna Soledad                     [ ⋮ ]|
+|  Enanitos Verdes · Big Bang              |
++------------------------------------------+

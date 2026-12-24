@@ -126,7 +126,7 @@ data class SourceFolder(
 @Entity(tableName = "playlist")
 data class Playlist(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,           // PK.
-    val name: String,                                            // Obligatorio. Nombre definido por el Oyente. Editable.
+    val name: String,                                            // Obligatorio. Nombre definido por el Oyente. Editable. Máximo 100 caracteres visibles; se puede repetir.
     val createdAtMs: Long,                                       // Obligatorio. Fecha de creación (epoch ms UTC, dato operativo).
     val updatedAtMs: Long                                        // Obligatorio. Última modificación estructural de la playlist (renombrar/reordenar/poblar).
 )

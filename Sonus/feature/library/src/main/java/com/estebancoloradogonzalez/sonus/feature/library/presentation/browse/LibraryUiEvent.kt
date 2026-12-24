@@ -1,6 +1,7 @@
 package com.estebancoloradogonzalez.sonus.feature.library.presentation.browse
 
 import com.estebancoloradogonzalez.sonus.core.domain.model.EnqueueMode
+import com.estebancoloradogonzalez.sonus.core.domain.model.PlaylistId
 import com.estebancoloradogonzalez.sonus.feature.library.R
 
 /**
@@ -22,6 +23,9 @@ sealed interface LibraryUiEvent {
 
     /** Nothing was added: the track is no longer in the library (US-020 Scenario 11). */
     data object EnqueueTrackMissing : LibraryUiEvent
+
+    /** The playlist was created, and the list must show it (US-032 Scenario 1). */
+    data class PlaylistCreated(val playlistId: PlaylistId) : LibraryUiEvent
 }
 
 /** Notice that tells the event, or `null` when it leads to the full player instead. */
@@ -36,4 +40,5 @@ internal fun LibraryUiEvent.messageRes(): Int? =
             }
         LibraryUiEvent.EnqueueWithoutSession -> R.string.library_enqueue_no_session
         LibraryUiEvent.EnqueueTrackMissing -> R.string.library_enqueue_track_missing
+        is LibraryUiEvent.PlaylistCreated -> R.string.library_playlist_created
     }
