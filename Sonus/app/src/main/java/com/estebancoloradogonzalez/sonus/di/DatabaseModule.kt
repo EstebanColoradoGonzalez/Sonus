@@ -19,6 +19,7 @@ import com.estebancoloradogonzalez.sonus.core.data.local.room.migration.MIGRATIO
 import com.estebancoloradogonzalez.sonus.core.data.local.room.migration.MIGRATION_2_3
 import com.estebancoloradogonzalez.sonus.core.data.local.room.migration.MIGRATION_3_4
 import com.estebancoloradogonzalez.sonus.core.data.local.room.migration.MIGRATION_4_5
+import com.estebancoloradogonzalez.sonus.core.data.local.room.migration.MIGRATION_5_6
 import com.estebancoloradogonzalez.sonus.core.data.local.room.migration.PLAYBACK_STATE_SINGLETON_SEED
 import dagger.Module
 import dagger.Provides
@@ -46,7 +47,7 @@ object DatabaseModule {
             context,
             SonusDatabase::class.java,
             DATABASE_NAME,
-        ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+        ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
             .addCallback(SentinelSeedCallback)
             .build()
 

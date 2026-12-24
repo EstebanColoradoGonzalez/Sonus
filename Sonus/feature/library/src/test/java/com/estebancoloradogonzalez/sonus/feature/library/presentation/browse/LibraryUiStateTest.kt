@@ -1,5 +1,6 @@
 package com.estebancoloradogonzalez.sonus.feature.library.presentation.browse
 
+import com.estebancoloradogonzalez.sonus.core.domain.model.PlaybackSource
 import com.google.common.truth.Truth.assertThat
 import org.junit.jupiter.api.Test
 
@@ -17,6 +18,13 @@ class LibraryUiStateTest {
             content = LibraryContent.Playlists(emptyList()),
             isLoading = false,
         )
+    private val playlist =
+        playlists.copy(
+            backStack = playlists.backStack + LibraryNode.PlaylistTracks(playlistId = 50, "Soledad"),
+            content = LibraryContent.PlaylistTracks(playlistId = 50, items = emptyList(), isPlaylistEmpty = false),
+        )
+    private val emptyPlaylist =
+        playlist.copy(content = LibraryContent.PlaylistTracks(50, items = emptyList(), isPlaylistEmpty = true))
 
     @Test
     fun `offers to shuffle the album when its tracks are loaded`() {
@@ -24,10 +32,10 @@ class LibraryUiStateTest {
         val state = album
 
         // Act
-        val albumId = state.shuffleAlbumId
+        val source = state.shuffleSource
 
         // Assert
-        assertThat(albumId).isEqualTo(30L)
+        assertThat(source).isEqualTo(PlaybackSource.Album(30))
     }
 
     @Test
@@ -36,10 +44,10 @@ class LibraryUiStateTest {
         val state = album.copy(textFilter = "zzz")
 
         // Act
-        val albumId = state.shuffleAlbumId
+        val source = state.shuffleSource
 
         // Assert
-        assertThat(albumId).isEqualTo(30L)
+        assertThat(source).isEqualTo(PlaybackSource.Album(30))
     }
 
     @Test
@@ -48,10 +56,10 @@ class LibraryUiStateTest {
         val states = listOf(album.copy(isLoading = true), album.copy(content = LibraryContent.Albums(emptyList())))
 
         // Act
-        val albumIds = states.map { it.shuffleAlbumId }
+        val sources = states.map { it.shuffleSource }
 
         // Assert
-        assertThat(albumIds).containsExactly(null, null)
+        assertThat(sources).containsExactly(null, null)
     }
 
     @Test
@@ -60,10 +68,10 @@ class LibraryUiStateTest {
         val state = album.copy(backStack = listOf(LibraryNode.Root(BrowseDimension.MUSIC)))
 
         // Act
-        val albumId = state.shuffleAlbumId
+        val source = state.shuffleSource
 
         // Assert
-        assertThat(albumId).isNull()
+        assertThat(source).isNull()
     }
 
     @Test
@@ -117,5 +125,62 @@ class LibraryUiStateTest {
 
         // Assert
         assertThat(places).containsExactly(null, 1).inOrder()
+    }
+
+    @Test
+    fun `finds the place of the playlist when it has other tracks since it was saved`() {
+        // Arrange (US-034)
+        val saved = PlaylistViewBuilder().build()
+        val list = LibraryContent.Playlists(listOf(PlaylistViewBuilder().withTrackCount(3).build()))
+
+        // Act
+        val place = list.indexOfPlaylist(saved)
+
+        // Assert
+        assertThat(place).isEqualTo(0)
+    }
+
+    @Test
+    fun `offers to shuffle the playlist when it has tracks even if the search finds none`() {
+        // Arrange (US-034 QA-10, QA-15)
+        val states = listOf(playlist, playlist.copy(textFilter = "xyz"))
+        val emptyStates = listOf(emptyPlaylist, emptyPlaylist.copy(textFilter = "a"))
+
+        // Act
+        val sources = states.map { it.shuffleSource }
+        val emptySources = emptyStates.map { it.shuffleSource }
+
+        // Assert
+        assertThat(sources.distinct()).containsExactly(PlaybackSource.PlaylistRef(50))
+        assertThat(emptySources).containsExactly(null, null)
+    }
+
+    @Test
+    fun `can create a playlist only in their list when one of them is opened`() {
+        // Arrange (US-034 QA-09)
+        val states = listOf(playlists, playlist, playlist.copy(textFilter = "a"))
+
+        // Act
+        val canCreate = states.map { it.canCreatePlaylist }
+
+        // Assert
+        assertThat(canCreate).containsExactly(true, false, false).inOrder()
+    }
+
+    @Test
+    fun `waits for its own content when opening a playlist or leaving it`() {
+        // Arrange (US-034 QA-10)
+        val opening = playlist.copy(content = playlists.content)
+        val another = playlist.copy(backStack = playlists.backStack + LibraryNode.PlaylistTracks(51, "Ánimo"))
+        val leaving = playlists.copy(content = playlist.content)
+        val leavingWithSearch = leaving.copy(textFilter = "zeta")
+
+        // Act
+        val pending = listOf(opening, another, leaving, leavingWithSearch).map { it.isContentPending }
+        val pendingInside = listOf(playlist, emptyPlaylist, playlist.copy(textFilter = "a")).map { it.isContentPending }
+
+        // Assert
+        assertThat(pending.distinct()).containsExactly(true)
+        assertThat(pendingInside.distinct()).containsExactly(false)
     }
 }

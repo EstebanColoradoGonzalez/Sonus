@@ -24,6 +24,7 @@ import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.Genre
 import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.PlaybackProgress
 import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.PlaybackState
 import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.Playlist
+import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.PlaylistTrackCrossRef
 import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.QueueItem
 import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.SourceFolder
 import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.Track
@@ -41,7 +42,7 @@ import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.Track
  * `PlaybackProgress` markers — for building the queue and starting playback ([RF-07]/[RF-08]); the
  * `PlaybackState` singleton (`id = 1`, §6.1) is seeded by [MIGRATION_3_4] (existing installs) and by
  * the creation callback (fresh installs), wired in `DatabaseModule`. Version 5
- * (US-032) adds the playlists of the Listener, which start empty ([RF-05]).
+ * (US-032) adds the playlists of the Listener, which start empty ([RF-05]), and version 6 (US-034) their tracks.
  */
 @Database(
     entities = [
@@ -55,8 +56,9 @@ import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.Track
         PlaybackState::class,
         PlaybackProgress::class,
         Playlist::class,
+        PlaylistTrackCrossRef::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
 )
 @TypeConverters(RoomTypeConverters::class)

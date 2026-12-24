@@ -120,6 +120,7 @@ data class RemoveSourceFolder(
 
 - **Estado / Efecto:** baja de `SourceFolder` + purga en cascada; el catálogo observable (C2) se contrae. Se libera el permiso SAF (`releasePersistableUriPermission`).
 - **Evento emitido:** `OperationResult<Unit>` — `Failure(DomainError.EntityNotFound)` si `folderId` no existe.
+- **Impacto antes de confirmar:** se informa cuántas pistas se eliminarán y de cuántas playlists saldrán (`SourceFolderRemovalImpact`). No cuentan para las playlists las pistas `MISSING`. Si no hay ninguna playlist afectada, no se menciona (US-034).
 
 #### `TRG-LIB-03`: Ejecutar Escaneo / Re-escaneo
 
@@ -217,20 +218,21 @@ enum class TagField { TITLE, ARTIST, ALBUM, GENRE, TRACK_NUMBER, YEAR }   // Nú
 #### `TRG-PLST-01`: Crear Playlist
 
 - **Tipo de Trigger (Entrada):** Comando C1 `PlaylistCommand.Create`.
-- **Descripción:** Crea una agrupación personalizada vacía ([RF-05]). Organización subjetiva independiente de los metadatos.
+- **Descripción:** Crea una agrupación personalizada, vacía o con una primera pista ([RF-05]). Organización subjetiva independiente de los metadatos.
 
 **Payload / Parámetros (Input):**
 
 ```kotlin
 data class CreatePlaylist(
-    val name: String   // Obligatorio. No vacío tras trim. Máximo 100 caracteres visibles, contados antes del trim, y sin saltos de línea. No se exige unicidad global (el Oyente es soberano).
+    val name: String,  // Obligatorio. No vacío tras trim. Máximo 100 caracteres visibles, contados antes del trim, y sin saltos de línea. No se exige unicidad global (el Oyente es soberano).
+    val firstTrackId: TrackId? = null   // Opcional. Pista con la que se crea, al añadirla desde su menú (US-034). NULL => vacía.
 )
 ```
 
 **Respuesta / Salida (Output Esperado):**
 
-- **Estado / Efecto:** alta de fila `Playlist`; visible en C2.
-- **Evento emitido:** `OperationResult<PlaylistId>` — `Failure(DomainError.ValidationBlankName)` si el nombre queda vacío; `Failure(DomainError.StorageIo)` si no se puede guardar, sin crear nada ni reintentar.
+- **Estado / Efecto:** alta de fila `Playlist`, y de su primera pista si la lleva, en una sola transacción: se crea con la pista o no se crea. Visible en C2.
+- **Evento emitido:** `OperationResult<PlaylistId>` — `Failure(DomainError.ValidationBlankName)` si el nombre queda vacío; `Failure(DomainError.EntityNotFound)` si `firstTrackId` no está en la biblioteca o está `MISSING`; `Failure(DomainError.StorageIo)` si no se puede guardar. En todos los casos, sin crear nada ni reintentar.
 - **Nombre:** los saltos de línea se cambian por espacios y se quitan los espacios de los extremos. Lo que pase de 100 caracteres se descarta; un emoji cuenta como uno.
 
 #### `TRG-PLST-02`: Renombrar Playlist
@@ -269,8 +271,9 @@ data class AddTracksToPlaylist(
 
 **Respuesta / Salida (Output Esperado):**
 
-- **Estado / Efecto:** altas en `PlaylistTrackCrossRef` con posiciones contiguas; `updatedAtMs` actualizado.
-- **Evento emitido:** `OperationResult<Int>` (nº de pistas efectivamente añadidas) — `EntityNotFound` si la playlist o algún track no existe.
+- **Estado / Efecto:** altas en `PlaylistTrackCrossRef` después de la última posición, en una sola transacción; `updatedAtMs` actualizado si se añadió alguna. No cambia la cola ni lo que suena.
+- **Evento emitido:** `OperationResult<Int>` (nº de pistas efectivamente añadidas; 0 si ya estaban) — `EntityNotFound` si la playlist o algún track no existe, o si el track está `MISSING`; `StorageIo` si no se puede guardar, sin añadir nada ni reintentar.
+- **Qué ve el Oyente (US-034):** añade las pistas de una en una, y solo desde las reproducibles: las `UNSUPPORTED` no tienen menú. Si la pista ya estaba, se le avisa. Si pasa a `UNSUPPORTED` con el diálogo abierto, se añade.
 
 #### `TRG-PLST-04`: Remover Pista de Playlist
 
@@ -796,7 +799,7 @@ data class BrowseQuery(
     val genreId: Long? = null,               // Filtro por género (FK). NULL = todos.
     val artistId: Long? = null,              // Filtro por artista de la PISTA (Track.artistId, ver [F-7]).
     val albumId: Long? = null,               // Filtro por álbum.
-    val playlistId: PlaylistId? = null,      // Restringe a los tracks de una agrupación.
+    val playlistId: PlaylistId? = null,      // Restringe a los tracks de una agrupación, en su orden: `sort` y las dimensiones no se aplican.
     val availability: TrackAvailability? = null, // p. ej. ocultar UNSUPPORTED. NULL = todos.
     val sort: TrackSort = TrackSort.TITLE_ASC,   // Orden de presentación (dato NO comportamental).
     val textFilter: String? = null          // Filtro textual local sobre título/artista/álbum. NULL = sin filtro.
@@ -807,6 +810,7 @@ enum class TrackSort { TITLE_ASC, TITLE_DESC, ALBUM_ASC, ARTIST_ASC, DATE_ADDED_
 **Respuesta / Salida (Output Esperado):**
 
 - **Código de Éxito / Estado:** flujo `Flow<List<TrackView>>` (Canal C2), donde `TrackView` es el modelo de dominio proyectado para presentación (los centinelas id=1 y `title=NULL` se resuelven a la etiqueta localizada en la capa de presentación, §1). La ausencia de coincidencias devuelve **lista vacía**, no un error.
+- **Orden propio:** dentro de un álbum rige el número de pista y dentro de una playlist, el orden del Oyente. `sort` no los cambia (US-010, US-034).
 
 #### `TRG-NAV-02`: Observar las Playlists
 
@@ -822,7 +826,8 @@ enum class TrackSort { TITLE_ASC, TITLE_DESC, ALBUM_ASC, ARTIST_ASC, DATE_ADDED_
 ```kotlin
 data class PlaylistView(
     val id: PlaylistId,
-    val name: String
+    val name: String,
+    val trackCount: Int   // Incluye las UNSUPPORTED y no las MISSING, que no se ven en ninguna lista (US-034).
 )
 ```
 
@@ -1019,7 +1024,7 @@ enum class IoCauseCode { NOT_FOUND, ACCESS_DENIED, WRITE_FAILED, DECODE_FAILED, 
 | `ERR_STORAGE_FULL` | ERROR | No hay espacio para las copias que protegen el archivo (`TRG-META-01`). | Informar; nada cambió. |
 | `ERR_TRACK_IN_USE` | WARNING | Se editan las etiquetas de la pista actual del reproductor (`TRG-META-01`). | Pedir que se cambie de pista o se detenga la reproducción. |
 | `ERR_SCAN_IN_PROGRESS` | WARNING | Se guarda una edición durante un escaneo (`TRG-META-01`). | Pedir que se espere a que termine. |
-| `ERR_STORAGE_IO` | ERROR | Fallo genérico de I/O local no clasificado (lectura SAF, transacción Room). | Reintentar una vez, salvo durante la reproducción (`TRG-ENV-04`) y al crear o renombrar una playlist (`TRG-PLST-01`, `TRG-PLST-02`), donde se informa al primer fallo; si persiste, informar sin bloquear el resto de la app. `details = Io(UNKNOWN_LOCAL)`. |
+| `ERR_STORAGE_IO` | ERROR | Fallo genérico de I/O local no clasificado (lectura SAF, transacción Room). | Reintentar una vez, salvo durante la reproducción (`TRG-ENV-04`) y al crear, renombrar o poblar una playlist (`TRG-PLST-01`, `TRG-PLST-02`, `TRG-PLST-03`), donde se informa al primer fallo; si persiste, informar sin bloquear el resto de la app. `details = Io(UNKNOWN_LOCAL)`. |
 
 **Categoría D — Reproducción** *(Invariante 6 / [RF-07], [RF-08], [RF-09] — mayormente absorbidos por P2)*
 

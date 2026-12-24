@@ -118,14 +118,15 @@ class SettingsSourceFoldersViewModel
         ) {
             viewModelScope.launch {
                 // Impact drives an informed decision (Invariant 3/5); isLast is read from the observed list.
-                val trackCount = getRemovalImpact(id)
+                val impact = getRemovalImpact(id)
                 _uiState.update { state ->
                     state.copy(
                         pendingRemoval =
                             PendingRemovalUi(
                                 id = id,
                                 displayPath = displayPath,
-                                trackCount = trackCount,
+                                trackCount = impact.trackCount,
+                                playlistCount = impact.playlistCount,
                                 isLastFolder = state.folders.size == 1,
                             ),
                     )

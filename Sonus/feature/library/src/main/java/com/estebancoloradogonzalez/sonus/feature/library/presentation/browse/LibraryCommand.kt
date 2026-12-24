@@ -4,6 +4,8 @@ import com.estebancoloradogonzalez.sonus.core.domain.model.AlbumView
 import com.estebancoloradogonzalez.sonus.core.domain.model.ArtistView
 import com.estebancoloradogonzalez.sonus.core.domain.model.EnqueueMode
 import com.estebancoloradogonzalez.sonus.core.domain.model.GenreView
+import com.estebancoloradogonzalez.sonus.core.domain.model.PlaybackSource
+import com.estebancoloradogonzalez.sonus.core.domain.model.PlaylistView
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackSort
 
 /** Navigation intents of the Listener over the library screen (channel C1, US-010/US-011). */
@@ -15,6 +17,9 @@ sealed interface LibraryCommand {
     data class OpenArtist(val artist: ArtistView) : LibraryCommand
 
     data class OpenAlbum(val album: AlbumView) : LibraryCommand
+
+    /** Shows the tracks of a playlist (US-034 Scenario 8). */
+    data class OpenPlaylist(val playlist: PlaylistView) : LibraryCommand
 
     data object NavigateUp : LibraryCommand
 
@@ -28,13 +33,13 @@ sealed interface LibraryCommand {
     data class SetSort(val sort: TrackSort) : LibraryCommand
 
     /**
-     * Plays a track tapped inside an album view: builds the queue from the album context and starts
-     * from the tapped track (US-013 `TRG-PLAY-01`, Escenario 1).
+     * Plays a track tapped inside an album or a playlist: builds the queue from the whole [source] and starts
+     * from the tapped track (US-013 `TRG-PLAY-01`, Scenario 1; US-034 Scenario 10).
      */
-    data class PlayTrack(val trackId: Long, val albumId: Long) : LibraryCommand
+    data class PlayTrack(val trackId: Long, val source: PlaybackSource) : LibraryCommand
 
-    /** Plays the whole album shuffled, whatever the search shows (US-019 `TRG-PLAY-01`, Scenario 4 / RN-10). */
-    data class ShuffleAlbum(val albumId: Long) : LibraryCommand
+    /** Plays the whole [source] shuffled, whatever the search shows (US-019 `TRG-PLAY-01`, Scenario 4 / RN-10). */
+    data class Shuffle(val source: PlaybackSource) : LibraryCommand
 
     /** Adds a track of any list to the active queue (US-020 `TRG-QUEUE-01`). */
     data class Enqueue(val trackId: Long, val mode: EnqueueMode) : LibraryCommand

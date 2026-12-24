@@ -5,6 +5,8 @@ import com.estebancoloradogonzalez.sonus.core.domain.model.ArtistView
 import com.estebancoloradogonzalez.sonus.core.domain.model.BrowseQuery
 import com.estebancoloradogonzalez.sonus.core.domain.model.ContentType
 import com.estebancoloradogonzalez.sonus.core.domain.model.GenreView
+import com.estebancoloradogonzalez.sonus.core.domain.model.PlaybackSource
+import com.estebancoloradogonzalez.sonus.core.domain.model.PlaylistId
 import com.estebancoloradogonzalez.sonus.core.domain.model.PlaylistView
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackSort
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackView
@@ -17,7 +19,7 @@ import com.estebancoloradogonzalez.sonus.core.domain.model.TrackView
  * until the first content emission. [textFilter] is the raw text in the search field (US-011); while
  * [isSearchActive] the [content] is always a track list filtered across title/artist/album.
  * [activeSort] is the sort criterion of the flat track list (US-012), transient and never persisted
- * (CT-02); the album view keeps its own track-number ordering and ignores it.
+ * (CT-02); the album view keeps its own track-number ordering and ignores it, and so does a playlist with its own.
  */
 data class LibraryUiState(
     val backStack: List<LibraryNode> = listOf(LibraryNode.Root(BrowseDimension.GENRES)),
@@ -36,26 +38,28 @@ data class LibraryUiState(
     val isSearchActive: Boolean get() = textFilter.isNotBlank()
 
     /** The playlists are on screen, so one can be created. With a text written there are only tracks (US-032 RN-08). */
-    val canCreatePlaylist: Boolean get() = selectedDimension == BrowseDimension.PLAYLISTS && !isSearchActive
+    val canCreatePlaylist: Boolean
+        get() = currentNode == LibraryNode.Root(BrowseDimension.PLAYLISTS) && !isSearchActive
 
     /**
-     * The [content] is still the one of the tab left behind, coming from the playlists or going to them. It is not
-     * shown, so that neither says the other is empty (US-032 Scenario 7).
+     * The [content] is still the one of the level left behind, coming from the playlists or one of them, or going to
+     * them. It is not shown, so that none says that another is empty (US-032 Scenario 7, US-034 Scenario 9).
      */
     val isContentPending: Boolean
-        get() =
-            !isSearchActive &&
-                (selectedDimension == BrowseDimension.PLAYLISTS) != (content is LibraryContent.Playlists)
+        get() {
+            val shownPlaylistId = (content as? LibraryContent.PlaylistTracks)?.playlistId
+            val isAnotherPlaylist = shownPlaylistId != (currentNode as? LibraryNode.PlaylistTracks)?.playlistId
+            val showsPlaylists = content is LibraryContent.Playlists
+            return isAnotherPlaylist || (!isSearchActive && canCreatePlaylist != showsPlaylists)
+        }
 
     /**
-     * Album that can be played shuffled, or `null` outside an album or until its tracks are loaded. It is offered
-     * even if none of them can be played or matches the search (US-019 RN-10).
+     * Album or playlist that can be played shuffled, or `null` outside them, until their tracks are loaded or in an
+     * empty playlist (US-034 Scenario 9). It is offered even if none of them can be played or matches the search
+     * (US-019 RN-10).
      */
-    val shuffleAlbumId: Long?
-        get() =
-            (currentNode as? LibraryNode.AlbumTracks)
-                ?.takeIf { !isLoading && content is LibraryContent.Tracks }
-                ?.albumId
+    val shuffleSource: PlaybackSource?
+        get() = currentNode.playbackSource.takeIf { !isLoading && !isContentPending && content.canBeShuffled }
 }
 
 /**
@@ -63,7 +67,7 @@ data class LibraryUiState(
  * (US-011) and the [sort] criterion (US-012). A blank filter becomes `null` (no textual restriction,
  * Escenario 3/6). With an active filter the query intersects the node's taxonomic dimension with the
  * text (Escenario 4). The [sort] is carried on every flat track query; inside an album the data layer
- * keeps its own track-number ordering and ignores it (US-010 Escenario 6).
+ * keeps its own track-number ordering and ignores it (US-010 Scenario 6), as inside a playlist (US-034 RN-07).
  */
 internal fun LibraryNode.toBrowseQuery(
     textFilter: String?,
@@ -86,22 +90,27 @@ internal fun LibraryNode.toBrowseQuery(
         is LibraryNode.GenreArtists -> BrowseQuery(genreId = genreId, textFilter = filter, sort = sort)
         is LibraryNode.ArtistAlbums -> BrowseQuery(artistId = artistId, textFilter = filter, sort = sort)
         is LibraryNode.AlbumTracks -> BrowseQuery(albumId = albumId, textFilter = filter, sort = sort)
+        is LibraryNode.PlaylistTracks -> BrowseQuery(playlistId = playlistId, textFilter = filter, sort = sort)
     }
 }
 
 /**
  * Place of the [playlist] in the list, or `null` when the content does not have it (yet). One just renamed is in the
- * list from before, so it is not there until it has its new name (US-033 Scenario 3).
+ * list from before, so it is not there until it has its new name (US-033 Scenario 3). How many tracks it has is not
+ * compared, as it may change meanwhile.
  */
 internal fun LibraryContent.indexOfPlaylist(playlist: PlaylistView?): Int? =
     (this as? LibraryContent.Playlists)
         ?.items
-        ?.indexOf(playlist)
+        ?.indexOfFirst { it.id == playlist?.id && it.name == playlist.name }
         ?.takeIf { it >= 0 }
 
 /** Polymorphic content of the current navigation level. */
 sealed interface LibraryContent {
     val isEmpty: Boolean
+
+    /** There are tracks to shuffle at this level, even if a search shows none of them. */
+    val canBeShuffled: Boolean get() = false
 
     data class Genres(val items: List<GenreView>) : LibraryContent {
         override val isEmpty: Boolean get() = items.isEmpty()
@@ -119,7 +128,26 @@ sealed interface LibraryContent {
         override val isEmpty: Boolean get() = items.isEmpty()
     }
 
-    data class Tracks(val items: List<TrackView>) : LibraryContent {
+    /** Content that is a list of tracks, wherever they come from. */
+    sealed interface TrackList : LibraryContent {
+        val items: List<TrackView>
+
         override val isEmpty: Boolean get() = items.isEmpty()
+    }
+
+    data class Tracks(override val items: List<TrackView>) : TrackList {
+        override val canBeShuffled: Boolean get() = true
+    }
+
+    /**
+     * Tracks of a playlist, in its order (US-034). [items] are only the ones that match the search, and
+     * [isPlaylistEmpty] tells whether it has none at all.
+     */
+    data class PlaylistTracks(
+        val playlistId: PlaylistId,
+        override val items: List<TrackView>,
+        val isPlaylistEmpty: Boolean,
+    ) : TrackList {
+        override val canBeShuffled: Boolean get() = !isPlaylistEmpty
     }
 }

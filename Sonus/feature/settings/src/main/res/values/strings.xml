@@ -32,6 +32,8 @@
     <string name="settings_source_folders_remove">Quitar</string>
     <string name="settings_source_folders_remove_title">Quitar «%1$s»</string>
     <string name="settings_source_folders_remove_impact">Se eliminarán %1$d pistas de tu biblioteca. Esta acción no se puede deshacer.</string>
+    <string name="settings_source_folders_remove_one_playlist">También saldrán de 1 playlist.</string>
+    <string name="settings_source_folders_remove_playlists">También saldrán de %1$d playlists.</string>
     <string name="settings_source_folders_remove_last_warning">Es tu única carpeta: tu biblioteca quedará vacía.</string>
     <string name="settings_source_folders_remove_confirm">Quitar</string>
     <string name="settings_source_folders_remove_cancel">Cancelar</string>

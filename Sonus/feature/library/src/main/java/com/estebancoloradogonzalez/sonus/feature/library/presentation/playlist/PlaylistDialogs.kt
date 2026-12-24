@@ -4,14 +4,26 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 
-/** The dialogs of the playlists tab, each one only while it is open. */
+/** The dialogs about playlists, each one only while it is open. The one that creates them goes over the others. */
 @Composable
 internal fun PlaylistDialogs(
+    addToPlaylistViewModel: AddToPlaylistViewModel,
     createPlaylistViewModel: CreatePlaylistViewModel,
     renamePlaylistViewModel: RenamePlaylistViewModel,
 ) {
+    val addUiState by addToPlaylistViewModel.uiState.collectAsState()
     val createUiState by createPlaylistViewModel.uiState.collectAsState()
     val renameUiState by renamePlaylistViewModel.uiState.collectAsState()
+    if (addUiState.isOpen) {
+        AddToPlaylistDialog(
+            uiState = addUiState,
+            onCommand = addToPlaylistViewModel::onCommand,
+            onNewPlaylist = {
+                addToPlaylistViewModel.onCommand(AddToPlaylistCommand.NewPlaylist)
+                createPlaylistViewModel.onCommand(CreatePlaylistCommand.Open(addUiState.trackId))
+            },
+        )
+    }
     if (createUiState.isOpen) {
         CreatePlaylistDialog(uiState = createUiState, onCommand = createPlaylistViewModel::onCommand)
     }

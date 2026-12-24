@@ -49,7 +49,7 @@ fun EditTrackScreen(
                 when (event) {
                     EditTrackUiEvent.Close -> null
                     EditTrackUiEvent.Saved -> context.getString(R.string.edit_track_saved)
-                    EditTrackUiEvent.TrackMissing -> context.getString(R.string.library_enqueue_track_missing)
+                    EditTrackUiEvent.TrackMissing -> context.getString(R.string.library_track_missing)
                 },
             )
         }

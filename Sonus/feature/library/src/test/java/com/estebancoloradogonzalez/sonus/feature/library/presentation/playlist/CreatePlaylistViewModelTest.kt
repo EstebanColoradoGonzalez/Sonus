@@ -4,6 +4,7 @@ import app.cash.turbine.test
 import com.estebancoloradogonzalez.sonus.core.domain.command.PlaylistCommand
 import com.estebancoloradogonzalez.sonus.core.domain.error.DomainError
 import com.estebancoloradogonzalez.sonus.core.domain.model.PlaylistId
+import com.estebancoloradogonzalez.sonus.core.domain.model.TrackId
 import com.estebancoloradogonzalez.sonus.core.domain.result.OperationResult
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.CreatePlaylistUseCase
 import com.estebancoloradogonzalez.sonus.feature.library.presentation.browse.LibraryUiEvent
@@ -38,12 +39,14 @@ class CreatePlaylistViewModelTest {
         Dispatchers.resetMain()
     }
 
-    /** The dialog open, with [name] written. */
-    private fun writing(name: String) =
-        CreatePlaylistViewModel(createPlaylist).apply {
-            onCommand(CreatePlaylistCommand.Open)
-            onCommand(CreatePlaylistCommand.ChangeName(name))
-        }
+    /** The dialog open, with [name] written, to create a playlist empty or with [firstTrackId]. */
+    private fun writing(
+        name: String,
+        firstTrackId: TrackId? = null,
+    ) = CreatePlaylistViewModel(createPlaylist).apply {
+        onCommand(CreatePlaylistCommand.Open(firstTrackId))
+        onCommand(CreatePlaylistCommand.ChangeName(name))
+    }
 
     /** Creating a playlist lasts until the result is completed. */
     private fun slowSaving(): CompletableDeferred<OperationResult<PlaylistId>> {
@@ -74,7 +77,7 @@ class CreatePlaylistViewModelTest {
     @Test
     fun `creates nothing and stays open when the name is blank`() {
         // Arrange (QA-04)
-        val blanks = listOf("", "   ").map(::writing)
+        val blanks = listOf("", "   ").map { writing(it) }
 
         // Act
         blanks.forEach { it.onCommand(CreatePlaylistCommand.Create) }
@@ -119,7 +122,7 @@ class CreatePlaylistViewModelTest {
         // Act
         vm.onCommand(CreatePlaylistCommand.Cancel)
         val cancelled = vm.uiState.value
-        vm.onCommand(CreatePlaylistCommand.Open)
+        vm.onCommand(CreatePlaylistCommand.Open())
 
         // Assert
         assertThat(cancelled.isOpen).isFalse()
@@ -206,5 +209,68 @@ class CreatePlaylistViewModelTest {
         // Assert
         assertThat(saving.isSaving).isTrue()
         assertThat(vm.uiState.value).isEqualTo(saving)
+    }
+
+    @Test
+    fun `tells only that the track was added when the playlist is created with it`() =
+        runTest {
+            // Arrange (US-034 QA-03)
+            val vm = writing("  Viajes  ", firstTrackId = 40)
+
+            vm.events.test {
+                // Act
+                vm.onCommand(CreatePlaylistCommand.Create)
+                val event = awaitItem()
+
+                // Assert
+                assertThat(event).isEqualTo(LibraryUiEvent.TrackAddedToPlaylist("Viajes"))
+                assertThat(vm.uiState.value).isEqualTo(CreatePlaylistUiState())
+                coVerify(exactly = 1) { createPlaylist(PlaylistCommand.Create("  Viajes  ", firstTrackId = 40)) }
+            }
+        }
+
+    @Test
+    fun `closes and tells that the track is gone when it left the library meanwhile`() =
+        runTest {
+            // Arrange (US-034 QA-08)
+            coEvery { createPlaylist(any()) } returns OperationResult.Failure(DomainError.EntityNotFound("track", 40))
+            val vm = writing("Viajes", firstTrackId = 40)
+
+            vm.events.test {
+                // Act
+                vm.onCommand(CreatePlaylistCommand.Create)
+                val event = awaitItem()
+
+                // Assert
+                assertThat(event).isEqualTo(LibraryUiEvent.TrackMissing)
+                assertThat(vm.uiState.value.isOpen).isFalse()
+            }
+        }
+
+    @Test
+    fun `keeps the track and the name when creating the playlist fails`() {
+        // Arrange (US-034 QA-07)
+        coEvery { createPlaylist(any()) } returns OperationResult.Failure(DomainError.StorageIo)
+        val vm = writing("Viajes", firstTrackId = 40)
+
+        // Act
+        vm.onCommand(CreatePlaylistCommand.Create)
+
+        // Assert
+        assertThat(vm.uiState.value)
+            .isEqualTo(CreatePlaylistUiState(isOpen = true, name = "Viajes", hasFailed = true, firstTrackId = 40))
+    }
+
+    @Test
+    fun `forgets the track when it is cancelled and opened again without one`() {
+        // Arrange (US-034 QA-05)
+        val vm = writing("Prueba", firstTrackId = 40)
+
+        // Act
+        vm.onCommand(CreatePlaylistCommand.Cancel)
+        vm.onCommand(CreatePlaylistCommand.Open())
+
+        // Assert
+        assertThat(vm.uiState.value).isEqualTo(CreatePlaylistUiState(isOpen = true))
     }
 }

@@ -4,6 +4,7 @@ import app.cash.turbine.test
 import com.estebancoloradogonzalez.sonus.core.domain.error.DomainError
 import com.estebancoloradogonzalez.sonus.core.domain.model.ScanMode
 import com.estebancoloradogonzalez.sonus.core.domain.model.SourceFolder
+import com.estebancoloradogonzalez.sonus.core.domain.model.SourceFolderRemovalImpact
 import com.estebancoloradogonzalez.sonus.core.domain.result.OperationResult
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.AddSourceFolderUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.DetectSourceFolderOverlapUseCase
@@ -60,6 +61,8 @@ class SettingsSourceFoldersViewModelTest {
 
     private fun folder(id: Long = 1L) =
         SourceFolder(id = id, treeUri = "content://tree/$id", displayPath = "Folder $id", dateAddedMs = id)
+
+    private fun impactOf(trackCount: Int) = SourceFolderRemovalImpact(trackCount, playlistCount = 2)
 
     @Test
     fun `reflects the registered folders on observe`() {
@@ -158,7 +161,7 @@ class SettingsSourceFoldersViewModelTest {
     fun `raises the removal dialog with impact and not-last flag on RemoveFolderClicked`() =
         runTest {
             // US-006 AC1 — two folders, impact reported, not the last one
-            coEvery { getRemovalImpact(1L) } returns 7
+            coEvery { getRemovalImpact(1L) } returns impactOf(trackCount = 7)
             val vm = viewModel(listOf(folder(1L), folder(2L)))
 
             vm.onCommand(SettingsSourceFoldersCommand.RemoveFolderClicked(1L, "Folder 1"))
@@ -166,6 +169,7 @@ class SettingsSourceFoldersViewModelTest {
             val pending = vm.uiState.value.pendingRemoval
             assertThat(pending).isNotNull()
             assertThat(pending!!.trackCount).isEqualTo(7)
+            assertThat(pending.playlistCount).isEqualTo(2)
             assertThat(pending.isLastFolder).isFalse()
         }
 
@@ -173,7 +177,7 @@ class SettingsSourceFoldersViewModelTest {
     fun `flags the removal dialog as last folder when only one remains`() =
         runTest {
             // US-006 AC8 — removing the only folder empties the library
-            coEvery { getRemovalImpact(1L) } returns 3
+            coEvery { getRemovalImpact(1L) } returns impactOf(trackCount = 3)
             val vm = viewModel(listOf(folder(1L)))
 
             vm.onCommand(SettingsSourceFoldersCommand.RemoveFolderClicked(1L, "Folder 1"))
@@ -185,7 +189,7 @@ class SettingsSourceFoldersViewModelTest {
     fun `removes and notifies clearing the dialog on RemoveFolderConfirmed`() =
         runTest {
             // US-006 AC1/AC2 — confirmed removal
-            coEvery { getRemovalImpact(1L) } returns 2
+            coEvery { getRemovalImpact(1L) } returns impactOf(trackCount = 2)
             coEvery { removeSourceFolder(any()) } returns OperationResult.Success(Unit)
             val vm = viewModel(listOf(folder(1L), folder(2L)))
             vm.onCommand(SettingsSourceFoldersCommand.RemoveFolderClicked(1L, "Folder 1"))
@@ -201,7 +205,7 @@ class SettingsSourceFoldersViewModelTest {
     fun `notifies failure when the folder is gone on RemoveFolderConfirmed`() =
         runTest {
             // US-006 AC9 — ERR_ENTITY_NOT_FOUND
-            coEvery { getRemovalImpact(1L) } returns 0
+            coEvery { getRemovalImpact(1L) } returns impactOf(trackCount = 0)
             coEvery { removeSourceFolder(any()) } returns
                 OperationResult.Failure(DomainError.EntityNotFound("SourceFolder", 1L))
             val vm = viewModel(listOf(folder(1L)))
@@ -218,7 +222,7 @@ class SettingsSourceFoldersViewModelTest {
     fun `dismisses the removal dialog without effect on RemoveFolderDismissed`() =
         runTest {
             // US-006 AC6 — cancellation leaves everything intact
-            coEvery { getRemovalImpact(1L) } returns 5
+            coEvery { getRemovalImpact(1L) } returns impactOf(trackCount = 5)
             val vm = viewModel(listOf(folder(1L)))
             vm.onCommand(SettingsSourceFoldersCommand.RemoveFolderClicked(1L, "Folder 1"))
 

@@ -1,7 +1,10 @@
 package com.estebancoloradogonzalez.sonus.core.domain.fake
 
+import com.estebancoloradogonzalez.sonus.core.domain.command.PlaylistCommand
+import com.estebancoloradogonzalez.sonus.core.domain.model.FolderId
 import com.estebancoloradogonzalez.sonus.core.domain.model.PlaylistId
 import com.estebancoloradogonzalez.sonus.core.domain.model.PlaylistView
+import com.estebancoloradogonzalez.sonus.core.domain.model.TrackId
 import com.estebancoloradogonzalez.sonus.core.domain.port.PlaylistRepository
 import com.estebancoloradogonzalez.sonus.core.domain.result.OperationResult
 import kotlinx.coroutines.flow.Flow
@@ -10,12 +13,13 @@ import kotlinx.coroutines.flow.update
 
 /**
  * In-memory [PlaylistRepository]. [result] is what creating a playlist returns, and [renameResult] what renaming it
- * does; [created] and [renamed] are what was asked for.
+ * does, and [addResult] what adding tracks does; [created], [renamed] and [added] are what was asked for.
  */
 class FakePlaylistRepository(
     playlists: List<PlaylistView> = emptyList(),
     private val result: OperationResult<PlaylistId> = OperationResult.Success(1),
     private val renameResult: OperationResult<Unit> = OperationResult.Success(Unit),
+    private val addResult: OperationResult<Int> = OperationResult.Success(1),
 ) : PlaylistRepository {
     private val stored = MutableStateFlow(playlists)
 
@@ -29,15 +33,30 @@ class FakePlaylistRepository(
     /** The playlist as it was asked to be, and moment of each change. */
     val renamed: List<Pair<PlaylistView, Long>> = _renamed
 
+    private val _firstTracks = mutableListOf<TrackId?>()
+
+    /** Track each playlist was created with, if any. */
+    val firstTracks: List<TrackId?> = _firstTracks
+
+    private val _added = mutableListOf<Pair<PlaylistCommand.AddTracks, Long>>()
+
+    /** What was added to each playlist, and when. */
+    val added: List<Pair<PlaylistCommand.AddTracks, Long>> = _added
+
+    /** Configurable count of playlists per folder id, consumed by [countWithTracksUnder]. */
+    val playlistsUnder = mutableMapOf<FolderId, Int>()
+
     override fun observeAll(): Flow<List<PlaylistView>> = stored
 
     override suspend fun create(
         name: String,
         createdAtMs: Long,
+        firstTrackId: TrackId?,
     ): OperationResult<PlaylistId> {
         _created += name to createdAtMs
+        _firstTracks += firstTrackId
         when (result) {
-            is OperationResult.Success -> stored.update { it + PlaylistView(result.data, name) }
+            is OperationResult.Success -> stored.update { it + PlaylistView(result.data, name, trackCount = 0) }
             is OperationResult.Failure -> Unit
         }
         return result
@@ -48,7 +67,7 @@ class FakePlaylistRepository(
         newName: String,
         updatedAtMs: Long,
     ): OperationResult<Unit> {
-        val playlist = PlaylistView(playlistId, newName)
+        val playlist = PlaylistView(playlistId, newName, trackCount = 0)
         _renamed += playlist to updatedAtMs
         when (renameResult) {
             is OperationResult.Success ->
@@ -57,4 +76,15 @@ class FakePlaylistRepository(
         }
         return renameResult
     }
+
+    override suspend fun addTracks(
+        playlistId: PlaylistId,
+        trackIds: List<TrackId>,
+        updatedAtMs: Long,
+    ): OperationResult<Int> {
+        _added += PlaylistCommand.AddTracks(playlistId, trackIds) to updatedAtMs
+        return addResult
+    }
+
+    override suspend fun countWithTracksUnder(folderId: FolderId): Int = playlistsUnder[folderId] ?: 0
 }

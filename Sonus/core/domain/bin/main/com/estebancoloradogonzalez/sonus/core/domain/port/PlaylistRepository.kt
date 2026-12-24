@@ -1,7 +1,9 @@
 package com.estebancoloradogonzalez.sonus.core.domain.port
 
+import com.estebancoloradogonzalez.sonus.core.domain.model.FolderId
 import com.estebancoloradogonzalez.sonus.core.domain.model.PlaylistId
 import com.estebancoloradogonzalez.sonus.core.domain.model.PlaylistView
+import com.estebancoloradogonzalez.sonus.core.domain.model.TrackId
 import com.estebancoloradogonzalez.sonus.core.domain.result.OperationResult
 import kotlinx.coroutines.flow.Flow
 
@@ -10,10 +12,14 @@ interface PlaylistRepository {
     /** Every playlist, from the oldest to the newest. Emits again on any change. */
     fun observeAll(): Flow<List<PlaylistView>>
 
-    /** Adds an empty playlist. Nothing is created when it returns a failure (US-032 Scenario 8). */
+    /**
+     * Adds a playlist, empty or with [firstTrackId] in it. Nothing is created when it returns a failure (US-032
+     * Scenario 8), which is `EntityNotFound` when that track is not in the library (US-034 Scenario 7).
+     */
     suspend fun create(
         name: String,
         createdAtMs: Long,
+        firstTrackId: TrackId? = null,
     ): OperationResult<PlaylistId>
 
     /** Changes the name of a playlist, and nothing else. It keeps the one it had when it fails (US-033 Scenario 9). */
@@ -22,4 +28,17 @@ interface PlaylistRepository {
         newName: String,
         updatedAtMs: Long,
     ): OperationResult<Unit>
+
+    /**
+     * Adds [trackIds] after the last track of the playlist, leaving out the ones it already has, and returns how many
+     * were added. None is when it fails, which is `EntityNotFound` when the playlist or a track does not exist.
+     */
+    suspend fun addTracks(
+        playlistId: PlaylistId,
+        trackIds: List<TrackId>,
+        updatedAtMs: Long,
+    ): OperationResult<Int>
+
+    /** How many playlists have a visible track of that source folder (US-034 Scenario 15). */
+    suspend fun countWithTracksUnder(folderId: FolderId): Int
 }

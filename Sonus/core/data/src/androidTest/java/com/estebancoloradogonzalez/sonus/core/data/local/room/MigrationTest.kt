@@ -8,6 +8,7 @@ import com.estebancoloradogonzalez.sonus.core.data.local.room.migration.MIGRATIO
 import com.estebancoloradogonzalez.sonus.core.data.local.room.migration.MIGRATION_2_3
 import com.estebancoloradogonzalez.sonus.core.data.local.room.migration.MIGRATION_3_4
 import com.estebancoloradogonzalez.sonus.core.data.local.room.migration.MIGRATION_4_5
+import com.estebancoloradogonzalez.sonus.core.data.local.room.migration.MIGRATION_5_6
 import com.google.common.truth.Truth.assertThat
 import org.junit.Rule
 import org.junit.Test
@@ -18,7 +19,8 @@ import org.junit.runner.RunWith
  * catalog tables and seeds the dimension sentinels (§6.1); [MIGRATION_2_3] adds the `app_settings`
  * singleton and seeds it with its Big Bang defaults (§6.1); [MIGRATION_3_4] adds the playback session
  * schema and seeds the `playback_state` singleton (§6.1, US-013); [MIGRATION_4_5] adds the empty
- * `playlist` table and keeps everything else (US-032).
+ * `playlist` table and keeps everything else (US-032); [MIGRATION_5_6] adds the empty `playlist_track` one, also
+ * keeping the playlists (US-034).
  */
 @RunWith(AndroidJUnit4::class)
 class MigrationTest {
@@ -100,6 +102,33 @@ class MigrationTest {
             assertThat(cursor.moveToFirst()).isTrue()
             assertThat((0..5).map(cursor::getString))
                 .containsExactly("Music", "PODCAST", "60000", "61000", "PAUSED", "0")
+                .inOrder()
+        }
+        db.close()
+    }
+
+    @Test
+    fun keepsThePlaylistsEmptyAndWhatTheListenerHadWhenMigratingFrom5To6() {
+        // Arrange (US-034 QA-20)
+        helper.createDatabase(TEST_DB, 5).use { db ->
+            VERSION_4_DATA.forEach(db::execSQL)
+            db.execSQL("INSERT INTO playlist VALUES (1, 'Para correr', 1, 2), (2, 'Ánimo', 3, 4)")
+        }
+
+        // Act
+        val db = helper.runMigrationsAndValidate(TEST_DB, 6, true, MIGRATION_5_6)
+
+        // Assert
+        val kept =
+            "SELECT (SELECT GROUP_CONCAT(name) FROM (SELECT name FROM playlist ORDER BY id)), f.displayPath, " +
+                "p.positionMs, s.positionMs, s.resumeStatus, (SELECT COUNT(*) FROM playlist_track) " +
+                "FROM playback_state s JOIN queue_item q ON q.id = s.currentQueueItemId " +
+                "JOIN track t ON t.id = q.trackId JOIN source_folder f ON f.id = t.sourceFolderId " +
+                "JOIN playback_progress p ON p.trackId = t.id"
+        db.query(kept).use { cursor ->
+            assertThat(cursor.moveToFirst()).isTrue()
+            assertThat((0..5).map(cursor::getString))
+                .containsExactly("Para correr,Ánimo", "Music", "60000", "61000", "PAUSED", "0")
                 .inOrder()
         }
         db.close()

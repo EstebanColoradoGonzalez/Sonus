@@ -32,6 +32,7 @@ import com.estebancoloradogonzalez.sonus.core.domain.model.AlbumView
 import com.estebancoloradogonzalez.sonus.core.domain.model.ArtistView
 import com.estebancoloradogonzalez.sonus.core.domain.model.EnqueueMode
 import com.estebancoloradogonzalez.sonus.core.domain.model.GenreView
+import com.estebancoloradogonzalez.sonus.core.domain.model.PlaybackSource
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackAvailability
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackSort
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackView
@@ -113,16 +114,18 @@ private fun TrackSort.labelRes(): Int =
 
 /**
  * Renders the current navigation level as a virtualized list (US-010). Called from `LibraryScreen`.
- * When browsing inside an album ([albumContextId] non-null), tapping a track starts playback from that
- * album context (US-013 Escenario 1); in the flat/search track lists rows are not playable in Slice A.
- * Every list of tracks lets add them to the queue (US-020 Scenario 4) and correct them (US-031 RN-01).
+ * When browsing inside an album or a playlist ([playbackSource] non-null), tapping a track starts playback from
+ * that context (US-013 Scenario 1, US-034 Scenario 10); in the flat/search track lists rows are not playable in
+ * Slice A. Every list of tracks lets add them to the queue (US-020 Scenario 4) or to a playlist (US-034 Scenario 1)
+ * and correct them (US-031 RN-01).
  */
 @Composable
 internal fun ContentList(
     content: LibraryContent,
     onCommand: (LibraryCommand) -> Unit,
+    onAddToPlaylist: (Long) -> Unit,
     onEditTrack: (Long) -> Unit,
-    albumContextId: Long?,
+    playbackSource: PlaybackSource?,
 ) {
     LazyColumn(modifier = Modifier.fillMaxSize()) {
         when (content) {
@@ -143,15 +146,16 @@ internal fun ContentList(
                 }
             // They have their own list, which keeps its own place.
             is LibraryContent.Playlists -> Unit
-            is LibraryContent.Tracks ->
+            is LibraryContent.TrackList ->
                 items(content.items, key = { it.id }) { track ->
                     TrackRow(
                         track = track,
                         onPlay =
-                            albumContextId?.let { albumId ->
-                                { onCommand(LibraryCommand.PlayTrack(trackId = track.id, albumId = albumId)) }
+                            playbackSource?.let { source ->
+                                { onCommand(LibraryCommand.PlayTrack(track.id, source)) }
                             },
                         onEnqueue = { mode -> onCommand(LibraryCommand.Enqueue(track.id, mode)) },
+                        onAddToPlaylist = { onAddToPlaylist(track.id) },
                         onEdit = { onEditTrack(track.id) },
                     )
                     HorizontalDivider()
@@ -212,6 +216,7 @@ private fun TrackRow(
     track: TrackView,
     onPlay: (() -> Unit)?,
     onEnqueue: (EnqueueMode) -> Unit,
+    onAddToPlaylist: () -> Unit,
     onEdit: () -> Unit,
 ) {
     val title = track.title.orLabel(R.string.library_no_title)
@@ -235,7 +240,7 @@ private fun TrackRow(
         },
         trailingContent = {
             when (track.availability) {
-                TrackAvailability.AVAILABLE -> TrackOptionsMenu(title, onEnqueue, onEdit)
+                TrackAvailability.AVAILABLE -> TrackOptionsMenu(title, onEnqueue, onAddToPlaylist, onEdit)
                 TrackAvailability.UNSUPPORTED ->
                     Text(
                         text = stringResource(R.string.library_track_unsupported),

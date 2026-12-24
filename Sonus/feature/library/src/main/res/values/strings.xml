@@ -46,6 +46,8 @@
     <string name="library_no_album">Sin álbum</string>
     <string name="library_no_genre">Sin género</string>
     <string name="library_item_count">%1$d pistas</string>
+    <string name="library_playlist_opens" translatable="false">%1$s  ›</string>
+    <string name="library_playlist_one_track">1 pista</string>
     <string name="library_track_unsupported">No reproducible</string>
     <string name="library_track_artwork_placeholder">Sin carátula</string>
     <string name="library_back">Volver</string>
@@ -55,6 +57,7 @@
     <string name="library_empty_artists">No hay artistas en tu biblioteca.</string>
     <string name="library_empty_albums">No hay álbumes en tu biblioteca.</string>
     <string name="library_empty_playlists">No hay playlists en tu biblioteca.</string>
+    <string name="library_empty_playlist">Esta playlist no tiene pistas. Añádelas desde el menú «⋮» de cada pista.</string>
     <string name="library_empty_tracks">No hay pistas en esta vista.</string>
     <string name="library_search_hint">Buscar por título, artista o álbum…</string>
     <string name="library_search_clear">Limpiar</string>
@@ -66,15 +69,19 @@
     <string name="library_sort_artist_asc">Artista A→Z</string>
     <string name="library_sort_date_added_desc">Más recientes primero</string>
     <string name="library_sort_track_number_asc">Número de pista</string>
-    <string name="library_shuffle_album">Reproducir en aleatorio</string>
+    <string name="library_shuffle">Reproducir en aleatorio</string>
     <string name="library_track_options">Opciones de %1$s</string>
     <string name="library_play_next">Reproducir a continuación</string>
     <string name="library_add_to_queue">Añadir al final de la cola</string>
     <string name="library_added_next">Añadida después de la pista actual</string>
     <string name="library_added_to_queue">Añadida al final de la cola</string>
     <string name="library_enqueue_no_session">Reproduce algo primero para poder añadir pistas a la cola</string>
-    <string name="library_enqueue_track_missing">Esta pista ya no está en tu biblioteca</string>
+    <string name="library_track_missing">Esta pista ya no está en tu biblioteca</string>
     <string name="player_empty_playable_queue">No hay pistas reproducibles en este contexto.</string>
+    <string name="library_add_to_playlist">Añadir a playlist</string>
+    <string name="library_added_to_playlist">Añadida a «%1$s»</string>
+    <string name="library_already_in_playlist">Ya está en «%1$s»</string>
+    <string name="add_to_playlist_error">No se pudo añadir la pista. Inténtalo de nuevo</string>
     <string name="library_new_playlist">Nueva playlist</string>
     <string name="library_playlist_created">Playlist creada</string>
     <string name="library_playlist_options">Opciones de %1$s</string>

@@ -104,22 +104,23 @@ class LibraryViewModel
                 is LibraryCommand.OpenGenre -> push(LibraryNode.GenreArtists(command.genre.id, command.genre.name))
                 is LibraryCommand.OpenArtist -> push(LibraryNode.ArtistAlbums(command.artist.id, command.artist.name))
                 is LibraryCommand.OpenAlbum -> push(LibraryNode.AlbumTracks(command.album.id, command.album.name))
+                is LibraryCommand.OpenPlaylist ->
+                    push(LibraryNode.PlaylistTracks(command.playlist.id, command.playlist.name))
                 LibraryCommand.NavigateUp -> navigateUp()
                 is LibraryCommand.SetTextFilter -> setTextFilter(command.query)
                 LibraryCommand.ClearTextFilter -> setTextFilter("")
                 is LibraryCommand.SetSort -> activeSort.value = command.sort
-                is LibraryCommand.PlayTrack -> playAlbum(command.albumId, startTrackId = command.trackId)
-                is LibraryCommand.ShuffleAlbum -> playAlbum(command.albumId, startShuffled = true)
+                is LibraryCommand.PlayTrack -> play(command.source, startTrackId = command.trackId)
+                is LibraryCommand.Shuffle -> play(command.source, startShuffled = true)
                 is LibraryCommand.Enqueue -> enqueue(command)
             }
 
-        private fun playAlbum(
-            albumId: Long,
+        private fun play(
+            source: PlaybackSource,
             startTrackId: Long? = null,
             startShuffled: Boolean = false,
         ) {
             viewModelScope.launch {
-                val source = PlaybackSource.Album(albumId)
                 val command = PlayerCommand.PlayContext(source, startTrackId, startShuffled)
                 val event =
                     when (queueOrders.withLock { queue.playContext(command) }) {
@@ -140,7 +141,7 @@ class LibraryViewModel
                             if (result.error == DomainError.NoActiveSession) {
                                 LibraryUiEvent.EnqueueWithoutSession
                             } else {
-                                LibraryUiEvent.EnqueueTrackMissing
+                                LibraryUiEvent.TrackMissing
                             }
                     }
                 _events.send(event)
@@ -168,10 +169,10 @@ class LibraryViewModel
             filter: String?,
             sort: TrackSort,
         ): Flow<LibraryContent> =
-            if (filter != null) {
-                browseCatalog(node.toBrowseQuery(filter, sort)).map { LibraryContent.Tracks(it) }
-            } else {
-                contentFor(node, sort)
+            when {
+                filter == null -> contentFor(node, sort)
+                node is LibraryNode.PlaylistTracks -> browseCatalog.playlistContent(node, filter, sort)
+                else -> browseCatalog(node.toBrowseQuery(filter, sort)).map { LibraryContent.Tracks(it) }
             }
 
         private fun contentFor(
@@ -186,6 +187,7 @@ class LibraryViewModel
                     dimensions.listAlbums(artistId = node.artistId).map { LibraryContent.Albums(it) }
                 is LibraryNode.AlbumTracks ->
                     browseCatalog(BrowseQuery(albumId = node.albumId)).map { LibraryContent.Tracks(it) }
+                is LibraryNode.PlaylistTracks -> browseCatalog.playlistContent(node, filter = null, sort)
             }
 
         private fun rootContent(

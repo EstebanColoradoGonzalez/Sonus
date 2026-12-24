@@ -15,7 +15,8 @@ import javax.inject.Inject
  * Implements the read-side catalog port over [CatalogBrowseDao] (blueprint §3). Room's `Flow` queries
  * already run off the main thread and re-emit on catalog mutations, so no dispatcher orchestration is
  * needed here. When a track view is scoped to a single album the album-ordered query is used so tracks
- * come back by `trackNumber` (US-010 Escenario 6); otherwise the general title-ordered query applies.
+ * come back by `trackNumber` (US-010 Scenario 6), and inside a playlist the one with its own order (US-034 RN-07);
+ * otherwise the general title-ordered query applies.
  */
 class CatalogBrowseRepositoryImpl
     @Inject
@@ -24,7 +25,10 @@ class CatalogBrowseRepositoryImpl
     ) : CatalogBrowseRepository {
         override fun browse(query: BrowseQuery): Flow<List<TrackView>> {
             val albumId = query.albumId
-            return if (albumId != null) {
+            val playlistId = query.playlistId
+            return if (playlistId != null) {
+                catalogBrowseDao.browsePlaylistTracks(playlistId, query.availability, query.textFilter)
+            } else if (albumId != null) {
                 catalogBrowseDao.browseAlbumTracks(albumId, query.availability, query.textFilter)
             } else {
                 catalogBrowseDao.browseTracks(

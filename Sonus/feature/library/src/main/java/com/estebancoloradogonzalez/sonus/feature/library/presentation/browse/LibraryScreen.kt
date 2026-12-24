@@ -19,7 +19,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,19 +27,20 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.estebancoloradogonzalez.sonus.feature.library.R
+import com.estebancoloradogonzalez.sonus.feature.library.presentation.playlist.AddToPlaylistCommand
+import com.estebancoloradogonzalez.sonus.feature.library.presentation.playlist.AddToPlaylistViewModel
 import com.estebancoloradogonzalez.sonus.feature.library.presentation.playlist.CreatePlaylistCommand
 import com.estebancoloradogonzalez.sonus.feature.library.presentation.playlist.CreatePlaylistViewModel
 import com.estebancoloradogonzalez.sonus.feature.library.presentation.playlist.PlaylistDialogs
 import com.estebancoloradogonzalez.sonus.feature.library.presentation.playlist.RenamePlaylistCommand
 import com.estebancoloradogonzalez.sonus.feature.library.presentation.playlist.RenamePlaylistViewModel
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.onEach
 
 /**
  * Library navigation screen (US-010, `TRG-NAV-01`). Presents the taxonomic dimensions as tabs
@@ -50,7 +50,8 @@ import kotlinx.coroutines.flow.merge
  * starts playback and navigates to the full player (US-013 Escenario 1); an empty playable context
  * surfaces a non-blocking snackbar (Scenario 9). An album can also be played shuffled (US-019). Adding a
  * track to the queue stays here and shows a notice, which replaces the previous one (US-020). The playlists
- * have their own tab, where they are created (US-032) and renamed (US-033). The system
+ * have their own tab, where they are created (US-032), renamed (US-033) and opened, and any track can be added to
+ * them (US-034). The system
  * back button navigates up the hierarchy before leaving. The list rows and their label helpers live in
  * `LibraryRows.kt`.
  */
@@ -64,24 +65,19 @@ fun LibraryScreen(
 ) {
     val createPlaylistViewModel: CreatePlaylistViewModel = hiltViewModel()
     val renamePlaylistViewModel: RenamePlaylistViewModel = hiltViewModel()
+    val addToPlaylistViewModel: AddToPlaylistViewModel = hiltViewModel()
     val uiState by viewModel.uiState.collectAsState()
     var savedPlaylist by rememberSaveable(stateSaver = PLAYLIST_SAVER) { mutableStateOf(null) }
     val snackbarHostState = remember { SnackbarHostState() }
-    val context = LocalContext.current
-
-    LaunchedEffect(viewModel, createPlaylistViewModel, renamePlaylistViewModel, context) {
-        // The latest event dismisses the notice still on screen.
-        val events = merge(viewModel.events, createPlaylistViewModel.events, renamePlaylistViewModel.events)
-        events.collectLatest { event ->
-            if (event is LibraryUiEvent.PlaylistSaved) {
-                savedPlaylist = event.playlist
-            }
-            when (val messageRes = event.messageRes()) {
-                null -> onNavigateToPlayer()
-                else -> snackbarHostState.showSnackbar(context.getString(messageRes))
-            }
+    val events =
+        remember(viewModel, createPlaylistViewModel, renamePlaylistViewModel, addToPlaylistViewModel) {
+            // A playlist created to add a track to it ends that too, so both dialogs close (US-034 Scenario 3).
+            val created =
+                createPlaylistViewModel.events.onEach { addToPlaylistViewModel.onCommand(AddToPlaylistCommand.Close) }
+            merge(viewModel.events, created, renamePlaylistViewModel.events, addToPlaylistViewModel.events)
         }
-    }
+
+    LibraryEventsEffect(events, snackbarHostState, onNavigateToPlayer, onPlaylistSaved = { savedPlaylist = it })
 
     BackHandler(enabled = uiState.canNavigateUp) {
         viewModel.onCommand(LibraryCommand.NavigateUp)
@@ -94,18 +90,20 @@ fun LibraryScreen(
         onCommand = viewModel::onCommand,
         onNavigateToSourceFolders = onNavigateToSourceFolders,
         onEditTrack = onEditTrack,
-        onNewPlaylist = { createPlaylistViewModel.onCommand(CreatePlaylistCommand.Open) },
+        onAddToPlaylist = { addToPlaylistViewModel.onCommand(AddToPlaylistCommand.Open(it)) },
+        onNewPlaylist = { createPlaylistViewModel.onCommand(CreatePlaylistCommand.Open()) },
         playlistList = { content ->
             PlaylistList(
                 content = content,
                 savedPlaylist = savedPlaylist,
                 onRevealed = { savedPlaylist = null },
+                onOpen = { viewModel.onCommand(LibraryCommand.OpenPlaylist(it)) },
                 onRename = { renamePlaylistViewModel.onCommand(RenamePlaylistCommand.Open(it)) },
             )
         },
     )
 
-    PlaylistDialogs(createPlaylistViewModel, renamePlaylistViewModel)
+    PlaylistDialogs(addToPlaylistViewModel, createPlaylistViewModel, renamePlaylistViewModel)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -117,6 +115,7 @@ private fun LibraryScaffold(
     onCommand: (LibraryCommand) -> Unit,
     onNavigateToSourceFolders: () -> Unit,
     onEditTrack: (Long) -> Unit,
+    onAddToPlaylist: (Long) -> Unit,
     onNewPlaylist: () -> Unit,
     playlistList: @Composable (LibraryContent.Playlists) -> Unit,
     modifier: Modifier = Modifier,
@@ -160,15 +159,15 @@ private fun LibraryScaffold(
                     onNavigateUp = { onCommand(LibraryCommand.NavigateUp) },
                 )
             }
-            uiState.shuffleAlbumId?.let { albumId ->
-                ShuffleAlbumButton(onClick = { onCommand(LibraryCommand.ShuffleAlbum(albumId)) })
+            uiState.shuffleSource?.let { source ->
+                ShuffleButton(onClick = { onCommand(LibraryCommand.Shuffle(source)) })
             }
             if (uiState.canCreatePlaylist) {
                 TextButton(onClick = onNewPlaylist, modifier = Modifier.padding(horizontal = 8.dp)) {
                     Text(text = stringResource(R.string.library_new_playlist))
                 }
             }
-            LibraryBody(uiState, onCommand, onEditTrack, playlistList)
+            LibraryBody(uiState, onCommand, onAddToPlaylist, onEditTrack, playlistList)
         }
     }
 }
@@ -217,6 +216,7 @@ private fun Breadcrumb(
 private fun LibraryBody(
     uiState: LibraryUiState,
     onCommand: (LibraryCommand) -> Unit,
+    onAddToPlaylist: (Long) -> Unit,
     onEditTrack: (Long) -> Unit,
     playlistList: @Composable (LibraryContent.Playlists) -> Unit,
 ) {
@@ -229,8 +229,9 @@ private fun LibraryBody(
             ContentList(
                 content = content,
                 onCommand = onCommand,
+                onAddToPlaylist = onAddToPlaylist,
                 onEditTrack = onEditTrack,
-                albumContextId = (uiState.currentNode as? LibraryNode.AlbumTracks)?.albumId,
+                playbackSource = uiState.currentNode.playbackSource,
             )
     }
 }
@@ -250,7 +251,7 @@ private fun EmptyBody(uiState: LibraryUiState) {
     val message =
         when {
             uiState.isSearchActive -> stringResource(R.string.library_search_empty)
-            uiState.isCatalogEmpty && uiState.content !is LibraryContent.Playlists ->
+            uiState.isCatalogEmpty && uiState.selectedDimension != BrowseDimension.PLAYLISTS ->
                 stringResource(R.string.library_empty_catalog)
             else -> stringResource(uiState.content.emptyMessageRes())
         }
@@ -276,6 +277,7 @@ private fun LibraryNode.breadcrumbTitle(): String =
         is LibraryNode.GenreArtists -> genreName.orLabel(R.string.library_no_genre)
         is LibraryNode.ArtistAlbums -> artistName.orLabel(R.string.library_no_artist)
         is LibraryNode.AlbumTracks -> albumName.orLabel(R.string.library_no_album)
+        is LibraryNode.PlaylistTracks -> playlistName
     }
 
 private fun BrowseDimension.labelRes(): Int =
@@ -295,4 +297,5 @@ private fun LibraryContent.emptyMessageRes(): Int =
         is LibraryContent.Albums -> R.string.library_empty_albums
         is LibraryContent.Playlists -> R.string.library_empty_playlists
         is LibraryContent.Tracks -> R.string.library_empty_tracks
+        is LibraryContent.PlaylistTracks -> R.string.library_empty_playlist
     }

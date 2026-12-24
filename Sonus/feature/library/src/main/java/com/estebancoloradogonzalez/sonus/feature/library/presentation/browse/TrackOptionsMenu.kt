@@ -16,11 +16,15 @@ import androidx.compose.ui.res.stringResource
 import com.estebancoloradogonzalez.sonus.core.domain.model.EnqueueMode
 import com.estebancoloradogonzalez.sonus.feature.library.R
 
-/** Button of a track, named [title], that opens the ways to add it to the queue (US-020) and its editor (US-031). */
+/**
+ * Button of a track, named [title], that opens the ways to add it to the queue (US-020) or to a playlist (US-034), and
+ * its editor (US-031).
+ */
 @Composable
 internal fun TrackOptionsMenu(
     title: String,
     onEnqueue: (EnqueueMode) -> Unit,
+    onAddToPlaylist: () -> Unit,
     onEdit: () -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -41,6 +45,13 @@ internal fun TrackOptionsMenu(
                     },
                 )
             }
+            DropdownMenuItem(
+                text = { Text(text = stringResource(R.string.library_add_to_playlist)) },
+                onClick = {
+                    expanded = false
+                    onAddToPlaylist()
+                },
+            )
             DropdownMenuItem(
                 text = { Text(text = stringResource(R.string.library_edit_track)) },
                 onClick = {

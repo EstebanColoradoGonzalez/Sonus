@@ -51,7 +51,8 @@ class PlaylistNameRulesTest {
         val names = listOf("Zamba", "Ñame", "Ánimo", "Nube", "banda")
 
         // Act
-        val sorted = names.mapIndexed { index, name -> PlaylistView(index + 1L, name) }.sortedByName().map { it.name }
+        val playlists = names.mapIndexed { index, name -> PlaylistView(index + 1L, name, trackCount = 0) }
+        val sorted = playlists.sortedByName().map { it.name }
 
         // Assert
         assertThat(sorted).containsExactly("Ánimo", "banda", "Nube", "Ñame", "Zamba").inOrder()

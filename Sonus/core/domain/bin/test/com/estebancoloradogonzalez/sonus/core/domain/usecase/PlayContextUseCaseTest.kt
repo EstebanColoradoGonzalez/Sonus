@@ -293,6 +293,24 @@ class PlayContextUseCaseTest {
             assertThat(controller.startShuffled).isFalse()
         }
 
+    @Test
+    fun `queues the whole playlist and resumes its podcast when it is the track chosen`() =
+        runTest {
+            // Arrange (US-034 QA-12)
+            val source = PlaybackSource.PlaylistRef(playlistId = 5)
+            val resolver = FakeQueueSourceResolver(listOf(available(10), unsupported(20), podcast(30)))
+            val session = FakeSessionRepository(resumeMarkers = mapOf(30L to 600_000L))
+            val command = PlayContextBuilder().withSource(source).withStartTrackId(30).build()
+
+            // Act
+            useCase(resolver, session)(command)
+
+            // Assert
+            assertThat(resolver.receivedSource).isEqualTo(source)
+            assertThat(session.replacedEntries!!.map { it.trackId }).containsExactly(10L, 20L, 30L).inOrder()
+            assertThat(session.replacedStartPositionMs).isEqualTo(600_000L)
+        }
+
     private companion object {
         const val SEED = 19
         val SHUFFLED_ALBUM = PlayContextBuilder().withStartShuffled().build()

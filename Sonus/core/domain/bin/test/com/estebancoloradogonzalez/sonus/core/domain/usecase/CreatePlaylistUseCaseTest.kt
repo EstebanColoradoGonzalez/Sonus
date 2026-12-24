@@ -69,4 +69,19 @@ class CreatePlaylistUseCaseTest {
             assertThat(result).isEqualTo(failure)
             assertThat(repository.created).hasSize(1)
         }
+
+    @Test
+    fun `creates the playlist with its first track when there is one`() =
+        runTest {
+            // Arrange (US-034 QA-03)
+            val repository = FakePlaylistRepository()
+            val createPlaylist = CreatePlaylistUseCase(repository, FixedTimeProvider(5_000))
+
+            // Act
+            createPlaylist(PlaylistCommand.Create("  Viajes  ", firstTrackId = 40))
+
+            // Assert
+            assertThat(repository.created).containsExactly("Viajes" to 5_000L)
+            assertThat(repository.firstTracks).containsExactly(40L)
+        }
 }

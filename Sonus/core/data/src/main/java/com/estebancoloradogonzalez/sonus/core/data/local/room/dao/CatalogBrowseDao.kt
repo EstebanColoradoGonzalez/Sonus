@@ -98,6 +98,33 @@ interface CatalogBrowseDao {
         textFilter: String?,
     ): Flow<List<TrackView>>
 
+    /** In the order of the playlist, whatever the sort is (US-034 RN-07). */
+    @Query(
+        "SELECT t.id AS id, t.uri AS uri, t.title AS title, " +
+            "t.artistId AS artistId, ar.name AS artistName, " +
+            "t.albumId AS albumId, al.name AS albumName, " +
+            "t.genreId AS genreId, g.name AS genreName, " +
+            "t.contentType AS contentType, t.trackNumber AS trackNumber, " +
+            "t.durationMs AS durationMs, t.hasEmbeddedArtwork AS hasEmbeddedArtwork, " +
+            "t.availability AS availability " +
+            "FROM playlist_track pt " +
+            "JOIN track t ON t.id = pt.trackId " +
+            "JOIN artist ar ON ar.id = t.artistId " +
+            "JOIN album al ON al.id = t.albumId " +
+            "JOIN genre g ON g.id = t.genreId " +
+            "WHERE pt.playlistId = :playlistId AND t.availability != 'MISSING' " +
+            "AND (:availability IS NULL OR t.availability = :availability) " +
+            "AND (:textFilter IS NULL OR t.title LIKE '%' || :textFilter || '%' " +
+            "OR ar.name LIKE '%' || :textFilter || '%' " +
+            "OR al.name LIKE '%' || :textFilter || '%') " +
+            "ORDER BY pt.position",
+    )
+    fun browsePlaylistTracks(
+        playlistId: Long,
+        availability: TrackAvailability?,
+        textFilter: String?,
+    ): Flow<List<TrackView>>
+
     @Query(
         "SELECT g.id AS id, g.name AS name, COUNT(t.id) AS trackCount " +
             "FROM genre g " +

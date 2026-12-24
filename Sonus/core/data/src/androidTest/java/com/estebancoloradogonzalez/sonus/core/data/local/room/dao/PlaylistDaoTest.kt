@@ -6,6 +6,8 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.estebancoloradogonzalez.sonus.core.data.local.room.PlaylistBuilder
 import com.estebancoloradogonzalez.sonus.core.data.local.room.SonusDatabase
+import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.Playlist
+import com.estebancoloradogonzalez.sonus.core.domain.model.PlaylistView
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -32,6 +34,14 @@ class PlaylistDaoTest {
         database.close()
     }
 
+    /** Every playlist with its dates, which no list shows. */
+    private fun stored(): List<Playlist> =
+        database.query("SELECT id, name, createdAtMs, updatedAtMs FROM playlist ORDER BY id", null).use { cursor ->
+            generateSequence { if (cursor.moveToNext()) cursor else null }
+                .map { Playlist(it.getLong(0), it.getString(1), it.getLong(2), it.getLong(3)) }
+                .toList()
+        }
+
     @Test
     fun observesEveryPlaylistInOrderOfCreationWhenTheirNamesAreRepeated() =
         runTest {
@@ -44,7 +54,7 @@ class PlaylistDaoTest {
 
             // Assert
             assertThat(dao.observeAll().first())
-                .containsExactly(first.copy(id = ids[0]), second.copy(id = ids[1]))
+                .containsExactlyElementsIn(ids.map { PlaylistView(it, first.name, trackCount = 0) })
                 .inOrder()
         }
 
@@ -60,7 +70,7 @@ class PlaylistDaoTest {
 
             // Assert
             assertThat(changed).isEqualTo(1)
-            assertThat(dao.observeAll().first())
+            assertThat(stored())
                 .containsExactly(
                     playlist.copy(id = ids[0], name = "Gimnasio", updatedAtMs = 9),
                     playlist.copy(id = ids[1]),
@@ -79,6 +89,6 @@ class PlaylistDaoTest {
 
             // Assert
             assertThat(changed).isEqualTo(0)
-            assertThat(dao.observeAll().first()).containsExactly(playlist.copy(id = id))
+            assertThat(stored()).containsExactly(playlist.copy(id = id))
         }
 }

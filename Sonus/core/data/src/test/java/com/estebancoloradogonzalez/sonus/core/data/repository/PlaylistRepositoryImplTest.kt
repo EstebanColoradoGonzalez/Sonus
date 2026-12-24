@@ -1,19 +1,54 @@
 package com.estebancoloradogonzalez.sonus.core.data.repository
 
 import android.database.sqlite.SQLiteException
+import androidx.room.withTransaction
+import com.estebancoloradogonzalez.sonus.core.data.TrackBuilder
+import com.estebancoloradogonzalez.sonus.core.data.local.room.SonusDatabase
 import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.PlaylistDao
+import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.TrackDao
 import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.Playlist
+import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.PlaylistTrackCrossRef
 import com.estebancoloradogonzalez.sonus.core.domain.error.DomainError
+import com.estebancoloradogonzalez.sonus.core.domain.model.TrackAvailability
 import com.estebancoloradogonzalez.sonus.core.domain.result.OperationResult
 import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.just
 import io.mockk.mockk
+import io.mockk.mockkStatic
+import io.mockk.runs
+import io.mockk.unmockkStatic
 import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
 class PlaylistRepositoryImplTest {
+    private val database = mockk<SonusDatabase>()
     private val dao = mockk<PlaylistDao>()
-    private val repository = PlaylistRepositoryImpl(dao)
+    private val trackDao = mockk<TrackDao>()
+    private val repository = PlaylistRepositoryImpl(database, dao, trackDao)
+
+    @BeforeEach
+    fun setUp() {
+        mockkStatic(ROOM_TRANSACTIONS)
+        coEvery { database.withTransaction(any<suspend () -> Any?>()) } coAnswers {
+            secondArg<suspend () -> Any?>()()
+        }
+        coEvery { dao.exists(PLAYLIST) } returns true
+        coEvery { dao.nextPosition(PLAYLIST) } returns 3
+        coEvery { dao.updateDate(any(), any()) } just runs
+    }
+
+    @AfterEach
+    fun tearDown() = unmockkStatic(ROOM_TRANSACTIONS)
+
+    /** The library has the track like that, or does not have it. */
+    private fun trackIs(availability: TrackAvailability?) {
+        val track = availability?.let { TrackBuilder().withAvailability(it).build() }
+        coEvery { trackDao.findById(TRACK) } returns track
+    }
 
     @Test
     fun `returns the id of the playlist when it is saved`() =
@@ -80,4 +115,95 @@ class PlaylistRepositoryImplTest {
             // Assert
             assertThat(result).isEqualTo(OperationResult.Failure(DomainError.StorageIo))
         }
+
+    @Test
+    fun `adds the track after the last one when it can be played or is marked as not playable`() =
+        runTest {
+            // Arrange (US-034 QA-01, QA-08)
+            coEvery { dao.insertTrack(any()) } returns 1
+            val results = mutableListOf<OperationResult<Int>>()
+
+            // Act
+            listOf(TrackAvailability.AVAILABLE, TrackAvailability.UNSUPPORTED).forEach {
+                trackIs(it)
+                results += repository.addTracks(PLAYLIST, listOf(TRACK), updatedAtMs = 9)
+            }
+
+            // Assert
+            assertThat(results.distinct()).containsExactly(OperationResult.Success(1))
+            coVerify(exactly = 2) { dao.insertTrack(PlaylistTrackCrossRef(PLAYLIST, TRACK, position = 3)) }
+            coVerify(exactly = 2) { dao.updateDate(PLAYLIST, 9) }
+        }
+
+    @Test
+    fun `adds none and keeps the date when the playlist already has the track`() =
+        runTest {
+            // Arrange (US-034 QA-02)
+            trackIs(TrackAvailability.AVAILABLE)
+            coEvery { dao.insertTrack(any()) } returns -1
+
+            // Act
+            val result = repository.addTracks(PLAYLIST, listOf(TRACK), updatedAtMs = 9)
+
+            // Assert
+            assertThat(result).isEqualTo(OperationResult.Success(0))
+            coVerify(exactly = 0) { dao.updateDate(any(), any()) }
+        }
+
+    @Test
+    fun `returns EntityNotFound and writes nothing when the track is not in the library or was not found`() =
+        runTest {
+            // Arrange (US-034 QA-08)
+            val results = mutableListOf<OperationResult<Any>>()
+
+            // Act
+            listOf(null, TrackAvailability.MISSING).forEach {
+                trackIs(it)
+                results += repository.addTracks(PLAYLIST, listOf(TRACK), updatedAtMs = 9)
+                results += repository.create("Viajes", createdAtMs = 9, firstTrackId = TRACK)
+            }
+
+            // Assert
+            assertThat(results.distinct())
+                .containsExactly(OperationResult.Failure(DomainError.EntityNotFound("track", TRACK)))
+            coVerify(exactly = 0) { dao.insert(any()) }
+            coVerify(exactly = 0) { dao.insertTrack(any()) }
+        }
+
+    @Test
+    fun `returns EntityNotFound when there is no playlist to add the track to`() =
+        runTest {
+            // Arrange
+            trackIs(TrackAvailability.AVAILABLE)
+            coEvery { dao.exists(PLAYLIST) } returns false
+
+            // Act
+            val result = repository.addTracks(PLAYLIST, listOf(TRACK), updatedAtMs = 9)
+
+            // Assert
+            assertThat(result).isEqualTo(OperationResult.Failure(DomainError.EntityNotFound("playlist", PLAYLIST)))
+        }
+
+    @Test
+    fun `returns StorageIo when the track cannot be saved`() =
+        runTest {
+            // Arrange (US-034 QA-06, QA-07)
+            trackIs(TrackAvailability.AVAILABLE)
+            coEvery { dao.insert(any()) } returns PLAYLIST
+            coEvery { dao.insertTrack(any()) } throws SQLiteException()
+
+            // Act
+            val added = repository.addTracks(PLAYLIST, listOf(TRACK), updatedAtMs = 9)
+            val created = repository.create("Viajes", createdAtMs = 9, firstTrackId = TRACK)
+
+            // Assert
+            assertThat(listOf(added, created).distinct())
+                .containsExactly(OperationResult.Failure(DomainError.StorageIo))
+        }
+
+    private companion object {
+        const val ROOM_TRANSACTIONS = "androidx.room.RoomDatabaseKt"
+        const val PLAYLIST = 7L
+        const val TRACK = 40L
+    }
 }

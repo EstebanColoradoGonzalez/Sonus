@@ -154,6 +154,13 @@ private fun RemoveFolderDialog(
                         ),
                     style = MaterialTheme.typography.bodyMedium,
                 )
+                if (pending.playlistCount > 0) {
+                    Text(
+                        text = affectedPlaylists(pending.playlistCount),
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
                 if (pending.isLastFolder) {
                     Text(
                         text = stringResource(R.string.settings_source_folders_remove_last_warning),
@@ -175,6 +182,15 @@ private fun RemoveFolderDialog(
         },
     )
 }
+
+/** The tracks of the folder leave the playlists too (US-034 Scenario 15). */
+@Composable
+private fun affectedPlaylists(count: Int): String =
+    if (count == 1) {
+        stringResource(R.string.settings_source_folders_remove_one_playlist)
+    } else {
+        stringResource(R.string.settings_source_folders_remove_playlists, count)
+    }
 
 @Composable
 private fun SettingsSourceFoldersContent(

@@ -182,3 +182,28 @@ val MIGRATION_4_5: Migration =
             )
         }
     }
+
+/**
+ * Adds the tracks of the playlists (US-034). The `CREATE TABLE`/`CREATE INDEX` statements mirror Room's generated
+ * schema for version 6. Nothing else changes: the playlists there already are stay empty (Scenario 17). Validated by
+ * `MigrationTest` against the exported `6.json`.
+ */
+val MIGRATION_5_6: Migration =
+    object : Migration(5, 6) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `playlist_track` " +
+                    "(`playlistId` INTEGER NOT NULL, `trackId` INTEGER NOT NULL, `position` INTEGER NOT NULL, " +
+                    "PRIMARY KEY(`playlistId`, `trackId`), " +
+                    "FOREIGN KEY(`playlistId`) REFERENCES `playlist`(`id`) " +
+                    "ON UPDATE NO ACTION ON DELETE CASCADE , " +
+                    "FOREIGN KEY(`trackId`) REFERENCES `track`(`id`) " +
+                    "ON UPDATE NO ACTION ON DELETE CASCADE )",
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_playlist_track_trackId` ON `playlist_track` (`trackId`)")
+            db.execSQL(
+                "CREATE UNIQUE INDEX IF NOT EXISTS `index_playlist_track_playlistId_position` " +
+                    "ON `playlist_track` (`playlistId`, `position`)",
+            )
+        }
+    }

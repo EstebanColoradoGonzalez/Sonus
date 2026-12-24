@@ -1,0 +1,109 @@
+PROTOTIPO: propuesta pendiente de validación con diseño
+
+HU #034: Poblar una playlist (agregar pistas)
+Plataforma: móvil
+
+1. MENÚ DE UNA PISTA
+
+|  Lamento Boliviano                  [ ⋮ ]|
+|  Enanitos Verdes  +----------------------+
+|                   | Reproducir a         |
+|                   |   continuación       |
+|                   | Añadir al final de   |
+|                   |   la cola            |
+|                   | Añadir a playlist    |
+|                   | Editar información   |
+|                   +----------------------+
+
+2. DIÁLOGO "AÑADIR A PLAYLIST"
+
++------------------------------------------+
+|  Añadir a playlist                       |
+|  [ Nueva playlist ]                      |
+|  Ánimo                         0 pistas  |
+|  Para correr                  12 pistas  |
+|  Viajes largos por carret…      1 pista  |
+|                              [Cancelar]  |
++------------------------------------------+
+
+3. SIN PLAYLISTS
+
++------------------------------------------+
+|  Añadir a playlist                       |
+|  [ Nueva playlist ]                      |
+|  No hay playlists en tu biblioteca.      |
+|                              [Cancelar]  |
++------------------------------------------+
+
+4. NO SE PUDO GUARDAR
+
++------------------------------------------+
+|  Añadir a playlist                       |
+|  [ Nueva playlist ]                      |
+|  Ánimo                         0 pistas  |
+|  Para correr                  12 pistas  |
+|  ! No se pudo añadir la pista.           |
+|    Inténtalo de nuevo                    |
+|                              [Cancelar]  |
++------------------------------------------+
+
+5. AVISOS, en la lista donde estaba el Oyente
+
+|  +------------------------------------+  |
+|  | Añadida a «Para correr»            |  |
+|  +------------------------------------+  |
+
+|  +------------------------------------+  |
+|  | Ya está en «Para correr»           |  |
+|  +------------------------------------+  |
+
+6. PESTAÑA "PLAYLISTS": las filas se pueden tocar
+
++------------------------------------------+
+|  Géneros   Artistas   Álbumes  Playlists |
+|                                ========= |
+|  [ Buscar por título, artista o álbum… ] |
+|  Ordenar: Título A→Z                     |
+|  [ Nueva playlist ]                      |
+|  Ánimo                 0 pistas  ›  [ ⋮ ]|
+|  Para correr          12 pistas  ›  [ ⋮ ]|
+|  Viajes largos por c…   1 pista  ›  [ ⋮ ]|
++------------------------------------------+
+
+7. DENTRO DE UNA PLAYLIST
+
++------------------------------------------+
+|  Géneros   Artistas   Álbumes  Playlists |
+|                                ========= |
+|  [ Buscar por título, artista o álbum… ] |
+|  Ordenar: Título A→Z                     |
+|  ‹ Volver   Para correr                  |
+|  [ Reproducir en aleatorio ]             |
+|  Matador                            [ ⋮ ]|
+|  Los Fabulosos Cadillacs · Vasos Vacíos  |
+|  Lamento Boliviano                  [ ⋮ ]|
+|  Enanitos Verdes · Big Bang              |
+|  Demo ensayo               No reproducible|
+|  Sin artista · Sin álbum                 |
++------------------------------------------+
+
+8. PLAYLIST VACÍA
+
++------------------------------------------+
+|  ‹ Volver   Ánimo                        |
+|                                          |
+|     Esta playlist no tiene pistas.       |
+|     Añádelas desde el menú «⋮» de        |
+|     cada pista.                          |
++------------------------------------------+
+
+9. QUITAR UNA CARPETA con pistas en playlists
+
++------------------------------------------+
+|  Quitar «Música/Rock»                    |
+|  Se eliminarán 40 pistas de tu           |
+|  biblioteca. Esta acción no se puede     |
+|  deshacer.                               |
+|  También saldrán de 2 playlists.         |
+|                    [Cancelar]  [Quitar]  |
++------------------------------------------+

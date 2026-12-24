@@ -9,13 +9,15 @@ package com.estebancoloradogonzalez.sonus.core.domain.model
  * intersects the taxonomic filters, matching the track title, artist name or album name (`null` /
  * blank = no textual restriction). [sort] carries the sort criterion (US-012, `TRG-NAV-01`); it
  * applies to the flat track list and defaults to [TrackSort.TITLE_ASC]. Inside a single album the Room
- * layer keeps its own track-number ordering (US-010 Escenario 6) and ignores [sort].
+ * layer keeps its own track-number ordering (US-010 Scenario 6) and ignores [sort]. Inside a playlist it keeps the one
+ * of the playlist, and ignores [sort] and the taxonomic filters (US-034 RN-07).
  */
 data class BrowseQuery(
     val contentType: ContentType? = null,
     val genreId: Long? = null,
     val artistId: Long? = null,
     val albumId: Long? = null,
+    val playlistId: PlaylistId? = null,
     val availability: TrackAvailability? = null,
     val textFilter: String? = null,
     val sort: TrackSort = TrackSort.TITLE_ASC,

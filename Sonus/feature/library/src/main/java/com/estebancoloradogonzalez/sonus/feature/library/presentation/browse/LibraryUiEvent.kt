@@ -1,5 +1,6 @@
 package com.estebancoloradogonzalez.sonus.feature.library.presentation.browse
 
+import android.content.Context
 import com.estebancoloradogonzalez.sonus.core.domain.model.EnqueueMode
 import com.estebancoloradogonzalez.sonus.core.domain.model.PlaylistView
 import com.estebancoloradogonzalez.sonus.feature.library.R
@@ -21,8 +22,14 @@ sealed interface LibraryUiEvent {
     /** Nothing was added: there is no session (US-020 Scenario 9). */
     data object EnqueueWithoutSession : LibraryUiEvent
 
-    /** Nothing was added: the track is no longer in the library (US-020 Scenario 11). */
-    data object EnqueueTrackMissing : LibraryUiEvent
+    /** Nothing was added: the track is no longer in the library (US-020 Scenario 11, US-034 Scenario 7). */
+    data object TrackMissing : LibraryUiEvent
+
+    /** The track is now the last one of the playlist (US-034 Scenario 1), which may be new (Scenario 3). */
+    data class TrackAddedToPlaylist(val playlistName: String) : LibraryUiEvent
+
+    /** Nothing was added: the playlist already had the track (US-034 Scenario 2). */
+    data class TrackAlreadyInPlaylist(val playlistName: String) : LibraryUiEvent
 
     /** The list must show the [playlist], as soon as it has it as it was saved. */
     sealed interface PlaylistSaved : LibraryUiEvent {
@@ -37,17 +44,20 @@ sealed interface LibraryUiEvent {
 }
 
 /** Notice that tells the event, or `null` when it leads to the full player instead. */
-internal fun LibraryUiEvent.messageRes(): Int? =
+internal fun LibraryUiEvent.message(context: Context): String? =
     when (this) {
         LibraryUiEvent.NavigateToPlayer -> null
-        LibraryUiEvent.PlaybackUnavailable -> R.string.player_empty_playable_queue
+        LibraryUiEvent.PlaybackUnavailable -> context.getString(R.string.player_empty_playable_queue)
         is LibraryUiEvent.TrackEnqueued ->
             when (mode) {
-                EnqueueMode.PLAY_NEXT -> R.string.library_added_next
-                EnqueueMode.APPEND -> R.string.library_added_to_queue
+                EnqueueMode.PLAY_NEXT -> context.getString(R.string.library_added_next)
+                EnqueueMode.APPEND -> context.getString(R.string.library_added_to_queue)
             }
-        LibraryUiEvent.EnqueueWithoutSession -> R.string.library_enqueue_no_session
-        LibraryUiEvent.EnqueueTrackMissing -> R.string.library_enqueue_track_missing
-        is LibraryUiEvent.PlaylistCreated -> R.string.library_playlist_created
-        is LibraryUiEvent.PlaylistRenamed -> R.string.library_playlist_renamed
+        LibraryUiEvent.EnqueueWithoutSession -> context.getString(R.string.library_enqueue_no_session)
+        LibraryUiEvent.TrackMissing -> context.getString(R.string.library_track_missing)
+        is LibraryUiEvent.TrackAddedToPlaylist -> context.getString(R.string.library_added_to_playlist, playlistName)
+        is LibraryUiEvent.TrackAlreadyInPlaylist ->
+            context.getString(R.string.library_already_in_playlist, playlistName)
+        is LibraryUiEvent.PlaylistCreated -> context.getString(R.string.library_playlist_created)
+        is LibraryUiEvent.PlaylistRenamed -> context.getString(R.string.library_playlist_renamed)
     }

@@ -1,58 +1,112 @@
 package com.estebancoloradogonzalez.sonus.core.data.repository
 
 import android.database.sqlite.SQLiteException
+import androidx.room.withTransaction
+import com.estebancoloradogonzalez.sonus.core.data.local.room.SonusDatabase
 import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.PlaylistDao
+import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.TrackDao
 import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.Playlist
-import com.estebancoloradogonzalez.sonus.core.data.mapper.toView
+import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.PlaylistTrackCrossRef
 import com.estebancoloradogonzalez.sonus.core.domain.error.DomainError
+import com.estebancoloradogonzalez.sonus.core.domain.model.FolderId
 import com.estebancoloradogonzalez.sonus.core.domain.model.PlaylistId
 import com.estebancoloradogonzalez.sonus.core.domain.model.PlaylistView
+import com.estebancoloradogonzalez.sonus.core.domain.model.TrackAvailability
+import com.estebancoloradogonzalez.sonus.core.domain.model.TrackId
 import com.estebancoloradogonzalez.sonus.core.domain.port.PlaylistRepository
 import com.estebancoloradogonzalez.sonus.core.domain.result.OperationResult
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 
 /** Room-backed implementation of [PlaylistRepository] (blueprint §3, C-03). */
 class PlaylistRepositoryImpl
     @Inject
     constructor(
+        private val database: SonusDatabase,
         private val dao: PlaylistDao,
+        private val trackDao: TrackDao,
     ) : PlaylistRepository {
-        override fun observeAll(): Flow<List<PlaylistView>> =
-            dao.observeAll().map { playlists -> playlists.map { it.toView() } }
+        override fun observeAll(): Flow<List<PlaylistView>> = dao.observeAll()
 
-        /** The insertion is a single statement, so a failure leaves nothing behind. */
-        @Suppress("SwallowedException") // Captured at the border and told as a typed error (P1).
         override suspend fun create(
             name: String,
             createdAtMs: Long,
+            firstTrackId: TrackId?,
         ): OperationResult<PlaylistId> =
-            try {
-                val playlist = Playlist(name = name, createdAtMs = createdAtMs, updatedAtMs = createdAtMs)
-                OperationResult.Success(dao.insert(playlist))
-            } catch (error: SQLiteException) {
-                OperationResult.Failure(DomainError.StorageIo)
+            inTransaction {
+                if (firstTrackId != null && !isInLibrary(firstTrackId)) {
+                    OperationResult.Failure(DomainError.EntityNotFound(TRACK, firstTrackId))
+                } else {
+                    val playlist = Playlist(name = name, createdAtMs = createdAtMs, updatedAtMs = createdAtMs)
+                    val playlistId = dao.insert(playlist)
+                    if (firstTrackId != null) {
+                        dao.insertTrack(PlaylistTrackCrossRef(playlistId, firstTrackId, position = 0))
+                    }
+                    OperationResult.Success(playlistId)
+                }
             }
 
-        /** The update is a single statement, so a failure leaves the name as it was. */
-        @Suppress("SwallowedException") // Captured at the border and told as a typed error (P1).
         override suspend fun rename(
             playlistId: PlaylistId,
             newName: String,
             updatedAtMs: Long,
         ): OperationResult<Unit> =
-            try {
+            inTransaction {
                 if (dao.rename(playlistId, newName, updatedAtMs) > 0) {
                     OperationResult.Success(Unit)
                 } else {
                     OperationResult.Failure(DomainError.EntityNotFound(PLAYLIST, playlistId))
                 }
+            }
+
+        override suspend fun addTracks(
+            playlistId: PlaylistId,
+            trackIds: List<TrackId>,
+            updatedAtMs: Long,
+        ): OperationResult<Int> =
+            inTransaction {
+                val missing = trackIds.firstOrNull { !isInLibrary(it) }
+                when {
+                    !dao.exists(playlistId) -> OperationResult.Failure(DomainError.EntityNotFound(PLAYLIST, playlistId))
+                    missing != null -> OperationResult.Failure(DomainError.EntityNotFound(TRACK, missing))
+                    else -> OperationResult.Success(append(playlistId, trackIds, updatedAtMs))
+                }
+            }
+
+        override suspend fun countWithTracksUnder(folderId: FolderId): Int = dao.countBySourceFolder(folderId)
+
+        /** The date only changes with the tracks. */
+        private suspend fun append(
+            playlistId: PlaylistId,
+            trackIds: List<TrackId>,
+            updatedAtMs: Long,
+        ): Int {
+            val added =
+                trackIds.count { trackId ->
+                    dao.insertTrack(PlaylistTrackCrossRef(playlistId, trackId, dao.nextPosition(playlistId))) != IGNORED
+                }
+            if (added > 0) {
+                dao.updateDate(playlistId, updatedAtMs)
+            }
+            return added
+        }
+
+        /** A track that Sonus did not find when playing it is in no list, so it cannot be added (US-034 Scenario 7). */
+        private suspend fun isInLibrary(trackId: TrackId): Boolean =
+            trackDao.findById(trackId).let { it != null && it.availability != TrackAvailability.MISSING }
+
+        /** Everything is written or nothing is, so a failure leaves nothing behind (US-034 RN-06). */
+        @Suppress("SwallowedException") // Captured at the border and told as a typed error (P1).
+        private suspend fun <T> inTransaction(write: suspend () -> OperationResult<T>): OperationResult<T> =
+            try {
+                database.withTransaction { write() }
             } catch (error: SQLiteException) {
                 OperationResult.Failure(DomainError.StorageIo)
             }
 
         private companion object {
             const val PLAYLIST = "playlist"
+            const val TRACK = "track"
+            const val IGNORED = -1L
         }
     }

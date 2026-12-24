@@ -1,7 +1,9 @@
 package com.estebancoloradogonzalez.sonus.feature.library.presentation.browse
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.isImeVisible
@@ -16,10 +18,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.estebancoloradogonzalez.sonus.core.domain.model.PlaylistView
+import com.estebancoloradogonzalez.sonus.feature.library.R
 
 /** Room under the last playlist, so that the notice that it was saved does not cover it. */
 private val NOTICE_HEIGHT = 80.dp
@@ -27,13 +32,13 @@ private val NOTICE_HEIGHT = 80.dp
 /** Keeps the playlist that the list has to show when the screen turns. */
 internal val PLAYLIST_SAVER: Saver<PlaylistView?, Any> =
     listSaver(
-        save = { playlist -> playlist?.let { listOf(it.id, it.name) }.orEmpty() },
-        restore = { (id, name) -> PlaylistView(id as Long, name as String) },
+        save = { playlist -> playlist?.let { listOf(it.id, it.name, it.trackCount) }.orEmpty() },
+        restore = { (id, name, trackCount) -> PlaylistView(id as Long, name as String, trackCount as Int) },
     )
 
 /**
- * The playlists, with their name and their options (US-033). They cannot be opened yet, so their rows are not buttons
- * (US-032). It goes to the one just created or renamed as soon as it is in the list like that, and again when the
+ * The playlists, with their name, how many tracks they have and their options (US-033). Tapping one opens it (US-034
+ * Scenario 8). It goes to the one just created or renamed as soon as it is in the list like that, and again when the
  * keyboard of the dialog leaves: the mini player comes back then, and the list gets shorter.
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -42,6 +47,7 @@ internal fun PlaylistList(
     content: LibraryContent.Playlists,
     savedPlaylist: PlaylistView?,
     onRevealed: () -> Unit,
+    onOpen: (PlaylistView) -> Unit,
     onRename: (PlaylistView) -> Unit,
 ) {
     val listState = rememberLazyListState()
@@ -63,10 +69,29 @@ internal fun PlaylistList(
     ) {
         items(content.items, key = { it.id }) { playlist ->
             ListItem(
+                modifier = Modifier.clickable { onOpen(playlist) },
                 headlineContent = { Text(text = playlist.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                trailingContent = { PlaylistOptionsMenu(name = playlist.name, onRename = { onRename(playlist) }) },
+                trailingContent = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        val trackCount = playlistTrackCount(playlist.trackCount)
+                        Text(text = stringResource(R.string.library_playlist_opens, trackCount))
+                        PlaylistOptionsMenu(name = playlist.name, onRename = { onRename(playlist) })
+                    }
+                },
             )
             HorizontalDivider()
         }
     }
 }
+
+/**
+ * How many tracks a playlist has (US-034 RN-11). It is not a plural resource: its form would depend on the language of
+ * the phone, and the texts are only in Spanish.
+ */
+@Composable
+internal fun playlistTrackCount(count: Int): String =
+    if (count == 1) {
+        stringResource(R.string.library_playlist_one_track)
+    } else {
+        stringResource(R.string.library_item_count, count)
+    }

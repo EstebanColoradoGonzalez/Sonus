@@ -15,9 +15,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.estebancoloradogonzalez.sonus.feature.library.R
 
-/** Plays the whole album shuffled (US-019 Scenario 4). Screen readers announce its text. */
+/** Plays the whole album (US-019 Scenario 4) or playlist (US-034 Scenario 11) shuffled. Its text is announced. */
 @Composable
-internal fun ShuffleAlbumButton(
+internal fun ShuffleButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -31,6 +31,6 @@ internal fun ShuffleAlbumButton(
             modifier = Modifier.size(ButtonDefaults.IconSize),
         )
         Spacer(modifier = Modifier.width(ButtonDefaults.IconSpacing))
-        Text(text = stringResource(R.string.library_shuffle_album))
+        Text(text = stringResource(R.string.library_shuffle))
     }
 }

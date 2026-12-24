@@ -409,7 +409,7 @@ class LibraryViewModelTest {
 
             // Act + Assert
             vm.events.test {
-                vm.onCommand(LibraryCommand.PlayTrack(trackId = 40, albumId = 30))
+                vm.onCommand(LibraryCommand.PlayTrack(trackId = 40, PlaybackSource.Album(30)))
                 assertThat(awaitItem()).isEqualTo(LibraryUiEvent.NavigateToPlayer)
             }
         }
@@ -424,7 +424,7 @@ class LibraryViewModelTest {
 
             // Act + Assert
             vm.events.test {
-                vm.onCommand(LibraryCommand.PlayTrack(trackId = 40, albumId = 30))
+                vm.onCommand(LibraryCommand.PlayTrack(trackId = 40, PlaybackSource.Album(30)))
                 assertThat(awaitItem()).isEqualTo(LibraryUiEvent.PlaybackUnavailable)
             }
         }
@@ -440,7 +440,7 @@ class LibraryViewModelTest {
 
             vm.events.test {
                 // Act
-                vm.onCommand(LibraryCommand.ShuffleAlbum(albumId = 30))
+                vm.onCommand(LibraryCommand.Shuffle(PlaybackSource.Album(30)))
 
                 // Assert
                 assertThat(awaitItem()).isEqualTo(LibraryUiEvent.NavigateToPlayer)
@@ -460,7 +460,7 @@ class LibraryViewModelTest {
 
             vm.events.test {
                 // Act
-                vm.onCommand(LibraryCommand.ShuffleAlbum(albumId = 30))
+                vm.onCommand(LibraryCommand.Shuffle(PlaybackSource.Album(30)))
 
                 // Assert
                 assertThat(awaitItem()).isEqualTo(LibraryUiEvent.PlaybackUnavailable)
@@ -506,7 +506,7 @@ class LibraryViewModelTest {
 
                 // Assert
                 assertThat(List(2) { awaitItem() })
-                    .containsExactly(LibraryUiEvent.EnqueueWithoutSession, LibraryUiEvent.EnqueueTrackMissing)
+                    .containsExactly(LibraryUiEvent.EnqueueWithoutSession, LibraryUiEvent.TrackMissing)
                     .inOrder()
             }
         }
@@ -530,7 +530,7 @@ class LibraryViewModelTest {
 
             vm.events.test {
                 // Act
-                vm.onCommand(LibraryCommand.PlayTrack(trackId = 40, albumId = 30))
+                vm.onCommand(LibraryCommand.PlayTrack(trackId = 40, PlaybackSource.Album(30)))
                 vm.onCommand(LibraryCommand.Enqueue(trackId = 40, EnqueueMode.APPEND))
                 saved.complete(Unit)
 
@@ -559,5 +559,89 @@ class LibraryViewModelTest {
 
             // Assert — the album query keeps the default sort (data layer orders by track number)
             assertThat(browseQueries.last()).isEqualTo(BrowseQuery(albumId = 30))
+        }
+
+    @Test
+    fun `shows the tracks of the playlist without the sort when it is opened`() =
+        runTest {
+            // Arrange (US-034 QA-09)
+            val vm = viewModel()
+            keepSubscribed(vm)
+            vm.onCommand(LibraryCommand.SelectDimension(BrowseDimension.PLAYLISTS))
+
+            // Act
+            vm.onCommand(LibraryCommand.OpenPlaylist(playlist))
+            val opened = vm.uiState.value
+            vm.onCommand(LibraryCommand.NavigateUp)
+            val back = vm.uiState.value
+
+            // Assert
+            assertThat(opened.currentNode).isEqualTo(LibraryNode.PlaylistTracks(50, "Soledad"))
+            assertThat(opened.content)
+                .isEqualTo(LibraryContent.PlaylistTracks(50, listOf(track), isPlaylistEmpty = false))
+            assertThat(back.content).isEqualTo(LibraryContent.Playlists(listOf(playlist)))
+        }
+
+    @Test
+    fun `searches only in the playlist and still knows that it has tracks when none matches`() =
+        runTest {
+            // Arrange (US-034 QA-15)
+            val vm = viewModel()
+            every { browseCatalog(BrowseQuery(playlistId = 50, textFilter = "xyz")) } returns flowOf(emptyList())
+            keepSubscribed(vm)
+            vm.onCommand(LibraryCommand.SelectDimension(BrowseDimension.PLAYLISTS))
+            vm.onCommand(LibraryCommand.OpenPlaylist(playlist))
+
+            // Act
+            vm.onCommand(LibraryCommand.SetTextFilter("xyz"))
+            advanceUntilIdle()
+
+            // Assert
+            assertThat(vm.uiState.value.content)
+                .isEqualTo(LibraryContent.PlaylistTracks(50, emptyList(), isPlaylistEmpty = false))
+        }
+
+    @Test
+    fun `keeps the text and finds tracks of the whole library when leaving a playlist during a search`() =
+        runTest {
+            // Arrange (US-034 QA-15)
+            val vm = viewModel()
+            keepSubscribed(vm)
+            vm.onCommand(LibraryCommand.SelectDimension(BrowseDimension.PLAYLISTS))
+            vm.onCommand(LibraryCommand.OpenPlaylist(playlist))
+            vm.onCommand(LibraryCommand.SetTextFilter("zeta"))
+            advanceUntilIdle()
+
+            // Act
+            vm.onCommand(LibraryCommand.NavigateUp)
+            advanceUntilIdle()
+
+            // Assert
+            assertThat(vm.uiState.value.textFilter).isEqualTo("zeta")
+            assertThat(vm.uiState.value.content).isEqualTo(LibraryContent.Tracks(listOf(track)))
+            assertThat(browseQueries.last()).isEqualTo(BrowseQuery(textFilter = "zeta"))
+        }
+
+    @Test
+    fun `plays the whole playlist when a track is tapped or it is shuffled`() =
+        runTest {
+            // Arrange (US-034 QA-11, QA-13)
+            coEvery { playContext(any()) } returns OperationResult.Success(Unit)
+            val vm = viewModel()
+            val source = PlaybackSource.PlaylistRef(50)
+
+            vm.events.test {
+                // Act
+                vm.onCommand(LibraryCommand.PlayTrack(trackId = 40, source))
+                vm.onCommand(LibraryCommand.Shuffle(source))
+                val events = listOf(awaitItem(), awaitItem())
+
+                // Assert
+                assertThat(events.distinct()).containsExactly(LibraryUiEvent.NavigateToPlayer)
+                coVerify(exactly = 1) { playContext(PlayerCommand.PlayContext(source, startTrackId = 40)) }
+                coVerify(exactly = 1) {
+                    playContext(PlayerCommand.PlayContext(source, startTrackId = null, startShuffled = true))
+                }
+            }
         }
 }

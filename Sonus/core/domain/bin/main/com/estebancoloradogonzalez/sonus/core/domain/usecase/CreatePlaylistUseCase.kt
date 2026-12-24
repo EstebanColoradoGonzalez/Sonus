@@ -9,7 +9,10 @@ import com.estebancoloradogonzalez.sonus.core.domain.port.TimeProvider
 import com.estebancoloradogonzalez.sonus.core.domain.result.OperationResult
 import javax.inject.Inject
 
-/** Creates an empty playlist (`TRG-PLST-01`, US-032). It is not retried: the Listener decides (Scenario 8). */
+/**
+ * Creates a playlist (`TRG-PLST-01`), empty (US-032) or with its first track (US-034 RN-06). It is not retried: the
+ * Listener decides (US-032 Scenario 8).
+ */
 class CreatePlaylistUseCase
     @Inject
     constructor(
@@ -21,7 +24,7 @@ class CreatePlaylistUseCase
             return if (name.isEmpty()) {
                 OperationResult.Failure(DomainError.ValidationBlankName)
             } else {
-                playlistRepository.create(name, timeProvider.nowMs())
+                playlistRepository.create(name, timeProvider.nowMs(), command.firstTrackId)
             }
         }
     }

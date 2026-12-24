@@ -8,7 +8,7 @@ import javax.inject.Inject
 
 /**
  * Implements the queue-source port over [QueueSourceDao] (blueprint §3, `TRG-PLAY-01`). The `when` is
- * exhaustive over [PlaybackSource]; adding a source (Artist/Genre/PlaylistRef/AdHoc in sibling
+ * exhaustive over [PlaybackSource]; adding a source (Artist/Genre/AdHoc in sibling
  * stories) breaks compilation here until it is resolved — by design.
  */
 class QueueSourceResolverImpl
@@ -19,5 +19,6 @@ class QueueSourceResolverImpl
         override suspend fun resolve(source: PlaybackSource): List<ResolvedTrack> =
             when (source) {
                 is PlaybackSource.Album -> queueSourceDao.albumTracks(source.albumId)
+                is PlaybackSource.PlaylistRef -> queueSourceDao.playlistTracks(source.playlistId)
             }
     }
