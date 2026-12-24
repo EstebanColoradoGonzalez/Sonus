@@ -15,4 +15,12 @@ interface PlaylistDao {
 
     @Insert
     suspend fun insert(playlist: Playlist): Long
+
+    /** Returns how many playlists changed: none when it does not exist (US-033). */
+    @Query("UPDATE playlist SET name = :name, updatedAtMs = :updatedAtMs WHERE id = :id")
+    suspend fun rename(
+        id: Long,
+        name: String,
+        updatedAtMs: Long,
+    ): Int
 }

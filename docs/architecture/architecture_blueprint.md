@@ -302,6 +302,7 @@ graph TB
   - **Estructuras Atómicas Clave (Clases/Tipos):**
     - `LibraryViewModel`: expone catálogo filtrado y paginado, y la lista de playlists; aplica *debounce* del filtro textual (contrato §4.1) y consume `BrowseCatalogUseCase` y `ListPlaylistsUseCase`.
     - `CreatePlaylistViewModel`: diálogo que crea una playlist (US-032). Está en `:feature:library`, donde se abre, porque un `:feature` no puede usar otro.
+    - `RenamePlaylistViewModel`: diálogo que renombra una playlist (US-033), junto al anterior. Los dos comparten `PlaylistNameDialog`.
     - `PlayerViewModel`: observa `NowPlayingState` y despacha comandos de transporte (mini-reproductor + pantalla completa) sobre `ObserveNowPlayingUseCase` + `PlaybackController`. Cada superficie tiene su instancia y ambas observan el mismo estado; `toMiniPlayerUiState` lo proyecta para la barra (US-023).
     - `PlaylistViewModel`, `MetadataEditorViewModel`, `SettingsViewModel`, `OnboardingViewModel`: uno por flujo funcional.
     - `UiState` (por pantalla) y `UiEvent`: `data class`/`sealed interface` inmutables; los eventos efímeros (errores, "pista omitida") viajan por `SharedFlow`/`Channel` para no re-emitirse en recomposición (contrato §1.2).

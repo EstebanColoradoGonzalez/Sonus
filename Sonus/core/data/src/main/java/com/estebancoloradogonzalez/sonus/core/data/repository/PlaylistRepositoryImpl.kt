@@ -34,4 +34,25 @@ class PlaylistRepositoryImpl
             } catch (error: SQLiteException) {
                 OperationResult.Failure(DomainError.StorageIo)
             }
+
+        /** The update is a single statement, so a failure leaves the name as it was. */
+        @Suppress("SwallowedException") // Captured at the border and told as a typed error (P1).
+        override suspend fun rename(
+            playlistId: PlaylistId,
+            newName: String,
+            updatedAtMs: Long,
+        ): OperationResult<Unit> =
+            try {
+                if (dao.rename(playlistId, newName, updatedAtMs) > 0) {
+                    OperationResult.Success(Unit)
+                } else {
+                    OperationResult.Failure(DomainError.EntityNotFound(PLAYLIST, playlistId))
+                }
+            } catch (error: SQLiteException) {
+                OperationResult.Failure(DomainError.StorageIo)
+            }
+
+        private companion object {
+            const val PLAYLIST = "playlist"
+        }
     }

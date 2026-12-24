@@ -33,11 +33,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
-import com.estebancoloradogonzalez.sonus.core.domain.model.PlaylistId
 import com.estebancoloradogonzalez.sonus.feature.library.R
 import com.estebancoloradogonzalez.sonus.feature.library.presentation.playlist.CreatePlaylistCommand
-import com.estebancoloradogonzalez.sonus.feature.library.presentation.playlist.CreatePlaylistDialog
 import com.estebancoloradogonzalez.sonus.feature.library.presentation.playlist.CreatePlaylistViewModel
+import com.estebancoloradogonzalez.sonus.feature.library.presentation.playlist.PlaylistDialogs
+import com.estebancoloradogonzalez.sonus.feature.library.presentation.playlist.RenamePlaylistCommand
+import com.estebancoloradogonzalez.sonus.feature.library.presentation.playlist.RenamePlaylistViewModel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.merge
 
@@ -49,7 +50,7 @@ import kotlinx.coroutines.flow.merge
  * starts playback and navigates to the full player (US-013 Escenario 1); an empty playable context
  * surfaces a non-blocking snackbar (Scenario 9). An album can also be played shuffled (US-019). Adding a
  * track to the queue stays here and shows a notice, which replaces the previous one (US-020). The playlists
- * have their own tab, where they are created (US-032). The system
+ * have their own tab, where they are created (US-032) and renamed (US-033). The system
  * back button navigates up the hierarchy before leaving. The list rows and their label helpers live in
  * `LibraryRows.kt`.
  */
@@ -62,17 +63,18 @@ fun LibraryScreen(
     viewModel: LibraryViewModel = hiltViewModel(),
 ) {
     val createPlaylistViewModel: CreatePlaylistViewModel = hiltViewModel()
+    val renamePlaylistViewModel: RenamePlaylistViewModel = hiltViewModel()
     val uiState by viewModel.uiState.collectAsState()
-    val createPlaylistUiState by createPlaylistViewModel.uiState.collectAsState()
-    var createdPlaylistId by rememberSaveable { mutableStateOf<PlaylistId?>(null) }
+    var savedPlaylist by rememberSaveable(stateSaver = PLAYLIST_SAVER) { mutableStateOf(null) }
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
 
-    LaunchedEffect(viewModel, createPlaylistViewModel, context) {
+    LaunchedEffect(viewModel, createPlaylistViewModel, renamePlaylistViewModel, context) {
         // The latest event dismisses the notice still on screen.
-        merge(viewModel.events, createPlaylistViewModel.events).collectLatest { event ->
-            if (event is LibraryUiEvent.PlaylistCreated) {
-                createdPlaylistId = event.playlistId
+        val events = merge(viewModel.events, createPlaylistViewModel.events, renamePlaylistViewModel.events)
+        events.collectLatest { event ->
+            if (event is LibraryUiEvent.PlaylistSaved) {
+                savedPlaylist = event.playlist
             }
             when (val messageRes = event.messageRes()) {
                 null -> onNavigateToPlayer()
@@ -93,13 +95,17 @@ fun LibraryScreen(
         onNavigateToSourceFolders = onNavigateToSourceFolders,
         onEditTrack = onEditTrack,
         onNewPlaylist = { createPlaylistViewModel.onCommand(CreatePlaylistCommand.Open) },
-        createdPlaylistId = createdPlaylistId,
-        onPlaylistRevealed = { createdPlaylistId = null },
+        playlistList = { content ->
+            PlaylistList(
+                content = content,
+                savedPlaylist = savedPlaylist,
+                onRevealed = { savedPlaylist = null },
+                onRename = { renamePlaylistViewModel.onCommand(RenamePlaylistCommand.Open(it)) },
+            )
+        },
     )
 
-    if (createPlaylistUiState.isOpen) {
-        CreatePlaylistDialog(uiState = createPlaylistUiState, onCommand = createPlaylistViewModel::onCommand)
-    }
+    PlaylistDialogs(createPlaylistViewModel, renamePlaylistViewModel)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -112,8 +118,7 @@ private fun LibraryScaffold(
     onNavigateToSourceFolders: () -> Unit,
     onEditTrack: (Long) -> Unit,
     onNewPlaylist: () -> Unit,
-    createdPlaylistId: PlaylistId?,
-    onPlaylistRevealed: () -> Unit,
+    playlistList: @Composable (LibraryContent.Playlists) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Scaffold(
@@ -163,7 +168,7 @@ private fun LibraryScaffold(
                     Text(text = stringResource(R.string.library_new_playlist))
                 }
             }
-            LibraryBody(uiState, onCommand, onEditTrack, createdPlaylistId, onPlaylistRevealed)
+            LibraryBody(uiState, onCommand, onEditTrack, playlistList)
         }
     }
 }
@@ -213,14 +218,13 @@ private fun LibraryBody(
     uiState: LibraryUiState,
     onCommand: (LibraryCommand) -> Unit,
     onEditTrack: (Long) -> Unit,
-    createdPlaylistId: PlaylistId?,
-    onPlaylistRevealed: () -> Unit,
+    playlistList: @Composable (LibraryContent.Playlists) -> Unit,
 ) {
     val content = uiState.content
     when {
         uiState.isLoading || uiState.isContentPending -> LoadingBody()
         content.isEmpty -> EmptyBody(uiState = uiState)
-        content is LibraryContent.Playlists -> PlaylistList(content, createdPlaylistId, onPlaylistRevealed)
+        content is LibraryContent.Playlists -> playlistList(content)
         else ->
             ContentList(
                 content = content,

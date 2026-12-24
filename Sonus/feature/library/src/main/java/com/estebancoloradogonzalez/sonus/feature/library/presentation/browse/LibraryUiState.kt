@@ -5,7 +5,6 @@ import com.estebancoloradogonzalez.sonus.core.domain.model.ArtistView
 import com.estebancoloradogonzalez.sonus.core.domain.model.BrowseQuery
 import com.estebancoloradogonzalez.sonus.core.domain.model.ContentType
 import com.estebancoloradogonzalez.sonus.core.domain.model.GenreView
-import com.estebancoloradogonzalez.sonus.core.domain.model.PlaylistId
 import com.estebancoloradogonzalez.sonus.core.domain.model.PlaylistView
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackSort
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackView
@@ -90,11 +89,14 @@ internal fun LibraryNode.toBrowseQuery(
     }
 }
 
-/** Place of the playlist in the list, or `null` when the content does not have it (yet). */
-internal fun LibraryContent.indexOfPlaylist(playlistId: PlaylistId?): Int? =
+/**
+ * Place of the [playlist] in the list, or `null` when the content does not have it (yet). One just renamed is in the
+ * list from before, so it is not there until it has its new name (US-033 Scenario 3).
+ */
+internal fun LibraryContent.indexOfPlaylist(playlist: PlaylistView?): Int? =
     (this as? LibraryContent.Playlists)
         ?.items
-        ?.indexOfFirst { it.id == playlistId }
+        ?.indexOf(playlist)
         ?.takeIf { it >= 0 }
 
 /** Polymorphic content of the current navigation level. */

@@ -47,4 +47,38 @@ class PlaylistDaoTest {
                 .containsExactly(first.copy(id = ids[0]), second.copy(id = ids[1]))
                 .inOrder()
         }
+
+    @Test
+    fun changesOnlyTheNameAndTheDateOfThatPlaylistWhenItIsRenamed() =
+        runTest {
+            // Arrange (US-033 RN-05)
+            val playlist = PlaylistBuilder().withCreatedAtMs(1).build()
+            val ids = List(2) { dao.insert(playlist) }
+
+            // Act
+            val changed = dao.rename(id = ids[0], name = "Gimnasio", updatedAtMs = 9)
+
+            // Assert
+            assertThat(changed).isEqualTo(1)
+            assertThat(dao.observeAll().first())
+                .containsExactly(
+                    playlist.copy(id = ids[0], name = "Gimnasio", updatedAtMs = 9),
+                    playlist.copy(id = ids[1]),
+                ).inOrder()
+        }
+
+    @Test
+    fun changesNothingWhenThePlaylistToRenameDoesNotExist() =
+        runTest {
+            // Arrange
+            val playlist = PlaylistBuilder().build()
+            val id = dao.insert(playlist)
+
+            // Act
+            val changed = dao.rename(id = id + 1, name = "Gimnasio", updatedAtMs = 9)
+
+            // Assert
+            assertThat(changed).isEqualTo(0)
+            assertThat(dao.observeAll().first()).containsExactly(playlist.copy(id = id))
+        }
 }

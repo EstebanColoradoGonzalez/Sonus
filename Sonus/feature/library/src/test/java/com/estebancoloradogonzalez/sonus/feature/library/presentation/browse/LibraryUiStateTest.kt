@@ -94,13 +94,28 @@ class LibraryUiStateTest {
     @Test
     fun `finds the place of the new playlist only when the list has it`() {
         // Arrange (US-032 Scenario 1)
-        val playlists = listOf(2L, 1L).map { PlaylistViewBuilder().withId(it).build() }
-        val list = LibraryContent.Playlists(playlists)
+        val (first, second, missing) = listOf(2L, 1L, 3L).map { PlaylistViewBuilder().withId(it).build() }
+        val list = LibraryContent.Playlists(listOf(first, second))
 
         // Act
-        val places = listOf(list.indexOfPlaylist(1), list.indexOfPlaylist(3), album.content.indexOfPlaylist(1))
+        val places = listOf(list, album.content).map { it.indexOfPlaylist(second) } + list.indexOfPlaylist(missing)
 
         // Assert
         assertThat(places).containsExactly(1, null, null).inOrder()
+    }
+
+    @Test
+    fun `finds the place of the renamed playlist only when the list has its new name`() {
+        // Arrange (US-033 QA-03)
+        val other = PlaylistViewBuilder().withId(1).withName("Lista 02").build()
+        val before = PlaylistViewBuilder().withId(2).withName("Lista 01").build()
+        val renamed = before.copy(name = "Zamba")
+        val lists = listOf(listOf(before, other), listOf(other, renamed)).map { LibraryContent.Playlists(it) }
+
+        // Act
+        val places = lists.map { it.indexOfPlaylist(renamed) }
+
+        // Assert
+        assertThat(places).containsExactly(null, 1).inOrder()
     }
 }

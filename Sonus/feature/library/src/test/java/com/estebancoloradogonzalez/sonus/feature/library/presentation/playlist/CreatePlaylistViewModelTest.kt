@@ -7,6 +7,7 @@ import com.estebancoloradogonzalez.sonus.core.domain.model.PlaylistId
 import com.estebancoloradogonzalez.sonus.core.domain.result.OperationResult
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.CreatePlaylistUseCase
 import com.estebancoloradogonzalez.sonus.feature.library.presentation.browse.LibraryUiEvent
+import com.estebancoloradogonzalez.sonus.feature.library.presentation.browse.PlaylistViewBuilder
 import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -55,7 +56,8 @@ class CreatePlaylistViewModelTest {
     fun `closes the dialog and tells the new playlist when it is created`() =
         runTest {
             // Arrange (QA-01)
-            val vm = writing("Para correr")
+            val vm = writing(" Para correr ")
+            val created = PlaylistViewBuilder().withId(7).withName("Para correr").build()
 
             vm.events.test {
                 // Act
@@ -63,9 +65,9 @@ class CreatePlaylistViewModelTest {
                 val event = awaitItem()
 
                 // Assert
-                assertThat(event).isEqualTo(LibraryUiEvent.PlaylistCreated(7))
+                assertThat(event).isEqualTo(LibraryUiEvent.PlaylistCreated(created))
                 assertThat(vm.uiState.value).isEqualTo(CreatePlaylistUiState())
-                coVerify(exactly = 1) { createPlaylist(PlaylistCommand.Create("Para correr")) }
+                coVerify(exactly = 1) { createPlaylist(PlaylistCommand.Create(" Para correr ")) }
             }
         }
 

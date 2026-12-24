@@ -243,13 +243,15 @@ data class CreatePlaylist(
 ```kotlin
 data class RenamePlaylist(
     val playlistId: PlaylistId,  // Obligatorio. Debe existir.
-    val newName: String          // Obligatorio. No vacío tras trim.
+    val newName: String          // Obligatorio. Mismas reglas que `name` en TRG-PLST-01.
 )
 ```
 
 **Respuesta / Salida (Output Esperado):**
 
-- **Evento emitido:** `OperationResult<Unit>` — `EntityNotFound` | `ValidationBlankName`.
+- **Estado / Efecto:** solo cambian `name` y `updatedAtMs` de esa `Playlist`; visible en C2.
+- **Evento emitido:** `OperationResult<Unit>` — `Failure(DomainError.ValidationBlankName)` si el nombre queda vacío; `Failure(DomainError.EntityNotFound)` si la playlist no existe; `Failure(DomainError.StorageIo)` si no se puede guardar, sin cambiar nada ni reintentar.
+- **Nombre:** se trata igual que en `TRG-PLST-01`. Si es el mismo que ya tiene, la pantalla no permite confirmar (US-033).
 
 #### `TRG-PLST-03`: Poblar Playlist (Agregar Pistas)
 
@@ -1017,7 +1019,7 @@ enum class IoCauseCode { NOT_FOUND, ACCESS_DENIED, WRITE_FAILED, DECODE_FAILED, 
 | `ERR_STORAGE_FULL` | ERROR | No hay espacio para las copias que protegen el archivo (`TRG-META-01`). | Informar; nada cambió. |
 | `ERR_TRACK_IN_USE` | WARNING | Se editan las etiquetas de la pista actual del reproductor (`TRG-META-01`). | Pedir que se cambie de pista o se detenga la reproducción. |
 | `ERR_SCAN_IN_PROGRESS` | WARNING | Se guarda una edición durante un escaneo (`TRG-META-01`). | Pedir que se espere a que termine. |
-| `ERR_STORAGE_IO` | ERROR | Fallo genérico de I/O local no clasificado (lectura SAF, transacción Room). | Reintentar una vez, salvo durante la reproducción (`TRG-ENV-04`) y al crear una playlist (`TRG-PLST-01`), donde se informa al primer fallo; si persiste, informar sin bloquear el resto de la app. `details = Io(UNKNOWN_LOCAL)`. |
+| `ERR_STORAGE_IO` | ERROR | Fallo genérico de I/O local no clasificado (lectura SAF, transacción Room). | Reintentar una vez, salvo durante la reproducción (`TRG-ENV-04`) y al crear o renombrar una playlist (`TRG-PLST-01`, `TRG-PLST-02`), donde se informa al primer fallo; si persiste, informar sin bloquear el resto de la app. `details = Io(UNKNOWN_LOCAL)`. |
 
 **Categoría D — Reproducción** *(Invariante 6 / [RF-07], [RF-08], [RF-09] — mayormente absorbidos por P2)*
 

@@ -3,7 +3,9 @@ package com.estebancoloradogonzalez.sonus.feature.library.presentation.playlist
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.estebancoloradogonzalez.sonus.core.domain.command.PlaylistCommand
+import com.estebancoloradogonzalez.sonus.core.domain.model.PlaylistView
 import com.estebancoloradogonzalez.sonus.core.domain.model.limitPlaylistName
+import com.estebancoloradogonzalez.sonus.core.domain.model.normalizePlaylistName
 import com.estebancoloradogonzalez.sonus.core.domain.result.OperationResult
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.CreatePlaylistUseCase
 import com.estebancoloradogonzalez.sonus.feature.library.presentation.browse.LibraryUiEvent
@@ -61,7 +63,8 @@ class CreatePlaylistViewModel
                 when (val result = createPlaylist(PlaylistCommand.Create(state.name))) {
                     is OperationResult.Success -> {
                         _uiState.update { CreatePlaylistUiState() }
-                        _events.send(LibraryUiEvent.PlaylistCreated(result.data))
+                        val created = PlaylistView(result.data, normalizePlaylistName(state.name))
+                        _events.send(LibraryUiEvent.PlaylistCreated(created))
                     }
                     is OperationResult.Failure -> _uiState.update { it.copy(isSaving = false, hasFailed = true) }
                 }

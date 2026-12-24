@@ -76,7 +76,7 @@ Las épicas siguen el orden cronológico de la relación del Oyente con su bibli
 
 - **[US-031]** Editar los metadatos ID3 de una pista -> `./US-031-editar-metadatos/historia.md` | **Estado:** `Lista para Revisión`
 - **[US-032]** Crear una playlist -> `./US-032-crear-playlist/historia.md` | **Estado:** `Lista para Revisión`
-- **[US-033]** Renombrar una playlist -> `./US-033_renombrar_playlist.md` | **Estado:** `Todo`
+- **[US-033]** Renombrar una playlist -> `./US-033-renombrar-playlist/historia.md` | **Estado:** `Lista para Revisión`
 - **[US-034]** Poblar una playlist (agregar pistas) -> `./US-034_poblar_playlist.md` | **Estado:** `Todo`
 - **[US-035]** Remover una pista de una playlist -> `./US-035_remover_de_playlist.md` | **Estado:** `Todo`
 - **[US-036]** Reordenar las pistas de una playlist -> `./US-036_reordenar_playlist.md` | **Estado:** `Todo`

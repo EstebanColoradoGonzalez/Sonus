@@ -41,4 +41,43 @@ class PlaylistRepositoryImplTest {
             // Assert
             assertThat(result).isEqualTo(OperationResult.Failure(DomainError.StorageIo))
         }
+
+    @Test
+    fun `returns Success when the playlist is renamed`() =
+        runTest {
+            // Arrange (QA-01)
+            coEvery { dao.rename(id = 7, name = "Gimnasio", updatedAtMs = 9) } returns 1
+
+            // Act
+            val result = repository.rename(playlistId = 7, newName = "Gimnasio", updatedAtMs = 9)
+
+            // Assert
+            assertThat(result).isEqualTo(OperationResult.Success(Unit))
+        }
+
+    @Test
+    fun `returns EntityNotFound when there is no playlist to rename`() =
+        runTest {
+            // Arrange
+            coEvery { dao.rename(any(), any(), any()) } returns 0
+
+            // Act
+            val result = repository.rename(playlistId = 7, newName = "Gimnasio", updatedAtMs = 9)
+
+            // Assert
+            assertThat(result).isEqualTo(OperationResult.Failure(DomainError.EntityNotFound("playlist", 7)))
+        }
+
+    @Test
+    fun `returns StorageIo when the database fails to rename`() =
+        runTest {
+            // Arrange (QA-09)
+            coEvery { dao.rename(any(), any(), any()) } throws SQLiteException()
+
+            // Act
+            val result = repository.rename(playlistId = 7, newName = "Gimnasio", updatedAtMs = 9)
+
+            // Assert
+            assertThat(result).isEqualTo(OperationResult.Failure(DomainError.StorageIo))
+        }
 }

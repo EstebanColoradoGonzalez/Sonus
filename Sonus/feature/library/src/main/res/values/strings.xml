@@ -77,10 +77,16 @@
     <string name="player_empty_playable_queue">No hay pistas reproducibles en este contexto.</string>
     <string name="library_new_playlist">Nueva playlist</string>
     <string name="library_playlist_created">Playlist creada</string>
-    <string name="create_playlist_name">Nombre</string>
-    <string name="create_playlist_cancel">Cancelar</string>
+    <string name="library_playlist_options">Opciones de %1$s</string>
+    <string name="library_rename_playlist">Renombrar</string>
+    <string name="library_playlist_renamed">Playlist renombrada</string>
+    <string name="playlist_name">Nombre</string>
+    <string name="playlist_name_cancel">Cancelar</string>
     <string name="create_playlist_confirm">Crear</string>
     <string name="create_playlist_error">No se pudo crear la playlist. Inténtalo de nuevo</string>
+    <string name="rename_playlist_title">Renombrar playlist</string>
+    <string name="rename_playlist_confirm">Guardar</string>
+    <string name="rename_playlist_error">No se pudo renombrar la playlist. Inténtalo de nuevo</string>
     <string name="library_edit_track">Editar información</string>
     <string name="edit_track_title">Editar información</string>
     <string name="edit_track_glyph_back" translatable="false">‹</string>

@@ -1,0 +1,69 @@
+PROTOTIPO: propuesta pendiente de validación con diseño
+
+HU #033: Renombrar una playlist
+Plataforma: móvil
+
+1. LISTA: botón "⋮" en cada playlist
+
++------------------------------------------+
+|  Géneros   Artistas   Álbumes  Playlists |
+|                                ========= |
+|  [ Buscar por título, artista o álbum… ] |
+|  Ordenar: Título A→Z                     |
+|  [ Nueva playlist ]                      |
+|  Ánimo                              [ ⋮ ]|
+|  Concentración                      [ ⋮ ]|
+|  Para correr                        [ ⋮ ]|
+|  Viajes largos por carretera con t… [ ⋮ ]|
++------------------------------------------+
+
+2. MENÚ de "Para correr"
+
+|  Concentración                      [ ⋮ ]|
+|  Para correr            +----------------+
+|                         | Renombrar      |
+|                         +----------------+
+
+3. DIÁLOGO AL ABRIR: nombre seleccionado, "Guardar" desactivado
+
++------------------------------------------+
+|  Renombrar playlist                      |
+|  Nombre                                  |
+|  [ ▒Para correr▒                       ] |
+|                   [Cancelar]  (Guardar)  |
++------------------------------------------+
+|                 teclado                  |
++------------------------------------------+
+
+4. DIÁLOGO: nombre distinto
+
++------------------------------------------+
+|  Renombrar playlist                      |
+|  Nombre                                  |
+|  [ Gimnasio|                           ] |
+|                   [Cancelar]  [Guardar]  |
++------------------------------------------+
+
+5. RENOMBRADA: en su nueva posición
+
++------------------------------------------+
+|  [ Nueva playlist ]                      |
+|  Ánimo                              [ ⋮ ]|
+|  Concentración                      [ ⋮ ]|
+|  Gimnasio                           [ ⋮ ]|
+|  Viajes largos por carretera con t… [ ⋮ ]|
+|  +------------------------------------+  |
+|  | Playlist renombrada                |  |
+|  +------------------------------------+  |
++------------------------------------------+
+
+6. NO SE PUDO GUARDAR: conserva lo escrito
+
++------------------------------------------+
+|  Renombrar playlist                      |
+|  Nombre                                  |
+|  [ Gimnasio                            ] |
+|  ! No se pudo renombrar la playlist.     |
+|    Inténtalo de nuevo                    |
+|                   [Cancelar]  [Guardar]  |
++------------------------------------------+

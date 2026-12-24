@@ -15,4 +15,11 @@ interface PlaylistRepository {
         name: String,
         createdAtMs: Long,
     ): OperationResult<PlaylistId>
+
+    /** Changes the name of a playlist, and nothing else. It keeps the one it had when it fails (US-033 Scenario 9). */
+    suspend fun rename(
+        playlistId: PlaylistId,
+        newName: String,
+        updatedAtMs: Long,
+    ): OperationResult<Unit>
 }
