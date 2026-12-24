@@ -100,6 +100,12 @@ interface SkipEngine {
     fun pause()
 
     /**
+     * Stops holding the audio of the device once paused, which [pause] alone does not do. The volume is full again if
+     * another app had lowered it (US-028 RN-07). Neither the track nor its position change.
+     */
+    fun releaseAudio()
+
+    /**
      * Moves to [index] at [positionMs] with sound on, playing or paused according to [play]. The system may not let it
      * play: then [isPlayRequested] is `false` right after.
      */

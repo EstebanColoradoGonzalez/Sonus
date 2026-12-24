@@ -35,6 +35,10 @@ class FakeSkipEngine(
     /** How many times the audio was asked for while it was not held. */
     var claimCount: Int = 0
         private set
+
+    /** How many times the audio was let go while paused. */
+    var releaseCount: Int = 0
+        private set
     var isSilent: Boolean = false
     var isPlaying: Boolean = true
 
@@ -130,6 +134,10 @@ class FakeSkipEngine(
 
     override fun pause() {
         isPlaying = false
+    }
+
+    override fun releaseAudio() {
+        releaseCount++
     }
 
     override fun start(

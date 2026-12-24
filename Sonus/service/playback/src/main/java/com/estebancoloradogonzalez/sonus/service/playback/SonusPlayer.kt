@@ -35,6 +35,7 @@ class SonusPlayer(
     private val seeks = coordinators.seeks
     private val points = coordinators.points
     private val interruptions = coordinators.interruptions
+    private val outputLosses = coordinators.outputLosses
 
     init {
         player.addListener(EngineListener())
@@ -47,9 +48,11 @@ class SonusPlayer(
      * `PlaybackState.currentQueueItemId` and `positionMs`, and starts playback sub-second ([RNF-02],
      * §5.1). A `PODCAST` start resumes from its persisted `positionMs` (Scenario 6). The Listener's repeat mode
      * is restored too (US-018 RN-10), and shuffle, which [startShuffled] turns on (US-019). When the system does not
-     * let it sound, it is left paused there (US-027 Scenario 8).
+     * let it sound, it is left paused there (US-027 Scenario 8), and also when the audio output is lost while the queue
+     * is being read (US-028 Scenario 4).
      */
-    suspend fun prepareAndPlayCurrentSession(startShuffled: Boolean) =
+    suspend fun prepareAndPlayCurrentSession(startShuffled: Boolean) {
+        val lossCount = outputLosses.lossCount
         coordinators.enqueues.whileLoading {
             val queue = loadedQueue.persisted()
             if (queue.isEmpty()) {
@@ -67,12 +70,18 @@ class SonusPlayer(
             player.setMediaItems(items, startIndex, startPositionMs)
             coordinators.shuffles.onQueueLoaded(startIndex, isShuffled)
             player.prepare()
-            player.playWhenReady = true
+            val isOutputKept = outputLosses.lossCount == lossCount
+            if (isOutputKept) {
+                player.playWhenReady = true
+            }
             if (!player.playWhenReady) {
                 interruptions.savePaused(startIndex, startPositionMs)
-                rejectedOrderBus.report()
+                if (isOutputKept) {
+                    rejectedOrderBus.report()
+                }
             }
         }
+    }
 
     /**
      * Toggles the engine between `PLAYING` and `PAUSED` over the current session (`TRG-PLAY-02`,
@@ -190,19 +199,19 @@ class SonusPlayer(
             playWhenReady: Boolean,
             reason: Int,
         ) {
-            val isUnplugged = reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY
-            // The engine also gives this reason when nothing was playing, like after a rejected order.
-            val isAudioLost =
-                reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS && wasPlayRequested
+            // The engine also gives the reasons of a loss when nothing was playing, like after a rejected order.
+            val wasRequested = wasPlayRequested
+            val isAudioLost = reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS && wasRequested
             wasPlayRequested = playWhenReady
             when {
                 playWhenReady -> {
                     skips.onPlayRequestChanged(isRequested = true)
                     seeks.onPlaybackResumed()
                 }
-                // Losing the audio output or focus mid-burst must not end up sounding when it settles.
-                (isUnplugged || isAudioLost) && skips.isNavigating -> skips.onPlayRequestChanged(isRequested = false)
-                isUnplugged -> points.onInterrupted()
+                reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY ->
+                    outputLosses.onOutputLost(wasRequested)
+                // Losing the audio focus mid-burst must not end up sounding when it settles.
+                isAudioLost && skips.isNavigating -> skips.onPlayRequestChanged(isRequested = false)
                 isAudioLost -> interruptions.onInterrupted()
                 // Only when the engine was told to stop at the end of this track.
                 reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM ->

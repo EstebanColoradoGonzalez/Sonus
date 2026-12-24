@@ -86,7 +86,7 @@ Kotlin **no usa prefijos** (nada de `I` para interfaces ni notación húngara); 
 | Estado / evento de UI observable | Sufijo **`State`** / **`Event`** | `LibraryUiState`, `NowPlayingState`, `ScanState`, `UiEvent` | Presentación / Dominio |
 | `Worker` de WorkManager | Sufijo **`Worker`** | `LibraryScanWorker` | Servicio (indexer) |
 | `Service` de Android | Sufijo **`Service`** | `PlaybackService` | Servicio (playback) |
-| Colaborador especializado | Sufijo por rol: `Manager`, `Coordinator`, `Receiver`, `Callback`, `Mapper(s)`, `Converter(s)`, `Synchronizer`, `Emitter` | `AudioFocusManager`, `SessionPersistenceCoordinator`, `BecomingNoisyReceiver`, `MediaSessionCallback`, `EntityMappers`, `RoomTypeConverters`, `CatalogSynchronizer`, `ScanStateEmitter` | Servicio / Datos |
+| Colaborador especializado | Sufijo por rol: `Manager`, `Coordinator`, `Receiver`, `Callback`, `Mapper(s)`, `Converter(s)`, `Synchronizer`, `Emitter` | `AudioFocusManager`, `SessionPersistenceCoordinator`, `OutputLossCoordinator`, `MediaSessionCallback`, `EntityMappers`, `RoomTypeConverters`, `CatalogSynchronizer`, `ScanStateEmitter` | Servicio / Datos |
 | Base de datos Room | Sufijo **`Database`** | `SonusDatabase` | Datos |
 | `@Entity` de Room | Nombre de dominio **singular**, sin sufijo; puente N:M con sufijo **`CrossRef`** | `Track`, `Album`, `PlaybackState`, `PlaylistTrackCrossRef` | Datos |
 | Alias de identidad (`typealias`) | Sufijo **`Id`** | `TrackId`, `PlaylistId`, `FolderId` | Dominio |

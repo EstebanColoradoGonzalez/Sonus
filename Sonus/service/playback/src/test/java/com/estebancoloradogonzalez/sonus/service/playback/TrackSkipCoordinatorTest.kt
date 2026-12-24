@@ -104,6 +104,22 @@ class TrackSkipCoordinatorTest {
                 assertThat(player.engine.isPlaying).isFalse()
                 assertThat(player.repository.resumeStatus).isEqualTo(ResumeStatus.PAUSED)
             }
+
+        @Test
+        fun `sounds the destination when another skip follows a pause during the burst`() =
+            runTest {
+                // Arrange
+                val player = playerUnderTest(albumQueue, index = 0)
+                player.skips.skip(NEXT)
+                player.pause()
+
+                // Act
+                player.skips.skip(NEXT)
+                advanceUntilIdle()
+
+                // Assert
+                player.assertSoundsFromStart(2)
+            }
     }
 
     @Nested

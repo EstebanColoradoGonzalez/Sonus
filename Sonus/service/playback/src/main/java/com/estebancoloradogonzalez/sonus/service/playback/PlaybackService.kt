@@ -37,9 +37,9 @@ import kotlin.random.Random
  * [MediaSessionService]: it owns the [ExoPlayer] and publishes a [MediaSession] so the engine survives
  * the UI ([RNF-04]) and Media3 manages the persistent transport notification ([RF-13]), which
  * [PlaybackNotificationManager] configures and [NotificationPolicy] holds back when it must not change. Audio focus
- * and becoming-noisy are handled by ExoPlayer's built-ins ([RF-10]/[RF-11]), and [InterruptionCoordinator] decides how
- * long to wait for another app (US-027). On [ACTION_PLAY_CURRENT] it hydrates and plays the persisted session
- * (`TRG-PLAY-01`).
+ * and becoming-noisy are handled by ExoPlayer's built-ins ([RF-10]/[RF-11]), [InterruptionCoordinator] decides how
+ * long to wait for another app (US-027) and [OutputLossCoordinator] what follows a lost output (US-028).
+ * On [ACTION_PLAY_CURRENT] it hydrates and plays the persisted session (`TRG-PLAY-01`).
  */
 @AndroidEntryPoint
 class PlaybackService : MediaSessionService() {
@@ -83,19 +83,7 @@ class PlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
         setMediaNotificationProvider(notifications.createProvider())
-        val audioAttributes =
-            AudioAttributes.Builder()
-                .setUsage(C.USAGE_MEDIA)
-                .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
-                .build()
-        // handleAudioFocus = true: ExoPlayer negotiates audio focus itself, and lowers the volume ([RF-10]).
-        val exoPlayer =
-            ExoPlayer.Builder(this)
-                .setAudioAttributes(audioAttributes, true)
-                .setHandleAudioBecomingNoisy(true)
-                // Keeps the processor awake only while a track sounds or is being prepared (US-025 RN-01).
-                .setWakeMode(C.WAKE_MODE_LOCAL)
-                .build()
+        val exoPlayer = createExoPlayer()
         // Wrap the engine so every transport order from any surface (C1 or C3 media buttons routed by the
         // MediaSession) goes through a single point (`TRG-PLAY-02` to `08`, §5.1).
         val loadedQueue = LoadedQueue(activePlaybackDao)
@@ -124,6 +112,7 @@ class PlaybackService : MediaSessionService() {
                 reorders,
                 points,
                 interruptions,
+                OutputLossCoordinator(engine, skips, interruptions),
             )
         val closedSessionPlayer = ClosedSessionPlayer(exoPlayer, skips, stops)
         val persistingPlayer = PersistingPlayer(closedSessionPlayer, session, coordinators, scope)
@@ -142,6 +131,21 @@ class PlaybackService : MediaSessionService() {
             MediaSessionCallback(sonusPlayer::toggleShuffle, sonusPlayer::cycleRepeatMode),
         )
         followControls(controlsPlayer)
+    }
+
+    private fun createExoPlayer(): ExoPlayer {
+        val audioAttributes =
+            AudioAttributes.Builder()
+                .setUsage(C.USAGE_MEDIA)
+                .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+                .build()
+        // handleAudioFocus = true: ExoPlayer negotiates audio focus itself, and lowers the volume ([RF-10]).
+        return ExoPlayer.Builder(this)
+            .setAudioAttributes(audioAttributes, true)
+            .setHandleAudioBecomingNoisy(true)
+            // Keeps the processor awake only while a track sounds or is being prepared (US-025 RN-01).
+            .setWakeMode(C.WAKE_MODE_LOCAL)
+            .build()
     }
 
     @OptIn(UnstableApi::class)

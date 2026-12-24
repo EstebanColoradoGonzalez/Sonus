@@ -69,10 +69,11 @@ def stop(process: subprocess.Popen) -> None:
 
 
 def is_lint_race(log: str) -> bool:
-    """In a cold build, lint may read a temporary folder of KSP while it is being deleted. Nothing to do with the code."""
+    """In a cold build, lint may read what KSP or Hilt generate while it is replaced. Nothing to do with the code."""
     failed = set(re.findall(r"> Task (\S+) FAILED", log))
     return bool(failed) and all(":lintAnalyze" in task for task in failed) and (
-        "Unexpected failure during lint analysis" in log and "FileNotFoundException" in log and "byRounds" in log
+        "Unexpected failure during lint analysis" in log and "FileNotFoundException" in log
+        and re.search(r"byRounds|[\\/]build[\\/]+generated[\\/]", log) is not None
     )
 
 

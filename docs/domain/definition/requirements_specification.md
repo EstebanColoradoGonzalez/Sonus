@@ -23,7 +23,7 @@
 - **[RF-08] [Gestión de Cola Multimodal]:** El sistema debe construir una secuencia de reproducción y permitir al Oyente alternar entre modos de ejecución: secuencial estricto, aleatorio (shuffle) y repetición (bucle).
 - **[RF-09] [Tolerancia a Fallos de Pista]:** El sistema debe interceptar errores de decodificación o ausencia de archivos durante la reproducción activa y saltar automáticamente a la siguiente pista válida de la cola sin interrumpir el flujo general de la sesión.
 - **[RF-10] [Gestión Activa del Foco de Audio]:** El sistema debe pausar automáticamente la reproducción o atenuar el volumen (ducking) al recibir señales del sistema operativo sobre la pérdida del foco de audio (llamadas, otras apps) y reanudar según las políticas de prioridad del SO.
-- **[RF-11] [Corte de Seguridad Periférica]:** El sistema debe pausar instantáneamente la reproducción activa al interceptar el evento de desconexión del hardware de salida activo (audífonos cableados o dispositivos Bluetooth), requiriendo acción manual para reanudar.
+- **[RF-11] [Corte de Seguridad Periférica]:** El sistema debe pausar instantáneamente la reproducción activa al interceptar el evento de desconexión del hardware de salida activo (audífonos cableados o dispositivos Bluetooth), sin reanudar por sí mismo: requiere una orden de reproducir, del Oyente o de un dispositivo que la envíe al conectarse.
 
 ### Dominio de Interfaz y Estado (Interacción)
 

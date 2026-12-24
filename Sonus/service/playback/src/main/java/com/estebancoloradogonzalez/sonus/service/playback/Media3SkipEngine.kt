@@ -124,6 +124,12 @@ class Media3SkipEngine(
         player.playWhenReady = false
     }
 
+    /** Media3 only lets the audio go when it stops, or when it no longer has to manage it. */
+    override fun releaseAudio() {
+        player.setAudioAttributes(player.audioAttributes, false)
+        player.setAudioAttributes(player.audioAttributes, true)
+    }
+
     override fun start(
         index: Int,
         positionMs: Long,

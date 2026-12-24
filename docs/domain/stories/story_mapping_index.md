@@ -68,7 +68,7 @@ Las épicas siguen el orden cronológico de la relación del Oyente con su bibli
 - **[US-025]** Supervivencia mediante servicio en primer plano y notificación persistente -> `./US-025-servicio-primer-plano/historia.md` | **Estado:** `Lista para Revisión`
 - **[US-026]** Comandos de transporte desde notificación y pantalla de bloqueo -> `./US-026-controles-media-session/historia.md` | **Estado:** `Lista para Revisión`
 - **[US-027]** Gestión activa del foco de audio (ducking / pausa) -> `./US-027-foco-audio/historia.md` | **Estado:** `Lista para Revisión`
-- **[US-028]** Corte de seguridad ante desconexión de la salida de audio -> `./US-028_becoming_noisy.md` | **Estado:** `Todo`
+- **[US-028]** Corte de seguridad ante desconexión de la salida de audio -> `./US-028-desconexion-salida-audio/historia.md` | **Estado:** `Lista para Revisión`
 - **[US-029]** Tolerancia a fallos de pista con salto automático -> `./US-029_tolerancia_fallos_pista.md` | **Estado:** `Todo`
 - **[US-030]** Persistencia y restauración de sesión tras terminación forzada -> `./US-030_restauracion_sesion.md` | **Estado:** `Todo`
 

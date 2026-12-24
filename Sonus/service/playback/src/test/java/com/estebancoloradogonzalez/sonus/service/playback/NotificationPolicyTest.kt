@@ -67,6 +67,40 @@ class NotificationPolicyTest {
         }
 
     @Test
+    fun `shows nothing until it is played when the output is lost before the first track is ready`() =
+        runTest {
+            // Arrange
+            val player = playerUnderTest(queue, index = 0)
+            player.stops.stop()
+            player.loadAnotherQueue(damaged = emptySet())
+            player.skips.onPlayRequestChanged(isRequested = true)
+
+            // Act
+            player.unplug()
+            advanceUntilIdle()
+            val onceReady = player.allowsUpdate()
+            player.resume()
+            val onceSounding = player.allowsUpdate()
+
+            // Assert
+            assertThat(onceReady).isFalse()
+            assertThat(onceSounding).isTrue()
+        }
+
+    @Test
+    fun `keeps the notification when the output is lost while a track sounds`() =
+        runTest {
+            // Arrange
+            val player = playerUnderTest(queue, index = 0)
+
+            // Act
+            player.unplug()
+
+            // Assert
+            assertThat(player.allowsUpdate()).isTrue()
+        }
+
+    @Test
     fun `withdraws the notification when no track of the queue could be played`() =
         runTest {
             // Arrange

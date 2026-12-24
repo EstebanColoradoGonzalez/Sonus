@@ -31,6 +31,7 @@ class PlayerUnderTest(
     val reorders = coordinators.reorders
     val points = coordinators.points
     val interruptions = coordinators.interruptions
+    val outputLosses = coordinators.outputLosses
 
     /** How many orders of the screens were told to be rejected. */
     var rejectedCount = 0
@@ -60,6 +61,14 @@ class PlayerUnderTest(
         } else {
             interruptions.onInterrupted()
         }
+        interruptions.onEngineChanged(isSounding = false)
+    }
+
+    /** The audio output is lost: the engine pauses by itself and the Media3 listener reports it. */
+    fun unplug() {
+        val wasPlayRequested = engine.isPlaying
+        engine.isPlaying = false
+        outputLosses.onOutputLost(wasPlayRequested)
         interruptions.onEngineChanged(isSounding = false)
     }
 
@@ -190,21 +199,7 @@ fun TestScope.playerUnderTest(
     val session = SessionPersistenceCoordinator(loadedQueue, repository)
     var onOrderRejected = {}
     val skips = TrackSkipCoordinator(engine, loadedQueue, session, scope, onOrderRejected = { onOrderRejected() })
-    engine.onCued = { cued ->
-        val itemCount = engine.itemCount
-        val moveCount = engine.moveCount
-        scope.launch {
-            delay(PlayerUnderTest.CHECK_MS)
-            // A track added or moved meanwhile may have changed the position of the one that was cued.
-            val isSameQueue = engine.itemCount == itemCount && engine.moveCount == moveCount
-            val current = if (isSameQueue) cued else engine.currentIndex
-            if (current in engine.damaged) {
-                skips.onTrackFailed(current)
-            } else {
-                skips.onTrackReady(current)
-            }
-        }
-    }
+    engine.answerChecksOf(skips, scope)
     // What other sessions added to the shared queue is not part of this one.
     scope.launch { loadedQueue.onLoaded(loadedQueue.persisted().take(queue.size)) }
     skips.onSessionLoaded(index, savedRepeatMode = RepeatMode.OFF)
@@ -236,9 +231,32 @@ fun TestScope.playerUnderTest(
             reorders,
             points,
             interruptions,
+            OutputLossCoordinator(engine, skips, interruptions),
         )
     val player = PlayerUnderTest(coordinators, stops, engine, repository, random, loadedQueue)
     onOrderRejected = { player.rejectedCount++ }
     player.sound()
     return player
+}
+
+/** Tells [skips] whether each cued track can be played, like the Media3 listener does. */
+private fun FakeSkipEngine.answerChecksOf(
+    skips: TrackSkipCoordinator,
+    scope: CoroutineScope,
+) {
+    onCued = { cued ->
+        val cuedItemCount = itemCount
+        val cuedMoveCount = moveCount
+        scope.launch {
+            delay(PlayerUnderTest.CHECK_MS)
+            // A track added or moved meanwhile may have changed the position of the one that was cued.
+            val isSameQueue = itemCount == cuedItemCount && moveCount == cuedMoveCount
+            val current = if (isSameQueue) cued else currentIndex
+            if (current in damaged) {
+                skips.onTrackFailed(current)
+            } else {
+                skips.onTrackReady(current)
+            }
+        }
+    }
 }

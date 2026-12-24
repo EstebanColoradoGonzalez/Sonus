@@ -443,11 +443,13 @@ class TrackSkipCoordinator(
 
     /**
      * Playing or pausing was requested from any surface. During a burst it decides whether its destination
-     * sounds. A pause takes over the protected listening point, unless the session is stopped.
+     * sounds. A pause takes over the protected listening point, unless the session is stopped. The controls of a new
+     * queue wait for its first track, which may end up paused before it is ready (US-028 RN-08).
      */
     fun onPlayRequestChanged(isRequested: Boolean) {
         burst?.playWhenSettled = isRequested
-        if (isRequested && burst == null && closure.isOpen) {
+        val isTrackLoaded = burst == null && closure.isOpen && progress.hasPlayed
+        if (isRequested && isTrackLoaded) {
             closure.showControls()
         }
         if (!isRequested && (burst != null || closure.stoppedAt == null)) {

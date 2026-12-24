@@ -68,7 +68,7 @@ internal class SkipBurst(
     /** Some of its orders came from a screen, which must know if the system rejects them (US-027 RN-07). */
     var isFromScreen = false
 
-    /** `false` when playback was paused while the burst was in progress. */
+    /** `false` when playback was paused after the last order of the burst. */
     var playWhenSettled = true
 
     /**
@@ -87,8 +87,10 @@ internal class SkipBurst(
         followsFailure = failed.isNotEmpty()
     }
 
+    /** Every skip asks its destination to sound, even if playback was paused before it (US-015 RN-03, US-028 RN-05). */
     fun add(direction: SkipDirection) {
         skips += direction
+        playWhenSettled = true
         quietWindow?.cancel()
         quietWindow = scope.launch { delay(BURST_WINDOW_MS) }
     }

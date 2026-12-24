@@ -645,14 +645,20 @@ sealed interface AudioFocusEvent {
 #### `TRG-ENV-02`: Desconexión de Salida de Audio (Becoming Noisy)
 
 - **Tipo de Trigger (Entrada):** Evento C4 — broadcast `AudioManager.ACTION_AUDIO_BECOMING_NOISY` (auriculares desconectados / Bluetooth desvinculado).
-- **Descripción:** **Pausa instantánea** de la reproducción para evitar emisión inesperada por el altavoz ([RF-11] / Perturbación 7). Requiere reanudación **manual** del Oyente.
+- **Descripción:** **Pausa instantánea** de la reproducción para evitar emisión inesperada por el altavoz ([RF-11] / Perturbación 7). Sonus no reanuda por sí mismo: hace falta una orden.
 
 **Payload / Parámetros (Input):** *(broadcast sin datos de payload relevantes)*
 
 **Respuesta / Salida (Output Esperado):**
 
-- **Estado / Efecto:** `PLAYING → PAUSED` e `INTERRUPTED → PAUSED` (persistido). No hay autoreanudación al reconectar.
+- **Estado / Efecto:** `PLAYING`, `PREPARING` e `INTERRUPTED` pasan a `PAUSED`. En los demás estados no cambia nada, tampoco lo guardado. No hay autoreanudación al reconectar.
+- **Órdenes de un dispositivo:** un "Reproducir" que envíen unos auriculares o un coche al conectarse se cumple como cualquier otro (`TRG-ENV-03`).
+- **Órdenes en curso:** la que se dio antes de la desconexión se cumple en todo menos en sonar: la pista queda en `PAUSED` donde iba a empezar. Si no se puede reproducir, queda en pausa la siguiente reproducible, o `QUEUE_ENDED` si no hay. Una orden posterior suena con normalidad, aunque la anterior siga en curso.
+- **Limitación:** si la desconexión llega antes de que el servicio reciba la orden de `PlayContext`, la cola nueva suena por la salida activa.
+- **Sesión guardada:** `resumeStatus=PAUSED` con la posición exacta o, si la pista se preparaba, con la posición en la que iba a empezar.
 - **Punto de escucha (`PODCAST`):** se guarda con las mismas reglas que en `TRG-ENV-01`.
+- **Foco de audio:** se suelta. Al pausar el Oyente, en cambio, se conserva.
+- **Notificación:** se mantiene. Si aún no había, no aparece hasta que una pista vaya a sonar.
 - **Evento emitido:** actualización de estado por C2/C3.
 
 #### `TRG-ENV-03`: Comando de Transporte de Medios (MediaButton)

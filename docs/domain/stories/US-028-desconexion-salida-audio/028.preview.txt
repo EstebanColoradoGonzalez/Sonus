@@ -1,0 +1,54 @@
+PROTOTIPO: propuesta pendiente de validación con diseño
+
+HU #028: Corte de seguridad ante desconexión de la salida de audio
+Plataforma: móvil
+
+No hay pantallas ni textos nuevos: se ve como una pausa del Oyente.
+
+1. REPRODUCCIÓN COMPLETA, ANTES DE LA DESCONEXIÓN
+
+|  Mi Primer Día Sin Ti                    |
+|  Enanitos Verdes · Big Bang              |
+|  Reproduciendo                           |
+|                                          |
+|  1:14 =======o------------------- 4:05   |
+|                                          |
+|        [|<]      ( || )      [>|]        |
+
+2. REPRODUCCIÓN COMPLETA, DESPUÉS
+
++------------------------------------------+
+|  ‹            Reproduciendo              |
+|                                          |
+|           +------------------+           |
+|           |                  |           |
+|           |        M         |           |
+|           |                  |           |
+|           +------------------+           |
+|                                          |
+|  Mi Primer Día Sin Ti                    |
+|  Enanitos Verdes · Big Bang              |
+|  En pausa                                |  <- sin explicar el motivo
+|                                          |
+|  1:14 =======o------------------- 4:05   |  <- detenida
+|                                          |
+|        [|<]      ( |> )      [>|]        |  <- solo continúa si se pide
+|        [=>]       [■]        [->]        |
++------------------------------------------+
+
+3. BARRA INFERIOR, DESPUÉS
+
++------------------------------------------+
+| [M]  Mi Primer Día Sin Ti    ( |> ) [>|] |
+|      Enanitos Verdes                     |
++------------------------------------------+
+
+4. NOTIFICACIÓN, DESPUÉS (la dibuja Android)
+
++------------------------------------------+
+| (S) Sonus                                |
+|  Mi Primer Día Sin Ti                    |
+|  Enanitos Verdes                         |
+|  1:14 =======o------------------- 4:05   |
+|  [=>]   [|<]   ( |> )   [>|]   [->]      |
++------------------------------------------+

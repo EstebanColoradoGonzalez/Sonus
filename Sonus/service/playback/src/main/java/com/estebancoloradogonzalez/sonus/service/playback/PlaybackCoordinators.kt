@@ -11,4 +11,5 @@ data class PlaybackCoordinators(
     val reorders: TrackReorderCoordinator,
     val points: ListeningPointCoordinator,
     val interruptions: InterruptionCoordinator,
+    val outputLosses: OutputLossCoordinator,
 )
