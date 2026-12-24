@@ -1,11 +1,9 @@
 package com.estebancoloradogonzalez.sonus.feature.player.presentation
 
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -25,26 +23,30 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleStartEffect
 import com.estebancoloradogonzalez.sonus.core.domain.model.QueueTrackView
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackAvailability
+import com.estebancoloradogonzalez.sonus.core.ui.drag.DragActions
+import com.estebancoloradogonzalez.sonus.core.ui.drag.DragHandle
+import com.estebancoloradogonzalez.sonus.core.ui.drag.KeepComposed
+import com.estebancoloradogonzalez.sonus.core.ui.drag.KeepScroll
+import com.estebancoloradogonzalez.sonus.core.ui.drag.ListDragState
+import com.estebancoloradogonzalez.sonus.core.ui.drag.ScrollAtEdges
+import com.estebancoloradogonzalez.sonus.core.ui.drag.dragged
+import com.estebancoloradogonzalez.sonus.core.ui.drag.moveActions
 import com.estebancoloradogonzalez.sonus.feature.player.R
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import com.estebancoloradogonzalez.sonus.core.ui.R as CoreUiR
 
 /**
  * Queue screen (US-021): every track in the order it plays, with the current one highlighted, and a button to remove
@@ -73,7 +75,9 @@ fun QueueScreen(
                     notice = launch { notices.showLatest(context.getString(R.string.queue_removed)) }
                 }
                 is QueueUiEvent.TrackMoved ->
-                    view.announceForAccessibility(context.getString(R.string.queue_moved, event.place, event.total))
+                    view.announceForAccessibility(
+                        context.getString(CoreUiR.string.drag_moved, event.place, event.total),
+                    )
             }
         }
     }
@@ -93,13 +97,8 @@ fun QueueScreen(
 }
 
 /** What the Listener can do with the tracks of the list. */
-private class QueueActions(viewModel: QueueViewModel) {
+private class QueueActions(viewModel: QueueViewModel) : DragActions by viewModel {
     val onRemove: (Long) -> Unit = viewModel::onRemove
-    val onDragStart: (Long) -> Unit = viewModel::onDragStart
-    val onDragMove: (Int) -> Unit = viewModel::onDragMove
-    val onDrop: () -> Unit = viewModel::onDrop
-    val onDragCancel: () -> Unit = viewModel::onDragCancel
-    val onMove: (Long, Int) -> Unit = viewModel::onMove
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -158,9 +157,9 @@ private fun QueueList(
 ) {
     // Only the first composition uses the index: from then on the list only moves when a track is held at its edge.
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = uiState.currentIndex)
-    val dragState = remember(listState) { QueueDragState(listState) }
-    KeepScroll(listState, tracks)
-    ScrollAtEdges(dragState, uiState.draggedQueueItemId, actions.onDragMove)
+    val dragState = remember(listState) { ListDragState(listState) }
+    KeepScroll(listState, remember(tracks) { tracks.map { it.queueItemId } })
+    ScrollAtEdges(dragState, uiState.draggedQueueItemId, actions::onDragMove)
     LazyColumn(modifier = Modifier.fillMaxSize(), state = listState) {
         itemsIndexed(tracks, key = { _, track -> track.queueItemId }) { place, track ->
             val isDragged = track.queueItemId == uiState.draggedQueueItemId
@@ -172,7 +171,7 @@ private fun QueueList(
                     track = track,
                     isCurrent = track.queueItemId == uiState.currentQueueItemId,
                     onRemove = { actions.onRemove(track.queueItemId) },
-                    modifier = Modifier.moveActions(track.queueItemId, place, tracks.lastIndex, actions.onMove),
+                    modifier = Modifier.moveActions(track.queueItemId, place, tracks.lastIndex, actions::onMove),
                     dragHandle =
                         if (tracks.size > 1) {
                             { DragHandle(track.queueItemId, isDragging, dragState, actions) }
@@ -186,70 +185,6 @@ private fun QueueList(
                 KeepComposed()
             }
         }
-    }
-}
-
-/** The same moves for the screen reader, one place at a time. */
-@Composable
-private fun Modifier.moveActions(
-    queueItemId: Long,
-    place: Int,
-    lastPlace: Int,
-    onMove: (Long, Int) -> Unit,
-): Modifier {
-    val upLabel = stringResource(R.string.queue_move_up)
-    val downLabel = stringResource(R.string.queue_move_down)
-    return semantics {
-        customActions =
-            listOfNotNull(
-                CustomAccessibilityAction(upLabel) {
-                    onMove(queueItemId, -1)
-                    true
-                }.takeIf { place > 0 },
-                CustomAccessibilityAction(downLabel) {
-                    onMove(queueItemId, 1)
-                    true
-                }.takeIf { place < lastPlace },
-            )
-    }
-}
-
-/** Dragging starts here as soon as the finger moves; the rest of the row scrolls the list. */
-@Composable
-private fun DragHandle(
-    queueItemId: Long,
-    isDragging: Boolean,
-    dragState: QueueDragState,
-    actions: QueueActions,
-) {
-    val isAnyDragged by rememberUpdatedState(isDragging)
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier =
-            Modifier
-                .size(DRAG_HANDLE_SIZE)
-                .pointerInput(queueItemId, dragState, actions) {
-                    // Another finger may be on another control: only the row picked up answers.
-                    detectVerticalDragGestures(
-                        onDragStart = {
-                            if (!isAnyDragged) {
-                                dragState.start(queueItemId)
-                                actions.onDragStart(queueItemId)
-                            }
-                        },
-                        onDragEnd = { if (dragState.queueItemId == queueItemId) actions.onDrop() },
-                        onDragCancel = { if (dragState.queueItemId == queueItemId) actions.onDragCancel() },
-                        onVerticalDrag = { change, deltaPx ->
-                            change.consume()
-                            if (dragState.queueItemId == queueItemId) {
-                                dragState.dragBy(deltaPx)
-                                actions.onDragMove(dragState.place)
-                            }
-                        },
-                    )
-                },
-    ) {
-        Glyph(text = stringResource(R.string.queue_glyph_move))
     }
 }
 
@@ -302,5 +237,3 @@ private fun rowDetail(
         stringResource(R.string.queue_current).takeIf { isCurrent },
         stringResource(R.string.queue_unplayable).takeIf { track.availability != TrackAvailability.AVAILABLE },
     ).joinToString(separator = " · ")
-
-private val DRAG_HANDLE_SIZE = 48.dp

@@ -26,8 +26,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * The tracks of the playlists over an in-memory Room database (US-034, US-035): how they are added, seen, played,
- * removed and lost. The library is the one of `qa.md`: A and B in the folder "Rock"; C and D in "Pop".
+ * The tracks of the playlists over an in-memory Room database (US-034 to US-036): how they are added, seen,
+ * played, moved, removed and lost. The library is the one of `qa.md`: A and B in the folder "Rock"; C and D in "Pop".
  */
 @RunWith(AndroidJUnit4::class)
 class PlaylistTracksTest {
@@ -85,6 +85,25 @@ class PlaylistTracksTest {
         title: String,
         playlistId: Long,
     ) = repository.removeTrack(playlistId, ids.getValue(title), updatedAtMs = 3)
+
+    /** Leaves the tracks that are seen as [titles], where only [moved] has another place. */
+    private suspend fun move(
+        moved: String,
+        titles: String,
+        playlistId: Long,
+    ) = repository.reorder(playlistId, titles.map { ids.getValue("$it") }, ids.getValue(moved), updatedAtMs = 4)
+
+    private suspend fun places(playlistId: Long): List<Int> =
+        database.playlistDao().getTracks(playlistId).map { it.position }
+
+    /** When the playlist last changed. */
+    private fun date(playlistId: Long): Long =
+        database.openHelper.readableDatabase
+            .query("SELECT updatedAtMs FROM playlist WHERE id = $playlistId")
+            .use { cursor ->
+                cursor.moveToFirst()
+                cursor.getLong(0)
+            }
 
     private suspend fun titles(
         playlistId: Long,
@@ -451,6 +470,184 @@ class PlaylistTracksTest {
                     OperationResult.Success(false),
                 ).inOrder()
             assertThat(titles(playlist)).containsExactly("A", "C").inOrder()
+        }
+
+    @Test
+    fun keepsTheOrderOfTheOthersWhenATrackIsMoved() =
+        runTest {
+            // Arrange (US-036 QA-01)
+            val moves = listOf("D" to "DABC", "A" to "BCDA", "B" to "ACBD")
+            val playlists = moves.map { playlistOf("A", "B", "C", "D") }
+
+            // Act
+            val results = moves.zip(playlists).map { (move, playlist) -> move(move.first, move.second, playlist) }
+
+            // Assert
+            assertThat(results.distinct()).containsExactly(OperationResult.Success(Unit))
+            assertThat(playlists.map { titles(it).joinToString("") })
+                .containsExactly("DABC", "BCDA", "ACBD")
+                .inOrder()
+        }
+
+    @Test
+    fun movesTheTrackAndAroundItWhenItCannotBePlayed() =
+        runTest {
+            // Arrange (US-036 QA-02)
+            val playlist = playlistOf("A", "B", "C", "D")
+            mark("B", TrackAvailability.UNSUPPORTED)
+
+            // Act
+            move("B", "ACDB", playlist)
+            val withBLast = titles(playlist)
+            move("A", "CDBA", playlist)
+
+            // Assert
+            assertThat(withBLast).containsExactly("A", "C", "D", "B").inOrder()
+            assertThat(titles(playlist)).containsExactly("C", "D", "B", "A").inOrder()
+            assertThat(database.trackDao().findById(ids.getValue("B"))!!.availability)
+                .isEqualTo(TrackAvailability.UNSUPPORTED)
+        }
+
+    @Test
+    fun keepsTheDateWhenTheTrackIsLeftInItsPlace() =
+        runTest {
+            // Arrange (US-036 QA-04)
+            val playlist = playlistOf("A", "B", "C", "D")
+
+            // Act
+            val result = move("B", "ABCD", playlist)
+
+            // Assert
+            assertThat(result).isEqualTo(OperationResult.Success(Unit))
+            assertThat(date(playlist)).isEqualTo(2)
+        }
+
+    @Test
+    fun queuesTheNewOrderWhenThePlaylistIsPlayedAgain() =
+        runTest {
+            // Arrange (US-036 QA-06)
+            val playlist = playlistOf("A", "B", "C", "D")
+
+            // Act
+            move("B", "ACDB", playlist)
+
+            // Assert
+            assertThat(queue(playlist).map { it.trackId })
+                .containsExactlyElementsIn(listOf("A", "C", "D", "B").map(ids::getValue))
+                .inOrder()
+        }
+
+    @Test
+    fun keepsTheOrderWhenTheMoveCannotBeSaved() =
+        runTest {
+            // Arrange (US-036 QA-07) - the positions can be written, but not the date
+            val playlist = playlistOf("A", "B", "C", "D")
+            val block = "BEFORE UPDATE ON playlist BEGIN SELECT RAISE(ABORT, 'full'); END"
+            database.openHelper.writableDatabase.execSQL("CREATE TRIGGER block $block")
+
+            // Act
+            val failed = move("D", "DABC", playlist)
+            val afterFailure = titles(playlist)
+            database.openHelper.writableDatabase.execSQL("DROP TRIGGER block")
+            val retried = move("D", "DABC", playlist)
+
+            // Assert
+            assertThat(listOf(failed, retried))
+                .containsExactly(OperationResult.Failure(DomainError.StorageIo), OperationResult.Success(Unit))
+                .inOrder()
+            assertThat(afterFailure).containsExactly("A", "B", "C", "D").inOrder()
+            assertThat(titles(playlist)).containsExactly("D", "A", "B", "C").inOrder()
+        }
+
+    @Test
+    fun changesNothingWhenATrackLeftBeforeTheMoveIsSaved() =
+        runTest {
+            // Arrange (US-036 QA-08)
+            val playlist = playlistOf("A", "B", "C", "D")
+            database.trackDao().deleteWhereUriNotIn(listOf("A", "C", "D").map { "content://doc/$it" })
+
+            // Act
+            val result = move("D", "DABC", playlist)
+
+            // Assert
+            assertThat(result).isEqualTo(OperationResult.Failure(DomainError.ReorderMismatch))
+            assertThat(titles(playlist)).containsExactly("A", "C", "D").inOrder()
+        }
+
+    @Test
+    fun keepsTheNewOrderWhenTheLibraryIsScannedOrThePlaylistIsRenamed() =
+        runTest {
+            // Arrange (US-036 QA-12)
+            val playlist = playlistOf("A", "B", "C", "D")
+            move("D", "DABC", playlist)
+
+            // Act - every file is still there
+            database.trackDao().deleteWhereUriNotIn(listOf("A", "B", "C", "D").map { "content://doc/$it" })
+            repository.rename(playlist, "Gimnasio", updatedAtMs = 5)
+
+            // Assert
+            assertThat(titles(playlist)).containsExactly("D", "A", "B", "C").inOrder()
+        }
+
+    @Test
+    fun leavesNoGapsWhenATrackIsMovedAfterRemovingAndAdding() =
+        runTest {
+            // Arrange (US-036 QA-13)
+            val playlist = playlistOf("A", "B", "C", "D")
+            move("D", "DABC", playlist)
+
+            // Act
+            remove("A", playlist)
+            add("A", playlist)
+            val withALast = titles(playlist)
+            val placesWithGap = places(playlist)
+            move("A", "ADBC", playlist)
+
+            // Assert
+            assertThat(withALast).containsExactly("D", "B", "C", "A").inOrder()
+            assertThat(placesWithGap).containsExactly(0, 2, 3, 4).inOrder()
+            assertThat(titles(playlist)).containsExactly("A", "D", "B", "C").inOrder()
+            assertThat(places(playlist)).containsExactly(0, 1, 2, 3).inOrder()
+        }
+
+    @Test
+    fun changesOnlyTheOrderAndTheDateOfThatPlaylistWhenATrackIsMoved() =
+        runTest {
+            // Arrange (US-036 QA-14)
+            val playlist = playlistOf("A", "B", "C", "D")
+            val other = playlistOf("D", "B")
+            val before = ids.values.map { database.trackDao().findById(it) }
+
+            // Act
+            move("D", "DABC", playlist)
+
+            // Assert
+            assertThat(titles(other)).containsExactly("D", "B").inOrder()
+            assertThat(ids.values.map { database.trackDao().findById(it) }).isEqualTo(before)
+            assertThat(counts()).containsExactly(4, 2).inOrder()
+            assertThat(listOf(playlist, other).map(::date)).containsExactly(4L, 2L).inOrder()
+        }
+
+    @Test
+    fun keepsThePlaceOfTheTrackNotFoundWhenOthersAreMoved() =
+        runTest {
+            // Arrange (US-036 QA-15)
+            addToLibrary(TrackBuilder().withTitle("X"))
+            val moves = listOf("A" to "BCA", "C" to "ACB", "C" to "CAB", "B" to "BAC", "A" to "BAC")
+            val playlists = moves.map { playlistOf("A", "X", "B", "C") }
+            mark("X", TrackAvailability.MISSING)
+
+            // Act
+            val results = moves.zip(playlists).map { (move, playlist) -> move(move.first, move.second, playlist) }
+            val seen = playlists.map { titles(it).joinToString("") }
+            mark("X", TrackAvailability.AVAILABLE)
+
+            // Assert
+            assertThat(results.distinct()).containsExactly(OperationResult.Success(Unit))
+            assertThat(seen).containsExactlyElementsIn(moves.map { it.second }).inOrder()
+            assertThat(playlists.map { titles(it).joinToString("") })
+                .containsExactly("XBCA", "AXCB", "CAXB", "BAXC", "XBAC")
+                .inOrder()
         }
 
     private companion object {

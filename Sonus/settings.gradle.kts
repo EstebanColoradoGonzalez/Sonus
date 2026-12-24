@@ -23,6 +23,7 @@ rootProject.name = "Sonus"
 include(":app")
 include(":core:domain")
 include(":core:data")
+include(":core:ui")
 include(":feature:library")
 include(":feature:player")
 include(":feature:playlists")

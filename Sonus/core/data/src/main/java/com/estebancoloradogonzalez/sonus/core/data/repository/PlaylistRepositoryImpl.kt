@@ -10,6 +10,7 @@ import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.PlaylistTra
 import com.estebancoloradogonzalez.sonus.core.domain.error.DomainError
 import com.estebancoloradogonzalez.sonus.core.domain.model.FolderId
 import com.estebancoloradogonzalez.sonus.core.domain.model.PlaylistId
+import com.estebancoloradogonzalez.sonus.core.domain.model.PlaylistOrder
 import com.estebancoloradogonzalez.sonus.core.domain.model.PlaylistView
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackAvailability
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackId
@@ -85,6 +86,30 @@ class PlaylistRepositoryImpl
                     dao.updateDate(playlistId, updatedAtMs)
                 }
                 OperationResult.Success(isRemoved)
+            }
+
+        /** The positions are left without gaps, even if there were some (`[F-8]`). */
+        override suspend fun reorder(
+            playlistId: PlaylistId,
+            orderedTrackIds: List<TrackId>,
+            movedTrackId: TrackId,
+            updatedAtMs: Long,
+        ): OperationResult<Unit> =
+            inTransaction {
+                val current = dao.getTracks(playlistId).map { it.trackId }
+                val order = PlaylistOrder(current, dao.getMissingTrackIds(playlistId).toSet())
+                when (val reordered = order.moving(orderedTrackIds, movedTrackId)) {
+                    null -> OperationResult.Failure(DomainError.ReorderMismatch)
+                    current -> OperationResult.Success(Unit)
+                    else -> {
+                        dao.releasePositions(playlistId)
+                        dao.updateTracks(
+                            reordered.mapIndexed { position, id -> PlaylistTrackCrossRef(playlistId, id, position) },
+                        )
+                        dao.updateDate(playlistId, updatedAtMs)
+                        OperationResult.Success(Unit)
+                    }
+                }
             }
 
         override suspend fun countWithTracksUnder(folderId: FolderId): Int = dao.countBySourceFolder(folderId)

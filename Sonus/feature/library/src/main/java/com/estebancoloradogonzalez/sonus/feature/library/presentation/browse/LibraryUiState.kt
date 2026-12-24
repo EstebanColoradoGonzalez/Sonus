@@ -54,6 +54,16 @@ data class LibraryUiState(
         }
 
     /**
+     * The playlist on screen, when its tracks can be reordered: all of them are seen, and there are two or more (US-036
+     * RN-06). After clearing a search, that is not until the whole list is back.
+     */
+    val reorderablePlaylist: LibraryContent.PlaylistTracks?
+        get() =
+            (content as? LibraryContent.PlaylistTracks)
+                ?.takeIf { !isSearchActive && !isContentPending }
+                ?.takeIf { !it.isSearchResult && it.items.size > 1 }
+
+    /**
      * Album or playlist that can be played shuffled, or `null` outside them, until their tracks are loaded or in an
      * empty playlist (US-034 Scenario 9). It is offered even if none of them can be played or matches the search
      * (US-019 RN-10).
@@ -140,13 +150,14 @@ sealed interface LibraryContent {
     }
 
     /**
-     * Tracks of a playlist, in its order (US-034). [items] are only the ones that match the search, and
-     * [isPlaylistEmpty] tells whether it has none at all.
+     * Tracks of a playlist, in its order (US-034). When it [isSearchResult], [items] are only the ones that match the
+     * search. [isPlaylistEmpty] tells whether it has none at all.
      */
     data class PlaylistTracks(
         val playlistId: PlaylistId,
         override val items: List<TrackView>,
         val isPlaylistEmpty: Boolean,
+        val isSearchResult: Boolean = false,
     ) : TrackList {
         override val canBeShuffled: Boolean get() = !isPlaylistEmpty
     }

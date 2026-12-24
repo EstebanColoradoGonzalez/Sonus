@@ -4,6 +4,7 @@ import android.content.Context
 import com.estebancoloradogonzalez.sonus.core.domain.model.EnqueueMode
 import com.estebancoloradogonzalez.sonus.core.domain.model.PlaylistView
 import com.estebancoloradogonzalez.sonus.feature.library.R
+import com.estebancoloradogonzalez.sonus.core.ui.R as CoreUiR
 
 /**
  * One-shot events of the library screen (channel C2, ephemeral). Travel through a `Channel`, never in
@@ -37,6 +38,12 @@ sealed interface LibraryUiEvent {
     /** The track is still in its playlist: the change could not be saved (US-035 Scenario 8). */
     data object TrackNotRemoved : LibraryUiEvent
 
+    /** The playlist keeps its order: the new one could not be saved (US-036 Scenario 7). */
+    data object PlaylistNotReordered : LibraryUiEvent
+
+    /** The track is now at [place] of the [total] of its playlist. Only the screen reader tells it (US-036). */
+    data class TrackMoved(val place: Int, val total: Int) : LibraryUiEvent
+
     /** The list must show the [playlist], as soon as it has it as it was saved. */
     sealed interface PlaylistSaved : LibraryUiEvent {
         val playlist: PlaylistView
@@ -49,16 +56,12 @@ sealed interface LibraryUiEvent {
     data class PlaylistRenamed(override val playlist: PlaylistView) : PlaylistSaved
 }
 
-/** Notice that tells the event, or `null` when it leads to the full player instead. */
+/** Text that tells the event, or `null` when it leads to the full player instead. */
 internal fun LibraryUiEvent.message(context: Context): String? =
     when (this) {
         LibraryUiEvent.NavigateToPlayer -> null
         LibraryUiEvent.PlaybackUnavailable -> context.getString(R.string.player_empty_playable_queue)
-        is LibraryUiEvent.TrackEnqueued ->
-            when (mode) {
-                EnqueueMode.PLAY_NEXT -> context.getString(R.string.library_added_next)
-                EnqueueMode.APPEND -> context.getString(R.string.library_added_to_queue)
-            }
+        is LibraryUiEvent.TrackEnqueued -> context.getString(mode.noticeRes())
         LibraryUiEvent.EnqueueWithoutSession -> context.getString(R.string.library_enqueue_no_session)
         LibraryUiEvent.TrackMissing -> context.getString(R.string.library_track_missing)
         is LibraryUiEvent.TrackAddedToPlaylist -> context.getString(R.string.library_added_to_playlist, playlistName)
@@ -67,6 +70,14 @@ internal fun LibraryUiEvent.message(context: Context): String? =
         is LibraryUiEvent.TrackRemovedFromPlaylist ->
             context.getString(R.string.library_removed_from_playlist, playlistName)
         LibraryUiEvent.TrackNotRemoved -> context.getString(R.string.library_remove_from_playlist_error)
+        LibraryUiEvent.PlaylistNotReordered -> context.getString(R.string.library_reorder_playlist_error)
+        is LibraryUiEvent.TrackMoved -> context.getString(CoreUiR.string.drag_moved, place, total)
         is LibraryUiEvent.PlaylistCreated -> context.getString(R.string.library_playlist_created)
         is LibraryUiEvent.PlaylistRenamed -> context.getString(R.string.library_playlist_renamed)
+    }
+
+private fun EnqueueMode.noticeRes(): Int =
+    when (this) {
+        EnqueueMode.PLAY_NEXT -> R.string.library_added_next
+        EnqueueMode.APPEND -> R.string.library_added_to_queue
     }

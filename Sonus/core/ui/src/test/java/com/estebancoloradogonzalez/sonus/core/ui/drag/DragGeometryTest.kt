@@ -1,9 +1,9 @@
-package com.estebancoloradogonzalez.sonus.feature.player.presentation
+package com.estebancoloradogonzalez.sonus.core.ui.drag
 
 import com.google.common.truth.Truth.assertThat
 import org.junit.jupiter.api.Test
 
-class QueueDragGeometryTest {
+class DragGeometryTest {
     /** Five rows of 100 pixels, except the third one, of 200. */
     private val rows =
         listOf(

@@ -113,7 +113,7 @@ private fun TrackSort.labelRes(): Int =
  * When browsing inside an album or a playlist ([node]), tapping a track starts playback from
  * that context (US-013 Scenario 1, US-034 Scenario 10); in the flat/search track lists rows are not playable in
  * Slice A. Every list of tracks lets add them to the queue (US-020 Scenario 4) or to a playlist (US-034 Scenario 1)
- * and correct them (US-031 RN-01), and the one of a playlist, take them out of it (US-035 Scenario 5).
+ * and correct them (US-031 RN-01). The one of a playlist is [PlaylistTrackList].
  */
 @Composable
 internal fun ContentList(
@@ -139,9 +139,11 @@ internal fun ContentList(
                     AlbumRow(album = album, onClick = { onCommand(LibraryCommand.OpenAlbum(album)) })
                     HorizontalDivider()
                 }
-            // They have their own list, which keeps its own place.
-            is LibraryContent.Playlists -> Unit
-            is LibraryContent.TrackList ->
+            // They have their own lists, which keep their own place.
+            is LibraryContent.Playlists,
+            is LibraryContent.PlaylistTracks,
+            -> Unit
+            is LibraryContent.Tracks ->
                 items(content.items, key = { it.id }) { track ->
                     TrackRow(track, node, onCommand, trackActions)
                     HorizontalDivider()

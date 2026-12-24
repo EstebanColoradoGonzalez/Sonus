@@ -49,6 +49,18 @@ interface PlaylistRepository {
         updatedAtMs: Long,
     ): OperationResult<Boolean>
 
+    /**
+     * Leaves the tracks that are seen in the playlist as [orderedTrackIds], where only [movedTrackId] has a new place.
+     * The ones not found keep theirs (US-036 RN-07), and the date only changes with the order. Nothing changes when it
+     * fails, which is `ReorderMismatch` when the playlist is no longer the one that was reordered.
+     */
+    suspend fun reorder(
+        playlistId: PlaylistId,
+        orderedTrackIds: List<TrackId>,
+        movedTrackId: TrackId,
+        updatedAtMs: Long,
+    ): OperationResult<Unit>
+
     /** How many playlists have a visible track of that source folder (US-034 Scenario 15). */
     suspend fun countWithTracksUnder(folderId: FolderId): Int
 }

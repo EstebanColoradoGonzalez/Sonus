@@ -14,6 +14,7 @@ import com.estebancoloradogonzalez.sonus.core.domain.result.OperationResult
 import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.coVerifyOrder
 import io.mockk.just
 import io.mockk.mockk
 import io.mockk.mockkStatic
@@ -237,6 +238,79 @@ class PlaylistRepositoryImplTest {
 
             // Act
             val result = repository.removeTrack(PLAYLIST, TRACK, updatedAtMs = 9)
+
+            // Assert
+            assertThat(result).isEqualTo(OperationResult.Failure(DomainError.StorageIo))
+        }
+
+    /** The playlist has the tracks 40, 41 and 42, with a gap between the first two. */
+    private fun playlistHasThreeTracks() {
+        coEvery { dao.getTracks(PLAYLIST) } returns
+            listOf(40L to 0, 41L to 2, 42L to 3).map { (id, place) -> PlaylistTrackCrossRef(PLAYLIST, id, place) }
+        coEvery { dao.getMissingTrackIds(PLAYLIST) } returns emptyList()
+        coEvery { dao.releasePositions(PLAYLIST) } just runs
+        coEvery { dao.updateTracks(any()) } just runs
+    }
+
+    @Test
+    fun `releases the positions before writing them without gaps when a track is moved`() =
+        runTest {
+            // Arrange (US-036 QA-01)
+            playlistHasThreeTracks()
+            val places =
+                listOf(42L, 40L, 41L).mapIndexed { place, id -> PlaylistTrackCrossRef(PLAYLIST, id, place) }
+
+            // Act
+            val result = repository.reorder(PLAYLIST, listOf(42, 40, 41), movedTrackId = 42, updatedAtMs = 9)
+
+            // Assert
+            assertThat(result).isEqualTo(OperationResult.Success(Unit))
+            coVerifyOrder {
+                dao.releasePositions(PLAYLIST)
+                dao.updateTracks(places)
+                dao.updateDate(PLAYLIST, 9)
+            }
+        }
+
+    @Test
+    fun `writes nothing when the track is left in its place`() =
+        runTest {
+            // Arrange (US-036 QA-04)
+            playlistHasThreeTracks()
+
+            // Act
+            val result = repository.reorder(PLAYLIST, listOf(40, 41, 42), movedTrackId = 41, updatedAtMs = 9)
+
+            // Assert
+            assertThat(result).isEqualTo(OperationResult.Success(Unit))
+            coVerify(exactly = 0) { dao.updateTracks(any()) }
+            coVerify(exactly = 0) { dao.updateDate(any(), any()) }
+        }
+
+    @Test
+    fun `returns ReorderMismatch and writes nothing when the playlist is another one`() =
+        runTest {
+            // Arrange (US-036 QA-08)
+            playlistHasThreeTracks()
+
+            // Act
+            val result = repository.reorder(PLAYLIST, listOf(42, 40), movedTrackId = 42, updatedAtMs = 9)
+
+            // Assert
+            assertThat(result).isEqualTo(OperationResult.Failure(DomainError.ReorderMismatch))
+            coVerify(exactly = 0) { dao.updateTracks(any()) }
+            coVerify(exactly = 0) { dao.updateDate(any(), any()) }
+        }
+
+    @Test
+    fun `returns StorageIo when the new order cannot be saved`() =
+        runTest {
+            // Arrange (US-036 QA-07)
+            playlistHasThreeTracks()
+            coEvery { dao.updateTracks(any()) } throws SQLiteException()
+
+            // Act
+            val result = repository.reorder(PLAYLIST, listOf(42, 40, 41), movedTrackId = 42, updatedAtMs = 9)
 
             // Assert
             assertThat(result).isEqualTo(OperationResult.Failure(DomainError.StorageIo))

@@ -298,20 +298,23 @@ data class RemoveTrackFromPlaylist(
 #### `TRG-PLST-05`: Reordenar Pistas de Playlist
 
 - **Tipo de Trigger (Entrada):** Comando C1 `PlaylistCommand.Reorder`.
-- **Descripción:** Reescribe las posiciones de la playlist en **una sola transacción**, preservando contigüidad y unicidad `(playlistId, position)` ([F-8]).
+- **Descripción:** Mueve una pista a otro lugar de la playlist. Reescribe todas las posiciones en **una sola transacción**, que quedan sin huecos aunque los hubiera, y preserva la unicidad `(playlistId, position)` ([F-8]).
 
 **Payload / Parámetros (Input):**
 
 ```kotlin
-data class ReorderPlaylist(
+data class Reorder(
     val playlistId: PlaylistId,          // Obligatorio.
-    val orderedTrackIds: List<TrackId>   // Obligatorio. Permutación EXACTA del contenido actual (misma cardinalidad y elementos).
+    val orderedTrackIds: List<TrackId>,  // Obligatorio. Las pistas que se ven, todas, con la movida en su lugar nuevo. Sin las MISSING.
+    val movedTrackId: TrackId            // Obligatorio. La pista que se movió.
 )
 ```
 
 **Respuesta / Salida (Output Esperado):**
 
-- **Evento emitido:** `OperationResult<Unit>` — `Failure(DomainError.ReorderMismatch)` si la lista no es una permutación exacta del contenido actual.
+- **Estado / Efecto:** posiciones de `PlaylistTrackCrossRef` y `updatedAtMs` de la playlist, que solo cambia si cambió el orden. Las pistas `MISSING` no van en la lista y conservan su lugar: la movida queda justo antes de la que la sigue en la lista, o al final de la playlist. No cambian la cola, lo que suena ni las demás playlists.
+- **Evento emitido:** `OperationResult<Unit>` — `ReorderMismatch` si la lista no es la que se ve hoy con esa pista movida, porque la playlist cambió. `StorageIo` si no se puede guardar. En los dos casos no cambia nada, y no se reintenta.
+- **Qué ve el Oyente (US-036):** arrastra cada pista desde "≡", o usa "Subir" y "Bajar" con el lector de pantalla. No se puede con una búsqueda activa ni con una sola pista a la vista. Solo hay aviso si falla el guardado; si la playlist cambió, el movimiento se descarta sin aviso.
 
 #### `TRG-PLST-06`: Eliminar Playlist
 
@@ -1014,7 +1017,7 @@ enum class IoCauseCode { NOT_FOUND, ACCESS_DENIED, WRITE_FAILED, DECODE_FAILED, 
 | `ERR_ENTITY_NOT_FOUND` | ERROR | El `id` referenciado (folder/playlist/track) no existe (`TRG-LIB-02`, `TRG-PLST-02/03/06`, `TRG-QUEUE-01/02`, `TRG-META-01`). | Refrescar la vista desde el flujo observable (C2); la entidad pudo ser purgada por un escaneo. |
 | `ERR_DUPLICATE_SOURCE_FOLDER` | WARNING | El `treeUri` ya estaba registrado como carpeta fuente (`TRG-LIB-01`). | Informar que la carpeta ya existe; no crear duplicado. |
 | `ERR_VALIDATION_BLANK_NAME` | ERROR | Nombre de playlist vacío tras `trim` (`TRG-PLST-01`, `TRG-PLST-02`). | Bloquear la confirmación hasta que el nombre no esté vacío. `details = Field("name", "not_blank")`. |
-| `ERR_REORDER_MISMATCH` | ERROR | La lista de reordenamiento no corresponde al contenido actual (`TRG-PLST-05`, `TRG-QUEUE-03`). | Descartar el reordenamiento y re-sincronizar desde el estado actual de la playlist o de la cola. En la cola, sin aviso. |
+| `ERR_REORDER_MISMATCH` | ERROR | La lista de reordenamiento no corresponde al contenido actual (`TRG-PLST-05`, `TRG-QUEUE-03`). | Descartar el reordenamiento y re-sincronizar desde el estado actual de la playlist o de la cola. Sin aviso, en los dos casos. |
 | `ERR_CONFIRMATION_REQUIRED` | ERROR | Se invocó eliminación física con `confirmed=false` (`TRG-FILE-01`). Guardia de **Invariante 5**. | Mostrar diálogo de confirmación explícita antes de reintentar; jamás autoconfirmar. |
 
 **Categoría C — Sistema de Archivos e I/O Local** *(Invariante 2, [Restricción 2/3])*
@@ -1026,7 +1029,7 @@ enum class IoCauseCode { NOT_FOUND, ACCESS_DENIED, WRITE_FAILED, DECODE_FAILED, 
 | `ERR_STORAGE_FULL` | ERROR | No hay espacio para las copias que protegen el archivo (`TRG-META-01`). | Informar; nada cambió. |
 | `ERR_TRACK_IN_USE` | WARNING | Se editan las etiquetas de la pista actual del reproductor (`TRG-META-01`). | Pedir que se cambie de pista o se detenga la reproducción. |
 | `ERR_SCAN_IN_PROGRESS` | WARNING | Se guarda una edición durante un escaneo (`TRG-META-01`). | Pedir que se espere a que termine. |
-| `ERR_STORAGE_IO` | ERROR | Fallo genérico de I/O local no clasificado (lectura SAF, transacción Room). | Reintentar una vez, salvo durante la reproducción (`TRG-ENV-04`) y al crear, renombrar o poblar una playlist, o quitarle una pista (`TRG-PLST-01` a `TRG-PLST-04`), donde se informa al primer fallo; si persiste, informar sin bloquear el resto de la app. `details = Io(UNKNOWN_LOCAL)`. |
+| `ERR_STORAGE_IO` | ERROR | Fallo genérico de I/O local no clasificado (lectura SAF, transacción Room). | Reintentar una vez, salvo durante la reproducción (`TRG-ENV-04`) y al crear, renombrar, poblar o reordenar una playlist, o quitarle una pista (`TRG-PLST-01` a `TRG-PLST-05`), donde se informa al primer fallo; si persiste, informar sin bloquear el resto de la app. `details = Io(UNKNOWN_LOCAL)`. |
 
 **Categoría D — Reproducción** *(Invariante 6 / [RF-07], [RF-08], [RF-09] — mayormente absorbidos por P2)*
 

@@ -46,9 +46,5 @@
     <string name="queue_current">Pista actual</string>
     <string name="queue_unplayable">No reproducible</string>
     <string name="queue_remove">Quitar de la cola %1$s</string>
-    <string name="queue_glyph_move" translatable="false">≡</string>
-    <string name="queue_move_up">Subir</string>
-    <string name="queue_move_down">Bajar</string>
-    <string name="queue_moved">Movida al lugar %1$d de %2$d</string>
     <string name="queue_removed">Quitada de la cola</string>
 </resources>

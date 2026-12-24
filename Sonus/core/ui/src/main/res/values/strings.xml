@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="drag_glyph_move" translatable="false">≡</string>
+    <string name="drag_move_up">Subir</string>
+    <string name="drag_move_down">Bajar</string>
+    <string name="drag_moved">Movida al lugar %1$d de %2$d</string>
+</resources>

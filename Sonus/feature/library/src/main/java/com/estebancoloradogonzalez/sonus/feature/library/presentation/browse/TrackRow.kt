@@ -17,14 +17,19 @@ import com.estebancoloradogonzalez.sonus.feature.library.R
 
 /**
  * A track in the list of [node]. It is played from there when that is an album or a playlist (US-013 Scenario 1, US-034
- * Scenario 10), unless it is marked as not playable.
+ * Scenario 10), unless it is marked as not playable. While it [isBlocked], its controls do not answer, but look the
+ * same. [dragHandle] moves it within the list (US-036).
  */
 @Composable
+@Suppress("LongParameterList") // The track, what can be done with it, and its place in a list that is reordered.
 internal fun TrackRow(
     track: TrackView,
     node: LibraryNode,
     onCommand: (LibraryCommand) -> Unit,
     actions: TrackActions,
+    modifier: Modifier = Modifier,
+    isBlocked: Boolean = false,
+    dragHandle: (@Composable () -> Unit)? = null,
 ) {
     val title = track.title.orLabel(R.string.library_no_title)
     val source = node.playbackSource
@@ -32,12 +37,13 @@ internal fun TrackRow(
     ListItem(
         modifier =
             if (source != null && track.availability == TrackAvailability.AVAILABLE) {
-                Modifier
+                modifier
                     .fillMaxWidth()
-                    .clickable { onCommand(LibraryCommand.PlayTrack(track.id, source)) }
+                    .clickable { if (!isBlocked) onCommand(LibraryCommand.PlayTrack(track.id, source)) }
             } else {
-                Modifier.fillMaxWidth()
+                modifier.fillMaxWidth()
             },
+        leadingContent = dragHandle,
         headlineContent = { Text(text = title) },
         supportingContent = {
             Text(
@@ -56,7 +62,7 @@ internal fun TrackRow(
                     )
                 }
                 if (options.isNotEmpty()) {
-                    TrackOptionsMenu(title, options)
+                    TrackOptionsMenu(title, options, isBlocked)
                 }
             }
         },

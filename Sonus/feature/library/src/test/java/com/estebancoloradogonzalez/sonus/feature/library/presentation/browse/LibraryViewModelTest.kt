@@ -599,7 +599,7 @@ class LibraryViewModelTest {
 
             // Assert
             assertThat(vm.uiState.value.content)
-                .isEqualTo(LibraryContent.PlaylistTracks(50, emptyList(), isPlaylistEmpty = false))
+                .isEqualTo(foundInPlaylist())
         }
 
     @Test
@@ -698,9 +698,75 @@ class LibraryViewModelTest {
             // Assert
             assertThat(listOf(withOne, withNone).map { it.textFilter }.distinct()).containsExactly("zeta")
             assertThat(withOne.content)
-                .isEqualTo(LibraryContent.PlaylistTracks(50, listOf(other), isPlaylistEmpty = false))
+                .isEqualTo(foundInPlaylist(other))
             assertThat(withNone.content)
-                .isEqualTo(LibraryContent.PlaylistTracks(50, emptyList(), isPlaylistEmpty = false))
+                .isEqualTo(foundInPlaylist())
             assertThat(withNone.shuffleSource).isEqualTo(PlaybackSource.PlaylistRef(50))
+        }
+
+    /** What a search finds in the playlist, which has tracks. */
+    private fun foundInPlaylist(vararg tracks: TrackView) =
+        LibraryContent.PlaylistTracks(50, tracks.toList(), isPlaylistEmpty = false, isSearchResult = true)
+
+    @Test
+    fun `lets reorder the playlist only when all of its tracks are seen`() =
+        runTest {
+            // Arrange (US-036 QA-05)
+            val other = track.copy(id = 41)
+            val vm = viewModel()
+            every { browseCatalog(BrowseQuery(playlistId = 50)) } returns flowOf(listOf(track, other))
+            every { browseCatalog(BrowseQuery(playlistId = 50, textFilter = "zeta")) } returns
+                flowOf(listOf(track, other))
+            keepSubscribed(vm)
+            vm.onCommand(LibraryCommand.SelectDimension(BrowseDimension.PLAYLISTS))
+            vm.onCommand(LibraryCommand.OpenPlaylist(playlist))
+
+            // Act
+            val opened = vm.uiState.value
+            vm.onCommand(LibraryCommand.SetTextFilter("zeta"))
+            val typed = vm.uiState.value
+            advanceUntilIdle()
+            val found = vm.uiState.value
+            vm.onCommand(LibraryCommand.ClearTextFilter)
+            advanceUntilIdle()
+            val cleared = vm.uiState.value
+
+            // Assert
+            assertThat(listOf(opened, typed, found, cleared).map { it.reorderablePlaylist != null })
+                .containsExactly(true, false, false, true)
+                .inOrder()
+        }
+
+    @Test
+    fun `does not let reorder when the list of a cleared search is still shown`() {
+        // Arrange (US-036 QA-05)
+        val opened = listOf(LibraryNode.Root(BrowseDimension.PLAYLISTS), LibraryNode.PlaylistTracks(50, "Soledad"))
+        val state = LibraryUiState(opened, foundInPlaylist(track, track.copy(id = 41)), isLoading = false)
+
+        // Act
+        val reorderable = state.reorderablePlaylist
+
+        // Assert
+        assertThat(reorderable).isNull()
+    }
+
+    @Test
+    fun `does not let reorder when there is a single track or the list is not the one of a playlist`() =
+        runTest {
+            // Arrange (US-036 QA-05)
+            val vm = viewModel()
+            keepSubscribed(vm)
+            val states = mutableListOf<LibraryUiState>()
+
+            // Act
+            listOf(BrowseDimension.MUSIC, BrowseDimension.PODCASTS, BrowseDimension.PLAYLISTS).forEach {
+                vm.onCommand(LibraryCommand.SelectDimension(it))
+                states += vm.uiState.value
+            }
+            vm.onCommand(LibraryCommand.OpenPlaylist(playlist))
+            states += vm.uiState.value
+
+            // Assert
+            assertThat(states.mapNotNull { it.reorderablePlaylist }).isEmpty()
         }
 }

@@ -4,7 +4,7 @@
 
 Este documento establece las reglas obligatorias y las prácticas recomendadas para la escritura de código fuente en el proyecto. Su propósito es garantizar la legibilidad, la mantenibilidad y la uniformidad del código, mitigando la entropía técnica generada por los diferentes estilos de programación de los miembros del equipo. Este manual debe ser la principal referencia durante las revisiones de código (*Code Reviews*).
 
-El proyecto es una aplicación **Android nativa en Kotlin**, 100% local (sin acceso a red), con **Arquitectura Limpia** en tres capas (presentación → dominio ← datos), patrón **Model–ViewModel–View** y enfoque **Single-Activity**. Sus módulos Gradle son `:core:domain`, `:core:data`, `:feature:library`, `:feature:player`, `:feature:playlists`, `:feature:settings`, `:service:playback`, `:service:indexer` y `:app`. Todos los ejemplos de este documento usan nombres reales del proyecto.
+El proyecto es una aplicación **Android nativa en Kotlin**, 100% local (sin acceso a red), con **Arquitectura Limpia** en tres capas (presentación → dominio ← datos), patrón **Model–ViewModel–View** y enfoque **Single-Activity**. Sus módulos Gradle son `:core:domain`, `:core:data`, `:core:ui`, `:feature:library`, `:feature:player`, `:feature:playlists`, `:feature:settings`, `:service:playback`, `:service:indexer` y `:app`. Todos los ejemplos de este documento usan nombres reales del proyecto.
 
 ## 2. Estándares Obligatorios de Nomenclatura (Naming Conventions)
 
@@ -102,6 +102,7 @@ Kotlin **no usa prefijos** (nada de `I` para interfaces ni notación húngara); 
   :core:domain     → com.ceiba.sonus.core.domain / { model, port, usecase, command, error }
   :core:data       → com.ceiba.sonus.core.data   / { local.room (dao, entity, converter),
                                                      local.saf, id3, media3, repository, mapper }
+  :core:ui         → com.ceiba.sonus.core.ui     / un paquete por pieza compartida (drag)
   :feature:library → com.ceiba.sonus.feature.library / { presentation (viewmodel, screen, component), di }
                      (idéntico patrón para :feature:player, :feature:playlists, :feature:settings)
   :service:playback→ com.ceiba.sonus.service.playback
@@ -215,14 +216,15 @@ Cada módulo Gradle tiene una lista cerrada de lo que **le está prohibido impor
 |---|---|---|
 | `:core:domain` (Dominio, Kotlin puro) | Solo Kotlin estándar, `kotlinx.coroutines`/`Flow`, `javax.inject` | `android.*`, `androidx.*`, `androidx.room.*`, `androidx.media3.*`, SAF/`DocumentFile`, Hilt-Android, Coil, WorkManager, y **cualquier** clase de `:core:data` o `:feature:*` |
 | `:core:data` (Datos) | `:core:domain` + *frameworks* de infraestructura (Room, SAF, Media3, ID3) | Cualquier `:feature:*`; cualquier símbolo de Presentación (Compose, `ViewModel`) |
-| `:feature:*` (Presentación) | `:core:domain`, `androidx.compose`, `androidx.lifecycle`, Hilt | `:core:data` (repos, DAOs, `@Entity`, DataSources); **otro `:feature:*`**; `androidx.room.*`, `androidx.media3.*`, SAF |
+| `:core:ui` (Piezas de Compose compartidas) | Solo `androidx.compose` | `:core:domain`, `:core:data`, `:feature:*`, `:service:*`; `ViewModel`, Hilt, `androidx.room.*`, `androidx.media3.*` |
+| `:feature:*` (Presentación) | `:core:domain`, `:core:ui`, `androidx.compose`, `androidx.lifecycle`, Hilt | `:core:data` (repos, DAOs, `@Entity`, DataSources); **otro `:feature:*`**; `androidx.room.*`, `androidx.media3.*`, SAF |
 | `:service:playback` / `:service:indexer` (Hosts de infraestructura) | `:core:domain` + `:core:data` | Cualquier `:feature:*` (la UI nunca es dependencia de un servicio) |
 | `:app` | Todos (ensambla el grafo Hilt) | — (único módulo que conoce todo; no contiene lógica de negocio) |
 
 * **El `ViewModel` nunca importa un repositorio, DAO o *DataSource*:** solo consume **casos de uso** del dominio, inyectados por Hilt. Importar `CatalogRepositoryImpl` o `TrackDao` desde presentación es una violación de arquitectura.
 * **La capa de Datos depende del Dominio, no al revés (inversión de dependencias):** los puertos (`CatalogRepository`, `MetadataEditor`, `FileSystemGateway`, …) se **definen** en `:core:domain` y se **implementan** en `:core:data` con el sufijo `Impl`. El cableado lo resuelve Hilt en `:app`.
 * **Presentación solo conoce los canales de comando y estado:** la sesión de medios, el foco de audio, SAF y la decodificación son operados por `:service:*` y `:core:data`, nunca por una `@Composable` o un `ViewModel`.
-* **Sin dependencias entre *features*:** la navegación entre pantallas se resuelve en `:app` (`SonusNavHost`); `:feature:library` no importa `:feature:player`.
+* **Sin dependencias entre *features*:** la navegación entre pantallas se resuelve en `:app` (`SonusNavHost`); `:feature:library` no importa `:feature:player`. Lo que necesitan dos *features* para dibujar va en `:core:ui`.
 * **Aislamiento de red:** está **prohibido** importar cualquier cliente de red (`java.net`, `okhttp`, `retrofit`), SDK de telemetría (Crashlytics, Sentry, Analytics) o declarar `android.permission.INTERNET`.
 
 ### 4.2. Manejo de Estados y Mutabilidad

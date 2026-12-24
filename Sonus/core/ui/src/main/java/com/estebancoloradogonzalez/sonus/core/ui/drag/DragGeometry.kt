@@ -1,4 +1,4 @@
-package com.estebancoloradogonzalez.sonus.feature.player.presentation
+package com.estebancoloradogonzalez.sonus.core.ui.drag
 
 /**
  * Place of the list where the row [dragged], laid out at its current index, would be left: it takes the one of the

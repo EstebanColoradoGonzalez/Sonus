@@ -4,11 +4,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.estebancoloradogonzalez.sonus.core.domain.command.PlayerCommand
 import com.estebancoloradogonzalez.sonus.core.domain.model.NowPlayingState
+import com.estebancoloradogonzalez.sonus.core.domain.model.QueueTrackView
 import com.estebancoloradogonzalez.sonus.core.domain.result.OperationResult
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.ObserveNowPlayingUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.ObserveQueueUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.RemoveFromQueueUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.ReorderQueueUseCase
+import com.estebancoloradogonzalez.sonus.core.ui.drag.DragActions
+import com.estebancoloradogonzalez.sonus.core.ui.drag.ListDrag
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -43,9 +46,9 @@ class QueueViewModel
         observeNowPlaying: ObserveNowPlayingUseCase,
         private val removeFromQueue: RemoveFromQueueUseCase,
         private val reorderQueue: ReorderQueueUseCase,
-    ) : ViewModel() {
+    ) : ViewModel(), DragActions {
         /** The move in progress, from picking the track up until its new place is saved. */
-        private val drag = MutableStateFlow<QueueDrag?>(null)
+        private val drag = MutableStateFlow<ListDrag?>(null)
 
         val uiState: StateFlow<QueueUiState> =
             combine(
@@ -55,7 +58,7 @@ class QueueViewModel
                 drag,
             ) { tracks, session, move ->
                 val hasSession = session.isLoaded
-                val validMove = move?.takeIf { hasSession && it.startsFrom(tracks) }
+                val validMove = move?.takeIf { hasSession && it.initialIds == tracks.map(QueueTrackView::queueItemId) }
                 if (validMove == null) {
                     // The queue is another one: what was being moved no longer applies (US-022 Scenario 11).
                     drag.compareAndSet(move, null)
@@ -64,9 +67,9 @@ class QueueViewModel
                     session.isRestoring -> QueueUiState()
                     hasSession ->
                         QueueUiState(
-                            tracks = validMove?.arrange(tracks) ?: tracks,
+                            tracks = validMove?.arrange(tracks, QueueTrackView::queueItemId) ?: tracks,
                             currentQueueItemId = session.currentQueueItemId,
-                            draggedQueueItemId = validMove?.takeIf { !it.isDropped }?.queueItemId,
+                            draggedQueueItemId = validMove?.takeIf { !it.isDropped }?.itemId,
                         )
                     else -> QueueUiState(emptyList())
                 }
@@ -102,20 +105,20 @@ class QueueViewModel
             }
         }
 
-        /** Picks up the track at [queueItemId]; ignored while another move is in progress (US-022 RN-10). */
-        fun onDragStart(queueItemId: Long) {
-            moveOf(queueItemId)?.let { drag.compareAndSet(null, it) }
+        /** Picks up the track at [itemId]; ignored while another move is in progress (US-022 RN-10). */
+        override fun onDragStart(itemId: Long) {
+            moveOf(itemId)?.let { drag.compareAndSet(null, it) }
         }
 
         /** The dragged track is over [place] of the list. Nothing changes in the queue yet (US-022 RN-09). */
-        fun onDragMove(place: Int) {
+        override fun onDragMove(place: Int) {
             drag.update { move ->
-                if (move == null || move.isDropped) move else move.copy(place = place.coerceIn(move.initialIds.indices))
+                if (move == null || move.isDropped) move else move.movedTo(place)
             }
         }
 
         /** Leaves the dragged track where it is now; nothing is requested when it is where it started. */
-        fun onDrop() {
+        override fun onDrop() {
             val move = drag.value?.takeIf { !it.isDropped } ?: return
             if (move.orderedIds == move.initialIds) {
                 drag.value = null
@@ -126,18 +129,18 @@ class QueueViewModel
         }
 
         /** The drag was interrupted: the track goes back to its place. */
-        fun onDragCancel() {
+        override fun onDragCancel() {
             drag.update { move -> move?.takeIf { it.isDropped } }
         }
 
-        /** Moves the track at [queueItemId] by [step] places without dragging it, and tells its new place. */
-        fun onMove(
-            queueItemId: Long,
+        /** Moves the track at [itemId] by [step] places without dragging it, and tells its new place. */
+        override fun onMove(
+            itemId: Long,
             step: Int,
         ) {
             viewModelScope.launch {
                 moveLock.withLock {
-                    val start = moveOf(queueItemId) ?: return@withLock
+                    val start = moveOf(itemId) ?: return@withLock
                     val move = start.copy(place = start.place + step, isDropped = true)
                     if (move.place in move.initialIds.indices && drag.compareAndSet(null, move) && save(move)) {
                         _events.send(QueueUiEvent.TrackMoved(move.place + 1, move.initialIds.size))
@@ -146,20 +149,18 @@ class QueueViewModel
             }
         }
 
-        /** The track at [queueItemId] just picked up from the list, or `null` when it is not in it. */
-        private fun moveOf(queueItemId: Long): QueueDrag? {
-            val ids = uiState.value.tracks.orEmpty().map { it.queueItemId }
-            return ids.indexOf(queueItemId).takeIf { it >= 0 }?.let { QueueDrag(queueItemId, ids, it) }
-        }
+        /** The track at [itemId] just picked up from the list, or `null` when it is not in it. */
+        private fun moveOf(itemId: Long): ListDrag? =
+            ListDrag.of(itemId, uiState.value.tracks.orEmpty().map { it.queueItemId })
 
         /**
          * Requests [move], showing its result until the saved queue arrives, so the track does not go back for a
          * moment. Returns whether it was applied: if the queue had changed, the list just shows the current one.
          */
-        private suspend fun save(move: QueueDrag): Boolean {
+        private suspend fun save(move: ListDrag): Boolean {
             val dropped = move.copy(isDropped = true)
             val isApplied =
-                when (reorderQueue(PlayerCommand.ReorderQueue(move.orderedIds, move.queueItemId))) {
+                when (reorderQueue(PlayerCommand.ReorderQueue(move.orderedIds, move.itemId))) {
                     is OperationResult.Success -> true
                     is OperationResult.Failure -> false
                 }

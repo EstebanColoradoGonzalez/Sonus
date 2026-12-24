@@ -31,4 +31,14 @@ sealed interface PlaylistCommand {
         val playlistId: PlaylistId,
         val trackId: TrackId,
     ) : PlaylistCommand
+
+    /**
+     * Moves [movedTrackId] within a playlist (`TRG-PLST-05`, US-036). [orderedTrackIds] is every track that is seen in
+     * it, with that one in its new place.
+     */
+    data class Reorder(
+        val playlistId: PlaylistId,
+        val orderedTrackIds: List<TrackId>,
+        val movedTrackId: TrackId,
+    ) : PlaylistCommand
 }

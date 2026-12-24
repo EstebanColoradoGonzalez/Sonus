@@ -1,4 +1,4 @@
-package com.estebancoloradogonzalez.sonus.feature.player.presentation
+package com.estebancoloradogonzalez.sonus.core.ui.drag
 
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
@@ -14,40 +14,43 @@ import androidx.compose.ui.layout.LocalPinnableContainer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
-import com.estebancoloradogonzalez.sonus.core.domain.model.QueueTrackView
 
 private const val NANOS_PER_SECOND = 1_000_000_000f
 
-/** Distance per second at which the list scrolls at most while a track is held at its edge. */
+/** Distance per second at which the list scrolls at most while an item is held at its edge. */
 private val MAX_SCROLL_SPEED = 1_500.dp
 private val DRAGGED_ELEVATION = 8.dp
 
-/** Rows have keys, and with them the list would follow its first row when the order of [tracks] changes. */
+/**
+ * Rows have keys, and with them the list would follow its first row when the order of [ids] changes. With
+ * [onlyWhenReordered] it still follows it when an item enters or leaves.
+ */
 @Composable
-internal fun KeepScroll(
+fun KeepScroll(
     listState: LazyListState,
-    tracks: List<QueueTrackView>,
+    ids: List<Long>,
+    onlyWhenReordered: Boolean = false,
 ) {
-    val ids = remember(tracks) { tracks.map { it.queueItemId } }
     val laidOutIds = remember { mutableStateOf(ids) }
     SideEffect {
-        if (laidOutIds.value != ids) {
-            laidOutIds.value = ids
+        val previousIds = laidOutIds.value
+        laidOutIds.value = ids
+        if (previousIds != ids && (!onlyWhenReordered || previousIds.toSet() == ids.toSet())) {
             listState.requestScrollToItem(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
         }
     }
 }
 
-/** While a track is dragged, scrolls the list if it is held at one of the edges. */
+/** While an item is dragged, scrolls the list if it is held at one of the edges. */
 @Composable
-internal fun ScrollAtEdges(
-    dragState: QueueDragState,
-    draggedQueueItemId: Long?,
+fun ScrollAtEdges(
+    dragState: ListDragState,
+    draggedItemId: Long?,
     onDragMove: (Int) -> Unit,
 ) {
     val maxSpeedPx = with(LocalDensity.current) { MAX_SCROLL_SPEED.toPx() }
-    LaunchedEffect(dragState, draggedQueueItemId, maxSpeedPx) {
-        if (draggedQueueItemId == null) {
+    LaunchedEffect(dragState, draggedItemId, maxSpeedPx) {
+        if (draggedItemId == null) {
             return@LaunchedEffect
         }
         var lastFrameNanos = withFrameNanos { it }
@@ -64,7 +67,7 @@ internal fun ScrollAtEdges(
 
 /** Keeps the row that calls it, and so its gesture, even if the list scrolls past it. */
 @Composable
-internal fun KeepComposed() {
+fun KeepComposed() {
     val container = LocalPinnableContainer.current
     DisposableEffect(container) {
         val handle = container?.pin()
@@ -73,9 +76,9 @@ internal fun KeepComposed() {
 }
 
 /** Draws the row under the finger, raised over the others, when it [isDragged]. */
-internal fun Modifier.dragged(
+fun Modifier.dragged(
     isDragged: Boolean,
-    dragState: QueueDragState,
+    dragState: ListDragState,
 ): Modifier =
     if (isDragged) {
         zIndex(1f).graphicsLayer {

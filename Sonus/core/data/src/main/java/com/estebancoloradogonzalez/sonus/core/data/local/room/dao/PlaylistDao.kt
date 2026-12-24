@@ -4,12 +4,14 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Update
 import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.Playlist
 import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.PlaylistTrackCrossRef
 import com.estebancoloradogonzalez.sonus.core.domain.model.PlaylistView
 import kotlinx.coroutines.flow.Flow
 
 /** Room DAO for the `playlist` and `playlist_track` tables (blueprint §3, C-03). */
+@Suppress("TooManyFunctions") // Every write of the playlists and the queries they are made of.
 @Dao
 interface PlaylistDao {
     /**
@@ -54,6 +56,24 @@ interface PlaylistDao {
         playlistId: Long,
         trackId: Long,
     ): Int
+
+    /** All of them in order, also the `MISSING` ones, which are not seen (US-036 RN-07). */
+    @Query("SELECT * FROM playlist_track WHERE playlistId = :playlistId ORDER BY position")
+    suspend fun getTracks(playlistId: Long): List<PlaylistTrackCrossRef>
+
+    @Query(
+        "SELECT pt.trackId FROM playlist_track pt " +
+            "JOIN track t ON t.id = pt.trackId " +
+            "WHERE pt.playlistId = :playlistId AND t.availability = 'MISSING'",
+    )
+    suspend fun getMissingTrackIds(playlistId: Long): List<Long>
+
+    /** Moves every track to a negative position, which none keeps outside a transaction: they are unique. */
+    @Query("UPDATE playlist_track SET position = -1 - position WHERE playlistId = :playlistId")
+    suspend fun releasePositions(playlistId: Long)
+
+    @Update
+    suspend fun updateTracks(places: List<PlaylistTrackCrossRef>)
 
     @Query("UPDATE playlist SET updatedAtMs = :updatedAtMs WHERE id = :id")
     suspend fun updateDate(

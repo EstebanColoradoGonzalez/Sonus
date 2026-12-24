@@ -40,6 +40,7 @@ import com.estebancoloradogonzalez.sonus.feature.library.presentation.playlist.P
 import com.estebancoloradogonzalez.sonus.feature.library.presentation.playlist.RemoveFromPlaylistViewModel
 import com.estebancoloradogonzalez.sonus.feature.library.presentation.playlist.RenamePlaylistCommand
 import com.estebancoloradogonzalez.sonus.feature.library.presentation.playlist.RenamePlaylistViewModel
+import com.estebancoloradogonzalez.sonus.feature.library.presentation.playlist.ReorderPlaylistViewModel
 
 /**
  * Library navigation screen (US-010, `TRG-NAV-01`). Presents the taxonomic dimensions as tabs
@@ -50,7 +51,7 @@ import com.estebancoloradogonzalez.sonus.feature.library.presentation.playlist.R
  * surfaces a non-blocking snackbar (Scenario 9). An album can also be played shuffled (US-019). Adding a
  * track to the queue stays here and shows a notice, which replaces the previous one (US-020). The playlists
  * have their own tab, where they are created (US-032), renamed (US-033) and opened, and any track can be added to
- * them (US-034) and taken out of them (US-035). The system
+ * them (US-034), taken out of them (US-035) and moved within them (US-036). The system
  * back button navigates up the hierarchy before leaving. The list rows and their label helpers live in
  * `LibraryRows.kt`.
  */
@@ -66,6 +67,7 @@ fun LibraryScreen(
     val renamePlaylistViewModel: RenamePlaylistViewModel = hiltViewModel()
     val addToPlaylistViewModel: AddToPlaylistViewModel = hiltViewModel()
     val removeFromPlaylistViewModel: RemoveFromPlaylistViewModel = hiltViewModel()
+    val reorderPlaylistViewModel: ReorderPlaylistViewModel = hiltViewModel()
     val uiState by viewModel.uiState.collectAsState()
     var savedPlaylist by rememberSaveable(stateSaver = PLAYLIST_SAVER) { mutableStateOf(null) }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -76,6 +78,7 @@ fun LibraryScreen(
             renamePlaylistViewModel,
             addToPlaylistViewModel,
             removeFromPlaylistViewModel,
+            reorderPlaylistViewModel,
         )
 
     LibraryEventsEffect(events, snackbarHostState, onNavigateToPlayer, onPlaylistSaved = { savedPlaylist = it })
@@ -96,6 +99,7 @@ fun LibraryScreen(
                 onEdit = onEditTrack,
                 onRemoveFromPlaylist = removeFromPlaylistViewModel::onRemove,
             ),
+        reorder = rememberPlaylistReorder(reorderPlaylistViewModel, uiState.reorderablePlaylist),
         onNewPlaylist = { createPlaylistViewModel.onCommand(CreatePlaylistCommand.Open()) },
         playlistList = { content ->
             PlaylistList(
@@ -120,6 +124,7 @@ private fun LibraryScaffold(
     onCommand: (LibraryCommand) -> Unit,
     onNavigateToSourceFolders: () -> Unit,
     trackActions: TrackActions,
+    reorder: PlaylistReorder,
     onNewPlaylist: () -> Unit,
     playlistList: @Composable (LibraryContent.Playlists) -> Unit,
     modifier: Modifier = Modifier,
@@ -171,7 +176,7 @@ private fun LibraryScaffold(
                     Text(text = stringResource(R.string.library_new_playlist))
                 }
             }
-            LibraryBody(uiState, onCommand, trackActions, playlistList)
+            LibraryBody(uiState, onCommand, trackActions, reorder, playlistList)
         }
     }
 }
@@ -221,6 +226,7 @@ private fun LibraryBody(
     uiState: LibraryUiState,
     onCommand: (LibraryCommand) -> Unit,
     trackActions: TrackActions,
+    reorder: PlaylistReorder,
     playlistList: @Composable (LibraryContent.Playlists) -> Unit,
 ) {
     val content = uiState.content
@@ -228,6 +234,8 @@ private fun LibraryBody(
         uiState.isLoading || uiState.isContentPending -> LoadingBody()
         content.isEmpty -> EmptyBody(uiState = uiState)
         content is LibraryContent.Playlists -> playlistList(content)
+        content is LibraryContent.PlaylistTracks ->
+            PlaylistTrackList(content, uiState.currentNode, reorder, onCommand, trackActions)
         else ->
             ContentList(
                 content = content,

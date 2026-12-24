@@ -13,8 +13,8 @@ import kotlinx.coroutines.flow.update
 
 /**
  * In-memory [PlaylistRepository]. [result] is what creating a playlist returns, and [renameResult] what renaming it
- * does, [addResult] what adding tracks does and [removeResult] what removing one does; [created], [renamed], [added]
- * and [removed] are what was asked for.
+ * does, [addResult] what adding tracks does, [removeResult] what removing one does and [reorderResult] what moving one
+ * does; [created], [renamed], [added], [removed] and [reordered] are what was asked for.
  */
 class FakePlaylistRepository(
     playlists: List<PlaylistView> = emptyList(),
@@ -22,6 +22,7 @@ class FakePlaylistRepository(
     private val renameResult: OperationResult<Unit> = OperationResult.Success(Unit),
     private val addResult: OperationResult<Int> = OperationResult.Success(1),
     private val removeResult: OperationResult<Boolean> = OperationResult.Success(true),
+    private val reorderResult: OperationResult<Unit> = OperationResult.Success(Unit),
 ) : PlaylistRepository {
     private val stored = MutableStateFlow(playlists)
 
@@ -49,6 +50,11 @@ class FakePlaylistRepository(
 
     /** What was removed from each playlist, and when. */
     val removed: List<Pair<PlaylistCommand.RemoveTrack, Long>> = _removed
+
+    private val _reordered = mutableListOf<Pair<PlaylistCommand.Reorder, Long>>()
+
+    /** What was moved within each playlist, and when. */
+    val reordered: List<Pair<PlaylistCommand.Reorder, Long>> = _reordered
 
     /** Configurable count of playlists per folder id, consumed by [countWithTracksUnder]. */
     val playlistsUnder = mutableMapOf<FolderId, Int>()
@@ -100,6 +106,16 @@ class FakePlaylistRepository(
     ): OperationResult<Boolean> {
         _removed += PlaylistCommand.RemoveTrack(playlistId, trackId) to updatedAtMs
         return removeResult
+    }
+
+    override suspend fun reorder(
+        playlistId: PlaylistId,
+        orderedTrackIds: List<TrackId>,
+        movedTrackId: TrackId,
+        updatedAtMs: Long,
+    ): OperationResult<Unit> {
+        _reordered += PlaylistCommand.Reorder(playlistId, orderedTrackIds, movedTrackId) to updatedAtMs
+        return reorderResult
     }
 
     override suspend fun countWithTracksUnder(folderId: FolderId): Int = playlistsUnder[folderId] ?: 0

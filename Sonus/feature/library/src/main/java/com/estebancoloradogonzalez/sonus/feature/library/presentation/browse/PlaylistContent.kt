@@ -20,7 +20,12 @@ internal fun BrowseCatalogUseCase.playlistContent(
         all.map { LibraryContent.PlaylistTracks(node.playlistId, it, isPlaylistEmpty = it.isEmpty()) }
     } else {
         combine(this(node.toBrowseQuery(filter, sort)), all) { found, tracks ->
-            LibraryContent.PlaylistTracks(node.playlistId, found, isPlaylistEmpty = tracks.isEmpty())
+            LibraryContent.PlaylistTracks(
+                node.playlistId,
+                found,
+                isPlaylistEmpty = tracks.isEmpty(),
+                isSearchResult = true,
+            )
         }
     }
 }

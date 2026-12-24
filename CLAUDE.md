@@ -24,6 +24,7 @@ El proyecto Android está en `Sonus/`, dentro de la raíz del repositorio:
 | `:app` | Navegación, inyección de dependencias y pruebas de arquitectura |
 | `:core:domain` | Reglas, casos de uso y puertos. Sin Android |
 | `:core:data` | Room, acceso a archivos y metadatos |
+| `:core:ui` | Piezas de Compose que comparten varias pantallas. Solo depende de Compose |
 | `:feature:library`, `:feature:player`, `:feature:settings` | Pantallas. Un `:feature` no puede usar otro ni `:core:data` |
 | `:service:playback` | Motor de reproducción (Media3) |
 | `:service:indexer` | Escaneo de la biblioteca |

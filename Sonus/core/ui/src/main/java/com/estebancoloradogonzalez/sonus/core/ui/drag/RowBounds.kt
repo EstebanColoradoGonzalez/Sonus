@@ -1,4 +1,4 @@
-package com.estebancoloradogonzalez.sonus.feature.player.presentation
+package com.estebancoloradogonzalez.sonus.core.ui.drag
 
 /** A row of the list as it is laid out, in pixels from the top of the viewport. */
 internal data class RowBounds(

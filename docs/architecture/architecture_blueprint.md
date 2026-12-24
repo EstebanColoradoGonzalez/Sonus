@@ -156,7 +156,7 @@ graph TB
 
 > **Regla de dependencia (Arquitectura Limpia).** Las dependencias apuntan hacia adentro: `Presentación → Dominio ← Datos`. El **Dominio** es Kotlin puro (sin Android): define modelos, contratos de comando (`sealed interface`), puertos (interfaces de repositorio) y casos de uso. La **capa de Datos** implementa los puertos e integra los frameworks (Room, SAF, Media3, ID3). La **capa de Presentación** (C-01) depende solo del dominio. Los contenedores C-02 y C-04 son hosts de infraestructura que ejecutan implementaciones de la capa de Datos, siempre a través de puertos. El cableado lo resuelve Hilt.
 >
-> **Módulos Gradle:** `:core:domain` (puro), `:core:data` (Room + SAF + ID3 + mappers), `:feature:library`, `:feature:player`, `:feature:playlists`, `:feature:settings`, `:service:playback` (C-02), `:service:indexer` (C-04), `:app` (Single-Activity + grafo Hilt).
+> **Módulos Gradle:** `:core:domain` (puro), `:core:data` (Room + SAF + ID3 + mappers), `:core:ui` (piezas de Compose que comparten varios `:feature`), `:feature:library`, `:feature:player`, `:feature:playlists`, `:feature:settings`, `:service:playback` (C-02), `:service:indexer` (C-04), `:app` (Single-Activity + grafo Hilt).
 
 **Diagrama de Componentes (C4 Nivel 3 — capas y dependencias):**
 
@@ -305,6 +305,7 @@ graph TB
     - `RenamePlaylistViewModel`: diálogo que renombra una playlist (US-033), junto al anterior. Los dos comparten `PlaylistNameDialog`.
     - `AddToPlaylistViewModel`: diálogo que añade una pista a una playlist (US-034). Para crear una con la pista, `CreatePlaylistViewModel` se abre encima.
     - `RemoveFromPlaylistViewModel`: quita una pista de la playlist abierta (US-035). No tiene diálogo ni estado, solo avisos.
+    - `ReorderPlaylistViewModel`: mueve las pistas de la playlist abierta (US-036). Guarda el movimiento en curso (`PlaylistDragState`), que la lista muestra hasta que llega lo guardado, y lo cancela si cambian las pistas.
     - `PlayerViewModel`: observa `NowPlayingState` y despacha comandos de transporte (mini-reproductor + pantalla completa) sobre `ObserveNowPlayingUseCase` + `PlaybackController`. Cada superficie tiene su instancia y ambas observan el mismo estado; `toMiniPlayerUiState` lo proyecta para la barra (US-023).
     - `MetadataEditorViewModel`, `SettingsViewModel`, `OnboardingViewModel`: uno por flujo funcional.
     - `UiState` (por pantalla) y `UiEvent`: `data class`/`sealed interface` inmutables; los eventos efímeros (errores, "pista omitida") viajan por `SharedFlow`/`Channel` para no re-emitirse en recomposición (contrato §1.2).
@@ -316,6 +317,7 @@ graph TB
     - `MainActivity`: única `Activity` anfitriona; host del `NavHost` y del `ThemePreference` efectivo.
     - `SonusNavHost` + `Screen` (rutas): biblioteca, reproducción completa, editor de metadatos, configuración, onboarding. La lista de playlists no tiene ruta propia: es una pestaña de la biblioteca (US-032).
     - `MiniPlayerBar` (persistente): visible siempre que hay sesión, también detenida o con la cola terminada, en la biblioteca y en "Carpetas fuente". No se muestra en la primera configuración, en la reproducción completa ni en "Cola", y se oculta con el teclado abierto. Vive en `:feature:player`; `:app` la coloca con `MiniPlayerScaffold` dentro de cada destino, y el aviso de escaneo la cubre (US-023).
+    - Arrastre de listas, en `:core:ui`: `ListDrag` (qué se mueve y a dónde), `ListDragState` (dónde está el dedo), `DragHandle` ("≡") y `moveActions` ("Subir" y "Bajar"). Lo usan la cola (US-022) y las playlists (US-036). El módulo solo depende de Compose, y cada `ViewModel` implementa `DragActions`.
     - `ArtworkImage` (Coil, caché solo en memoria, [F-5]).
 
 ### Contenedor: `C-02` (Servicio de Reproducción — Foreground Service)

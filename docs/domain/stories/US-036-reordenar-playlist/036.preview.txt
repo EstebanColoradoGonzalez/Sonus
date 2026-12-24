@@ -1,0 +1,64 @@
+PROTOTIPO: propuesta pendiente de validación con diseño
+
+HU #036: Reordenar las pistas de una playlist
+Plataforma: móvil
+
+1. PLAYLIST: control "≡" en cada fila
+
++------------------------------------------+
+|  ‹ Volver   Para correr                  |
+|  [ Reproducir en aleatorio ]             |
+|  ≡  Matador                         [ ⋮ ]|
+|     Los Fabulosos Cadillacs · Vasos V…   |
+|------------------------------------------|
+|  ≡  Lamento Boliviano               [ ⋮ ]|
+|     Enanitos Verdes · Big Bang           |
+|------------------------------------------|
+|  ≡  Demo ensayo     No reproducible [ ⋮ ]|
+|     Sin artista · Sin álbum              |
+|------------------------------------------|
+|  ≡  Persiana americana              [ ⋮ ]|
+|     Soda Stereo · Signos                 |
++------------------------------------------+
+
+  Lector de pantalla, en "Lamento Boliviano": acciones "Subir" y "Bajar"
+
+2. ARRASTRANDO "Persiana americana": sigue al dedo y las demás se apartan
+
+|  ≡  Matador                         [ ⋮ ]|
+|     Los Fabulosos Cadillacs · Vasos V…   |
+| +======================================+ |
+| | ≡  Persiana americana           [ ⋮ ]| |
+| |    Soda Stereo · Signos              | |
+| +======================================+ |
+|  ≡  Lamento Boliviano               [ ⋮ ]|
+|     Enanitos Verdes · Big Bang           |
+|------------------------------------------|
+|  ≡  Demo ensayo     No reproducible [ ⋮ ]|
+|     Sin artista · Sin álbum              |
+
+3. AL SOLTARLA: queda en su lugar nuevo, sin aviso
+
+|  ≡  Matador                         [ ⋮ ]|
+|  ≡  Persiana americana              [ ⋮ ]|
+|  ≡  Lamento Boliviano               [ ⋮ ]|
+|  ≡  Demo ensayo     No reproducible [ ⋮ ]|
+
+4. NO SE PUDO GUARDAR: la lista vuelve al orden anterior
+
+|  ≡  Matador                         [ ⋮ ]|
+|  ≡  Lamento Boliviano               [ ⋮ ]|
+|  ≡  Demo ensayo     No reproducible [ ⋮ ]|
+|  ≡  Persiana americana              [ ⋮ ]|
+|  +------------------------------------+  |
+|  | No se pudo cambiar el orden.       |  |
+|  | Inténtalo de nuevo                 |  |
+|  +------------------------------------+  |
+
+5. CON UNA BÚSQUEDA ACTIVA, O UNA SOLA PISTA: sin "≡"
+
+|  [ boliviano                   Borrar ]  |
+|  ‹ Volver   Para correr                  |
+|  [ Reproducir en aleatorio ]             |
+|  Lamento Boliviano                  [ ⋮ ]|
+|  Enanitos Verdes · Big Bang              |
