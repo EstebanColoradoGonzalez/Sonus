@@ -8,8 +8,10 @@ import com.estebancoloradogonzalez.sonus.core.domain.model.ResumeMarker
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackAvailability
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackView
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 
 /**
  * In-memory queue: position `i` holds the track `i + 1` in the queue item `100 + i`. The tracks added later are the
@@ -17,7 +19,7 @@ import kotlinx.coroutines.flow.flow
  */
 class FakeActivePlaybackDao(
     private val contentTypes: List<ContentType>,
-    private val unsupported: Set<Int> = emptySet(),
+    unsupported: Set<Int> = emptySet(),
     private val library: List<ContentType> = emptyList(),
 ) : ActivePlaybackDao {
     val size: Int = contentTypes.size
@@ -27,6 +29,13 @@ class FakeActivePlaybackDao(
 
     /** Tracks that were purged from the catalog, whatever their position. */
     var purgedTracks: Set<Long> = emptySet()
+
+    /** Positions that hold the same track as another one, as `position to the other`. */
+    var copies: Map<Int, Int> = emptyMap()
+
+    /** What the catalog says about each track that cannot be played. */
+    private val marks =
+        MutableStateFlow(unsupported.associate { trackId(it) to TrackAvailability.UNSUPPORTED })
 
     /** Items added to the queue. */
     var added: List<ActivePlaybackItem> = emptyList()
@@ -42,16 +51,25 @@ class FakeActivePlaybackDao(
     /** The engine only reads the queue in its original order. */
     override fun observeQueueTracks(): Flow<List<QueueTrackView>> = emptyFlow()
 
-    override fun observeActiveQueue(): Flow<List<ActivePlaybackItem>> = flow { emit(activeQueue()) }
+    override fun observeActiveQueue(): Flow<List<ActivePlaybackItem>> = marks.map { activeQueue() }
+
+    /** The catalog says from now on that [trackId] is [availability]. */
+    fun mark(
+        trackId: Long,
+        availability: TrackAvailability,
+    ) = marks.update { it + (trackId to availability) }
+
+    fun availabilityOf(trackId: Long): TrackAvailability = marks.value[trackId] ?: TrackAvailability.AVAILABLE
+
+    private fun trackAt(index: Int): Long = trackId(copies[index] ?: index)
 
     override suspend fun activeQueue(): List<ActivePlaybackItem> =
         contentTypes.indices.filter { it !in purged && queueItemId(it) !in removedItems }.map { index ->
             ActivePlaybackItem(
                 queueItemId = queueItemId(index),
-                trackId = trackId(index),
-                uri = "content://track/${trackId(index)}",
-                availability =
-                    if (index in unsupported) TrackAvailability.UNSUPPORTED else TrackAvailability.AVAILABLE,
+                trackId = trackAt(index),
+                uri = "content://track/${trackAt(index)}",
+                availability = availabilityOf(trackAt(index)),
             )
         } + added.filter { it.trackId !in purgedTracks && it.queueItemId !in removedItems }
 

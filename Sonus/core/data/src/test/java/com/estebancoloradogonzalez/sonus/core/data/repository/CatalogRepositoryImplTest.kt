@@ -164,7 +164,7 @@ class CatalogRepositoryImplTest {
     @Test
     fun `processes a file with no fingerprint when INCREMENTAL`() =
         runTest {
-            // Arrange (AC3) — 'c' is brand new: no fingerprint for its URI
+            // Arrange (AC3) — 'c' is brand new, or marked as not playable (US-029): no fingerprint for its URI
             val treeUri = "content://tree/music"
             val fileC = DiscoveredFile("content://doc/c", "audio/mpeg", 5L)
             val saf = FakeSafDataSource(mapOf(treeUri to listOf(fileC)))

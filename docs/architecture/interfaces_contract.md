@@ -125,6 +125,7 @@ data class RemoveSourceFolder(
 
 - **Tipo de Trigger (Entrada):** Comando C1 `LibraryCommand.Scan`. Disparadores: primera ejecución (onboarding), re-escaneo manual del Oyente, o cambio en el conjunto de carpetas fuente. Transición `IDLE → SCANNING` (§5.3 modelo de dominio).
 - **Descripción:** Recorre recursivamente las carpetas fuente vigentes vía SAF, extrae etiquetas ID3 ([RF-02]) y **sincroniza el Catálogo de forma determinista**: da de alta archivos nuevos, marca/purga los inexistentes (`MISSING`) y elimina sus referencias en playlists ([RF-03], Invariante 2). Campos ausentes → centinela id=1 / `NULL`, **nunca inferidos** (Invariante 4).
+- **Pistas marcadas (`UNSUPPORTED`/`MISSING`):** se revisan en todo escaneo, aunque su archivo no haya cambiado. Si el archivo se lee, la pista vuelve a `AVAILABLE` con sus metadatos actuales y conserva identidad, `contentType` y `dateAddedMs`. Si no se lee, queda `UNSUPPORTED` con los metadatos que tenía; esto vale también para una pista `AVAILABLE` cuyo archivo cambió. No cuenta como nueva en `ScanSummary`.
 
 **Payload / Parámetros (Input):**
 
@@ -709,7 +710,7 @@ sealed interface MediaButtonCommand {
 #### `TRG-ENV-04`: Fin o Fallo de Pista *(evento interno del motor)*
 
 - **Tipo de Trigger (Entrada):** Evento interno del Motor de Reproducción (callback del reproductor de medios): pista completada, error de decodificación o archivo ausente.
-- **Descripción:** Núcleo de la **Invariante 6** y [RF-09]. Ante fin normal avanza según `RepeatMode`; ante error marca el `Track` (`UNSUPPORTED`/`MISSING`) y **salta automáticamente a la siguiente pista `AVAILABLE`**, sin interrumpir la sesión. Si la pista falla **antes de empezar a sonar** tras un `Previous`, el salto continúa hacia atrás (`TRG-PLAY-04`); si ya estaba sonando, salta a la siguiente. Solo cae a `QUEUE_ENDED` si no queda ninguna pista válida. Todo cambio de pista, también el automático, actualiza `currentQueueItemId`.
+- **Descripción:** Núcleo de la **Invariante 6** y [RF-09]. Ante fin normal avanza según `RepeatMode`; ante error marca el `Track` según la causa y **salta automáticamente a la siguiente pista `AVAILABLE`**, sin interrumpir la sesión. Si la pista falla **antes de empezar a sonar** tras un `Previous`, el salto continúa hacia atrás (`TRG-PLAY-04`); si ya estaba sonando, salta a la siguiente. Solo cae a `QUEUE_ENDED` si no queda ninguna pista válida. Todo cambio de pista, también el automático, actualiza `currentQueueItemId`.
 - **Según `RepeatMode`:**
 
   | Modo | Fin normal | Fallo |
@@ -718,6 +719,16 @@ sealed interface MediaButtonCommand {
   | `ALL` | Siguiente pista; en la última, la primera | Siguiente pista, continuando por el principio |
   | `ONE` | La misma pista desde 0 | Siguiente pista, que pasa a ser la que se repite; si no queda ninguna, cola terminada |
 
+- **Marca según la causa:**
+
+  | Causa | Marca |
+  | --- | --- |
+  | Archivo dañado o cortado, formato no soportado, o sin audio aunque el reproductor no comunique un error | `UNSUPPORTED` |
+  | El archivo no existe, y su Carpeta Fuente se puede consultar | `MISSING` |
+  | Sin acceso, Carpeta Fuente que no se puede consultar, error de lectura pasajero, decodificador que no arranca o causa dudosa | Ninguna |
+
+- **Pistas ya marcadas:** se omiten sin abrir su archivo y sin aviso, también en el avance automático.
+- **Sin espera:** no se reintenta la lectura. Ni marcar ni avisar retrasan el salto; si la marca no se puede guardar, la reproducción continúa.
 - **Sin bucles vacíos (`ALL`):** una pista que falló no se reintenta hasta que otra llegue a su final o el Oyente cambie de pista. Si fallan todas, cola terminada en la última que llegó a sonar.
 - **Repetir es reiniciar:** la sesión guardada queda en `positionMs = 0` de la misma pista y cambia `playthroughId`. Un `PODCAST` que se repite inicia en 0.
 - **Punto de escucha (`PODCAST`):** al terminar la pista se borra su `PlaybackProgress`, aunque lo protegiera un reinicio y también si el Oyente la llevó hasta el final. Un fallo lo conserva. La pista que entra por avance automático o tras un fallo inicia en su marcador, sin que se oiga antes su comienzo.
@@ -729,13 +740,14 @@ sealed interface TrackEndEvent {
     data object Completed : TrackEndEvent                     // Fin normal => siguiente según RepeatMode/shuffle.
     data class DecodeError(val trackId: TrackId) : TrackEndEvent   // => Track.availability = UNSUPPORTED; salta.
     data class FileMissing(val trackId: TrackId) : TrackEndEvent   // => Track.availability = MISSING; salta y marca para purga.
+    data class Unreadable(val trackId: TrackId) : TrackEndEvent    // => Sin marca: sigue AVAILABLE; salta.
 }
 ```
 
 **Respuesta / Salida (Output Esperado):**
 
 - **Estado / Efecto:** transición `PLAYING/PREPARING → ERROR → PREPARING(siguiente)` o `→ QUEUE_ENDED` (§5.1); el `Track` afectado cambia de disponibilidad (§5.2).
-- **Evento emitido:** aviso *one-shot* no bloqueante al Oyente (p. ej. "pista omitida"), sin detener el flujo de escucha.
+- **Evento emitido:** un solo aviso por fallos seguidos, por `TRG-OBS-04`, sin detener el flujo de escucha.
 
 #### `TRG-ENV-05`: Terminación Forzada y Restauración de Sesión
 
@@ -839,6 +851,26 @@ data class QueueTrackView(
 **Respuesta / Salida (Output Esperado):**
 
 - **Código de Éxito / Estado:** flujo `Flow<Unit>` (Canal C2), una emisión por orden y una sola por ráfaga. Es un evento efímero: no se conserva para quien se suscriba después.
+
+#### `TRG-OBS-04`: Observar Pistas Omitidas
+
+- **Tipo de Trigger (Entrada):** Suscripción C2 `PlaybackController.observeSkipNotices` (canal de salida de eventos).
+- **Descripción:** Avisa de las pistas que fallaron seguidas (`TRG-ENV-04`), una vez, cuando otra suena o queda lista en pausa, o cuando la cola termina. Cuenta pistas, no intentos, y no incluye las que ya estaban marcadas. La presentación muestra el texto solo si Sonus está visible; no hay notificación de Android.
+- **No emite** si el Oyente detiene, reproduce otra cosa o la sesión se cierra antes, ni si la misma orden fue rechazada por el SO (`TRG-OBS-03`).
+
+**Payload / Parámetros (Input):** *(N/A — solo salida)*
+
+**Respuesta / Salida (Output Esperado):**
+
+- **Código de Éxito / Estado:** flujo `Flow<SkipNotice>` (Canal C2). Es un evento efímero: no se conserva para quien se suscriba después.
+
+```kotlin
+sealed interface SkipNotice {
+    data class OneTrack(val title: String?, val isMissing: Boolean) : SkipNotice // Falló una pista.
+    data class SeveralTracks(val count: Int) : SkipNotice                        // Fallaron dos o más.
+    data object NothingPlayable : SkipNotice                                     // La cola terminó sin que ninguna pudiera sonar.
+}
+```
 
 ---
 
@@ -949,7 +981,7 @@ enum class IoCauseCode { NOT_FOUND, ACCESS_DENIED, WRITE_FAILED, DECODE_FAILED, 
 | --- | --- | --- | --- |
 | `ERR_FILE_UNAVAILABLE` | WARNING | El archivo objetivo ya no existe en disco al editar o borrar (`TRG-META-01`, `TRG-FILE-01`). | El `Track` pasa a `MISSING` (§5.2); informar y ofrecer re-escaneo. El registro se purga por fidelidad (Invariante 2). |
 | `ERR_TAG_WRITE_FAILED` | ERROR | El formato no admite escritura del tag o falló la I/O de la etiqueta ID3 (`TRG-META-01`, [Restricción 3]). | Revertir el cambio optimista en la UI; informar que ese campo no es editable para ese formato. |
-| `ERR_STORAGE_IO` | ERROR | Fallo genérico de I/O local no clasificado (lectura SAF, transacción Room). | Reintentar una vez; si persiste, informar sin bloquear el resto de la app. `details = Io(UNKNOWN_LOCAL)`. |
+| `ERR_STORAGE_IO` | ERROR | Fallo genérico de I/O local no clasificado (lectura SAF, transacción Room). | Reintentar una vez, salvo durante la reproducción (`TRG-ENV-04`); si persiste, informar sin bloquear el resto de la app. `details = Io(UNKNOWN_LOCAL)`. |
 
 **Categoría D — Reproducción** *(Invariante 6 / [RF-07], [RF-08], [RF-09] — mayormente absorbidos por P2)*
 
@@ -957,8 +989,8 @@ enum class IoCauseCode { NOT_FOUND, ACCESS_DENIED, WRITE_FAILED, DECODE_FAILED, 
 | --- | --- | --- | --- |
 | `ERR_EMPTY_PLAYABLE_QUEUE` | ERROR | Ninguna pista del contexto solicitado es `AVAILABLE` (`TRG-PLAY-01`). | Informar que no hay pistas reproducibles; no entrar en `PREPARING`. |
 | `ERR_NO_ACTIVE_SESSION` | INFO | Se pidió cambiar la cola sin una cargada en el motor (`TRG-QUEUE-01/02/03`). | Aviso efímero: reproducir algo primero. |
-| `ERR_TRACK_UNSUPPORTED` | INFO | Pista en formato no decodificable durante la reproducción (`TRG-ENV-04`). | **Salto automático** a la siguiente (P2); aviso efímero "pista omitida". Marca `Track = UNSUPPORTED`. |
-| `ERR_TRACK_MISSING` | INFO | El archivo desapareció al intentar reproducirlo (`TRG-ENV-04`). | **Salto automático** (P2); marca `Track = MISSING` para purga en el próximo escaneo. |
+| `ERR_TRACK_UNSUPPORTED` | INFO | Pista en formato no decodificable durante la reproducción (`TRG-ENV-04`). | **Salto automático** a la siguiente (P2); aviso efímero (`TRG-OBS-04`). Marca `Track = UNSUPPORTED`. |
+| `ERR_TRACK_MISSING` | INFO | El archivo desapareció al intentar reproducirlo (`TRG-ENV-04`). | **Salto automático** (P2); aviso efímero (`TRG-OBS-04`); marca `Track = MISSING` para purga en el próximo escaneo. |
 | `ERR_SCAN_ABORTED` | WARNING | Escaneo interrumpido por permiso revocado o carpeta inaccesible (`TRG-LIB-03`/`TRG-LIB-04`). **Envuelve** la causa subyacente (p. ej. `ERR_PERMISSION_REVOKED`) en `details`. | Emitir `ScanState.Aborted(reason)`; conservar catálogo previo; permitir reintento manual. |
 
 **Nota de exhaustividad.** Los `INFO` de la Categoría D **no son fallos de una interacción del Oyente**, sino eventos internos del motor que el sistema **resuelve por sí mismo** (Invariante 6); se listan aquí por completitud del contrato, pero no interrumpen el flujo ni exigen acción correctiva del Oyente. No existe categoría de errores de red, autenticación, sesión expirada ni servidor: son **estructuralmente imposibles** en un sistema autárquico ([RNF-06] / Invariante 1).

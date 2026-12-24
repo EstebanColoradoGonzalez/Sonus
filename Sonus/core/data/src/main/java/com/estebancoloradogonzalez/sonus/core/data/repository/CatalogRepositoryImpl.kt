@@ -28,7 +28,8 @@ import javax.inject.Inject
  * *before* extracting their metadata (AC1): a discovered file whose mtime equals the fingerprint
  * persisted for its URI is neither re-read nor re-written, while new or modified files are processed
  * as usual. The purge still runs against the *full* discovered URI set, so skipped-but-present tracks
- * are never removed. [ScanMode.FULL] processes every discovered file regardless of fingerprints (AC8).
+ * are never removed. Tracks marked as not playable have no fingerprint, so they are always processed (US-029 RN-09).
+ * [ScanMode.FULL] processes every discovered file regardless of fingerprints (AC8).
  */
 class CatalogRepositoryImpl
     @Inject

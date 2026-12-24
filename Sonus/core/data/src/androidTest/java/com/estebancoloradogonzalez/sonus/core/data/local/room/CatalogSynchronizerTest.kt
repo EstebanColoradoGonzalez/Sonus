@@ -8,6 +8,7 @@ import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.Album
 import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.Artist
 import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.Genre
 import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.SourceFolder
+import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.Track
 import com.estebancoloradogonzalez.sonus.core.domain.model.ContentType
 import com.estebancoloradogonzalez.sonus.core.domain.model.ScannedTrack
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackAvailability
@@ -30,6 +31,7 @@ class CatalogSynchronizerTest {
     private lateinit var database: SonusDatabase
     private lateinit var synchronizer: CatalogSynchronizer
     private var sourceFolderId: Long = 0
+    private val timeProvider = SettableTimeProvider()
 
     @Before
     fun setUp() =
@@ -51,7 +53,7 @@ class CatalogSynchronizerTest {
                     genreDao = database.genreDao(),
                     albumDao = database.albumDao(),
                     trackDao = database.trackDao(),
-                    timeProvider = FixedTimeProvider,
+                    timeProvider = timeProvider,
                 )
         }
 
@@ -92,7 +94,7 @@ class CatalogSynchronizerTest {
 
             // Assert — resolved to the id = 1 sentinels, never inferred
             assertThat(summary.added).isEqualTo(1)
-            assertThat(database.trackDao().findIdByUri("content://doc/a")).isNotNull()
+            assertThat(database.trackDao().findByUri("content://doc/a")).isNotNull()
             assertThat(database.artistDao().findIdByName("")).isEqualTo(1)
         }
 
@@ -133,8 +135,8 @@ class CatalogSynchronizerTest {
             assertThat(summary.purged).isEqualTo(1)
             assertThat(summary.unsupported).isEqualTo(1)
             assertThat(summary.orphanDimsPurged).isEqualTo(3)
-            assertThat(database.trackDao().findIdByUri("content://doc/b")).isNull()
-            assertThat(database.trackDao().findIdByUri("content://doc/c")).isNotNull()
+            assertThat(database.trackDao().findByUri("content://doc/b")).isNull()
+            assertThat(database.trackDao().findByUri("content://doc/c")).isNotNull()
             assertThat(database.artistDao().findIdByName("Jazz")).isNull()
             assertThat(database.artistDao().findIdByName("Rock")).isNotNull()
             // Absent metadata resolved to the sentinel, never inferred (Invariant 4)
@@ -157,9 +159,9 @@ class CatalogSynchronizerTest {
             // Assert — 'a' survives untouched, 'b' purged, 'c' inserted
             assertThat(summary.added).isEqualTo(1)
             assertThat(summary.purged).isEqualTo(1)
-            assertThat(database.trackDao().findIdByUri("content://doc/a")).isNotNull()
-            assertThat(database.trackDao().findIdByUri("content://doc/b")).isNull()
-            assertThat(database.trackDao().findIdByUri("content://doc/c")).isNotNull()
+            assertThat(database.trackDao().findByUri("content://doc/a")).isNotNull()
+            assertThat(database.trackDao().findByUri("content://doc/b")).isNull()
+            assertThat(database.trackDao().findByUri("content://doc/c")).isNotNull()
             assertThat(database.artistDao().findIdByName("Rock")).isNotNull()
             assertThat(database.artistDao().findIdByName("Jazz")).isNull()
         }
@@ -179,7 +181,70 @@ class CatalogSynchronizerTest {
             assertThat(fingerprints).containsExactly("content://doc/a", 10L, "content://doc/b", 20L)
         }
 
-    private object FixedTimeProvider : TimeProvider {
-        override fun nowMs(): Long = 1_000L
+    /** 'a', by "Rock", was added at 1_000 as a podcast and is now marked as [availability]. */
+    private suspend fun markedTrack(availability: TrackAvailability): Track {
+        val a = scannedTrack("content://doc/a", "Rock", "AlbumR", "Pop", fileLastModifiedMs = 10L).copy(title = "Song")
+        synchronizer.sync(listOf(a), listOf(a.uri))
+        val saved = checkNotNull(database.trackDao().findByUri(a.uri))
+        val marked = saved.copy(contentType = ContentType.PODCAST, availability = availability)
+        database.trackDao().update(marked)
+        timeProvider.nowMs = 9_000L
+        return marked
+    }
+
+    @Test
+    fun leavesMarkedTracksWithoutFingerprint() =
+        runTest {
+            // Arrange
+            markedTrack(TrackAvailability.UNSUPPORTED)
+
+            // Act
+            val fingerprints = synchronizer.indexedFingerprints()
+
+            // Assert
+            assertThat(fingerprints).isEmpty()
+        }
+
+    @Test
+    fun recoversMarkedTrackKeepingItsIdentity() =
+        runTest {
+            // Arrange
+            val marked = markedTrack(TrackAvailability.MISSING)
+            val readAgain = scannedTrack(marked.uri, "Jazz", "AlbumJ", "Smooth", fileLastModifiedMs = 10L)
+
+            // Act
+            val summary = synchronizer.sync(listOf(readAgain), listOf(marked.uri))
+
+            // Assert
+            val recovered = checkNotNull(database.trackDao().findByUri(marked.uri))
+            assertThat(summary.added).isEqualTo(0)
+            assertThat(recovered.availability).isEqualTo(TrackAvailability.AVAILABLE)
+            assertThat(recovered.id).isEqualTo(marked.id)
+            assertThat(recovered.contentType).isEqualTo(ContentType.PODCAST)
+            assertThat(recovered.dateAddedMs).isEqualTo(marked.dateAddedMs)
+            assertThat(recovered.artistId).isEqualTo(database.artistDao().findIdByName("Jazz"))
+        }
+
+    @Test
+    fun keepsMetadataWhenTheFileStillCannotBeRead() =
+        runTest {
+            // Arrange
+            val marked = markedTrack(TrackAvailability.MISSING)
+            val unreadable =
+                scannedTrack(marked.uri, null, null, null, TrackAvailability.UNSUPPORTED, fileLastModifiedMs = 20L)
+
+            // Act
+            val summary = synchronizer.sync(listOf(unreadable), listOf(marked.uri))
+
+            // Assert
+            assertThat(summary.unsupported).isEqualTo(1)
+            assertThat(database.trackDao().findByUri(marked.uri))
+                .isEqualTo(marked.copy(availability = TrackAvailability.UNSUPPORTED, fileLastModifiedMs = 20L))
+        }
+
+    private class SettableTimeProvider : TimeProvider {
+        var nowMs = 1_000L
+
+        override fun nowMs(): Long = nowMs
     }
 }

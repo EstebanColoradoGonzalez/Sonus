@@ -1,0 +1,76 @@
+PROTOTIPO: propuesta pendiente de validación con diseño
+
+HU #029: Tolerancia a fallos de pista con salto automático
+Plataforma: móvil
+
+1. REPRODUCCIÓN COMPLETA, UNA PISTA OMITIDA
+
++------------------------------------------+
+|  ‹            Reproduciendo              |
+|                                          |
+|           +------------------+           |
+|           |        M         |           |
+|           +------------------+           |
+|                                          |
+|  Mejor No Hablemos de Amor               |  <- ya suena la siguiente
+|  Enanitos Verdes · Big Bang              |
+|  Reproduciendo                           |
+|                                          |
+|  0:01 o-------------------------- 3:55   |
+|                                          |
+|        [|<]      ( || )      [>|]        |
+|  +------------------------------------+  |
+|  | Se omitió "Eterna Soledad": no se  |  |
+|  | puede reproducir                   |  |
+|  +------------------------------------+  |
++------------------------------------------+
+
+2. BIBLIOTECA, ARCHIVO AUSENTE
+
+|  +------------------------------------+  |
+|  | Se omitió "Eterna Soledad": no se  |  |
+|  | encontró el archivo                |  |
+|  +------------------------------------+  |
++------------------------------------------+
+| [M]  Mejor No Hablemos...    ( || ) [>|] |
+|      Enanitos Verdes                     |
++------------------------------------------+
+
+3. VARIAS SEGUIDAS
+
+|  +------------------------------------+  |
+|  | Se omitieron 3 pistas que no se    |  |
+|  | pueden reproducir                  |  |
+|  +------------------------------------+  |
+
+4. NINGUNA SE PUEDE REPRODUCIR (cola terminada)
+
+|  +------------------------------------+  |
+|  | No se pudo reproducir ninguna      |  |
+|  | pista de la cola                   |  |
+|  +------------------------------------+  |
+
+5. BIBLIOTECA, PISTA MARCADA
+
+|  Mi Primer Día Sin Ti                 ⋮  |
+|  Enanitos Verdes · Big Bang              |
+|  Eterna Soledad          No reproducible |  <- no responde al toque
+|  Enanitos Verdes · Big Bang              |     (si está ausente, no se ve)
+|  Mejor No Hablemos de Amor            ⋮  |
+|  Enanitos Verdes · Big Bang              |
+
+6. COLA, PISTA MARCADA O AUSENTE
+
+|  ‹  Cola                                 |
+|  ≡  Mi Primer Día Sin Ti              ✕  |
+|     Enanitos Verdes                      |
+|  ≡  Eterna Soledad                    ✕  |
+|     Enanitos Verdes · No reproducible    |
+|  ≡  Mejor No Hablemos de Amor         ✕  |
+|     Enanitos Verdes · Pista actual       |
+|  +------------------------------------+  |
+|  | Se omitió "Eterna Soledad": no se  |  |
+|  | puede reproducir                   |  |
+|  +------------------------------------+  |
+
+Notificación y pantalla de bloqueo: solo cambia la pista.

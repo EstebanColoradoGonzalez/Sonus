@@ -317,7 +317,7 @@ Es el ciclo de vida **crítico** del sistema: gobierna el **Equilibrio de Contin
 | --- | --- | --- | --- |
 | `IDLE` | Oyente pulsa "Reproducir" | `PREPARING` | La cola tiene ≥ 1 `QueueItem` con `Track.availability = AVAILABLE`. Si el track es `PODCAST`, `positionMs` se inicializa desde `PlaybackProgress` si existe. |
 | `PREPARING` | Decodificador listo, hardware negociado | `PLAYING` | Inicio sub-segundo ([RNF-02]). Se adquiere el foco de audio. |
-| `PREPARING` | Error de decodificación / archivo ausente | `ERROR` | Marca el `Track` como `UNSUPPORTED` o `MISSING`. |
+| `PREPARING` | Error de decodificación / archivo ausente | `ERROR` | Marca el `Track` como `UNSUPPORTED` o `MISSING`, según la causa (§5.2). Sin acceso o ante la duda, no lo marca. |
 | `PLAYING` | Oyente pulsa "Pausa" | `PAUSED` | Persiste `resumeStatus=PAUSED`, `positionMs`, y `PlaybackProgress` si es PODCAST. |
 | `PLAYING` | Pérdida de foco que permite seguir sonando (aviso, GPS) | `PLAYING` *(ducking)* | Atenúa volumen sin cambiar de estado ([RF-10]). |
 | `PLAYING` / `PREPARING` | Pérdida transitoria de foco que exige silencio (llamada, mensaje de voz) | `INTERRUPTED` | El audio nunca se superpone a una app con prioridad ([RF-10] / Perturbación 6). Persiste `resumeStatus=PAUSED`, `positionMs` y `PlaybackProgress` si es `PODCAST`. |
@@ -371,12 +371,15 @@ Gobierna el **Equilibrio de Organización** y la **Invariante 2 (Fidelidad al Si
 | --- | --- | --- | --- |
 | *(no existe)* | Escaneo descubre archivo con formato soportado | `AVAILABLE` | Metadatos extraídos; campos ausentes → centinela id=1 / `NULL` ([RF-02], Invariante 4, §1). |
 | *(no existe)* | Escaneo descubre archivo con formato **no** soportado | `UNSUPPORTED` | Indexado pero no reproducible ([Restricción 2]); visible en biblioteca. |
-| `AVAILABLE` | Motor intenta reproducir y el archivo no existe | `MISSING` | Dispara salto a la siguiente pista ([RF-09] / Perturbación 4). |
+| `AVAILABLE` | Motor intenta reproducir y el archivo no existe | `MISSING` | Solo si su Carpeta Fuente se puede consultar. Dispara salto a la siguiente pista ([RF-09] / Perturbación 4). |
 | `AVAILABLE` | Motor intenta reproducir y falla la **decodificación** (formato no soportado detectado en runtime / archivo corrupto) | `UNSUPPORTED` | Coherente con el error en `PREPARING` de §5.1. El track permanece **visible pero no reproducible** ([Restricción 2]); dispara salto a la siguiente pista ([RF-09] / Invariante 6). |
+| `AVAILABLE` | Motor intenta reproducir y no puede leer el archivo por otra causa (sin acceso, carpeta que no responde, error pasajero) | `AVAILABLE` | No se marca; dispara salto a la siguiente pista. |
+| `UNSUPPORTED` | Próximo escaneo puede leer el archivo, aunque no haya cambiado | `AVAILABLE` | Metadatos del archivo; conserva identidad, `contentType` y `dateAddedMs`. |
+| `MISSING` | Próximo escaneo encuentra el archivo, pero no lo puede leer | `UNSUPPORTED` | Conserva los metadatos que tenía. |
 | `AVAILABLE` | Oyente edita metadato ([RF-04]) | `AVAILABLE` | Se reescribe la etiqueta ID3 en disco; se recalculan FKs `artistId`/`albumId`/`genreId` y se purgan dimensiones huérfanas (Bucle de Coherencia del Catálogo, SDD §4.1). |
 | `AVAILABLE` / `UNSUPPORTED` | Oyente confirma **eliminación física** ([RF-06]) | *(purgado)* | **Invariante 5:** requiere confirmación explícita. Se borra el archivo, el registro `Track` y en cascada sus vínculos de playlist, cola y marcador. |
 | `MISSING` | Próximo escaneo confirma ausencia | *(purgado)* | Se elimina del Catálogo y de todas las playlists automáticamente ([RF-03] / Invariante 2). |
-| `MISSING` | Próximo escaneo re-descubre el archivo en la misma URI | `AVAILABLE` | Reaparición del archivo; se re-habilita para reproducción. |
+| `MISSING` | Próximo escaneo re-descubre el archivo en la misma URI | `AVAILABLE` | Reaparición del archivo; se re-habilita para reproducción, con la misma identidad, `contentType` y `dateAddedMs`. |
 
 ### 5.3. Ciclo del Proceso de Escaneo (Motor de Biblioteca)
 

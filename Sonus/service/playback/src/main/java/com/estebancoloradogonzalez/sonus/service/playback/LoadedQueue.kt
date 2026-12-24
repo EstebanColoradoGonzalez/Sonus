@@ -5,6 +5,7 @@ import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.ActivePlayback
 import com.estebancoloradogonzalez.sonus.core.domain.model.ContentType
 import com.estebancoloradogonzalez.sonus.core.domain.model.QueueMove
 import com.estebancoloradogonzalez.sonus.core.domain.model.QueueOrder
+import com.estebancoloradogonzalez.sonus.core.domain.model.TrackAvailability
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackView
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -27,6 +28,17 @@ class LoadedQueue(
     /** Listening point of every `PODCAST` that has one, by track. The saved one prevails when a track starts. */
     private var listeningPoints: Map<Long, Long> = emptyMap()
 
+    /**
+     * The tracks marked as not playable (US-029 RN-05), with their file. Never changes: each mark makes another map,
+     * because the engine also asks from the thread that opens the files.
+     */
+    @Volatile
+    private var unplayable: Map<Long, String> = emptyMap()
+
+    /** Every position whose track is marked as not playable. */
+    val unplayableIndexes: Set<Int>
+        get() = entries.orEmpty().indices.filter { entries.orEmpty()[it].trackId in unplayable }.toSet()
+
     /** What is persisted, again whenever it changes. */
     val changes: Flow<List<ActivePlaybackItem>>
         get() = activePlaybackDao.observeActiveQueue().distinctUntilChanged()
@@ -37,6 +49,7 @@ class LoadedQueue(
     /** The engine is loaded with [items], in this order. */
     fun onLoaded(items: List<ActivePlaybackItem>) {
         entries = items.map { LoadedEntry(it.trackId, it.queueItemId) }
+        unplayable = items.unplayable()
     }
 
     /** The engine takes the track [trackId] at [index], still to be saved. */
@@ -70,6 +83,21 @@ class LoadedQueue(
             listeningPoints = markers.associate { it.trackId to it.positionMs }
             onChanged()
         }
+
+    /** Keeps the marked tracks up to date for as long as it runs, calling [onChanged] after each change. */
+    suspend fun followAvailability(onChanged: () -> Unit) =
+        changes.collect { items ->
+            unplayable = items.unplayable()
+            onChanged()
+        }
+
+    private fun List<ActivePlaybackItem>.unplayable(): Map<Long, String> =
+        filter { it.availability != TrackAvailability.AVAILABLE }.associate { it.trackId to it.uri }
+
+    fun isUnplayable(trackId: Long): Boolean = trackId in unplayable
+
+    /** The same for the file at [uri]. It may be called from any thread. */
+    fun isUnplayableFile(uri: String): Boolean = uri in unplayable.values
 
     /** Listening point of the track at [index], or `null` when it starts from the beginning. */
     fun listeningPointAt(index: Int): Long? = trackIdAt(index)?.let(listeningPoints::get)?.takeIf { it > 0 }

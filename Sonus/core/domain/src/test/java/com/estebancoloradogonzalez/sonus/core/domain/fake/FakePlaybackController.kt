@@ -3,6 +3,7 @@ package com.estebancoloradogonzalez.sonus.core.domain.fake
 import com.estebancoloradogonzalez.sonus.core.domain.command.PlayerCommand
 import com.estebancoloradogonzalez.sonus.core.domain.model.EnqueueMode
 import com.estebancoloradogonzalez.sonus.core.domain.model.NowPlayingState
+import com.estebancoloradogonzalez.sonus.core.domain.model.SkipNotice
 import com.estebancoloradogonzalez.sonus.core.domain.port.PlaybackController
 import com.estebancoloradogonzalez.sonus.core.domain.result.OperationResult
 import kotlinx.coroutines.flow.Flow
@@ -58,6 +59,9 @@ class FakePlaybackController : PlaybackController {
 
     /** Every order rejected by the system. */
     var rejectedOrders: Flow<Unit> = emptyFlow()
+
+    /** What the engine tells about the tracks passed over. */
+    var skipNotices: Flow<SkipNotice> = emptyFlow()
 
     override suspend fun saveListeningPoint() {
         saveListeningPointCallCount++
@@ -124,4 +128,6 @@ class FakePlaybackController : PlaybackController {
     override fun observeNowPlaying(): Flow<NowPlayingState> = flowOf(NowPlayingState.IDLE)
 
     override fun observeRejectedOrders(): Flow<Unit> = rejectedOrders
+
+    override fun observeSkipNotices(): Flow<SkipNotice> = skipNotices
 }

@@ -27,6 +27,7 @@ class TrackStopCoordinator(
             skips.closeSession()
             return
         }
+        skips.failures.abandon()
         val point = skips.abandonBurst() ?: skips.displayedPoint
         if (closure.isQueueEnded) {
             // The abandoned skips had left an ended queue, which stays ended.

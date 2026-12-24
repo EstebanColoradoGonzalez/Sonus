@@ -9,11 +9,8 @@ import android.os.Bundle
 import android.os.IBinder
 import android.os.SystemClock
 import androidx.annotation.OptIn
-import androidx.media3.common.AudioAttributes
-import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaConstants
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
@@ -21,6 +18,7 @@ import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.ActivePlayback
 import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.PlaybackStateDao
 import com.estebancoloradogonzalez.sonus.core.domain.model.NowPlayingState
 import com.estebancoloradogonzalez.sonus.core.domain.port.SessionRepository
+import com.estebancoloradogonzalez.sonus.core.domain.port.TrackAvailabilityRepository
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -59,6 +57,12 @@ class PlaybackService : MediaSessionService() {
     lateinit var rejectedOrderBus: RejectedOrderBus
 
     @Inject
+    lateinit var skipNoticeBus: SkipNoticeBus
+
+    @Inject
+    lateinit var trackAvailabilityRepository: TrackAvailabilityRepository
+
+    @Inject
     lateinit var sessionRepository: SessionRepository
 
     @Inject
@@ -83,37 +87,16 @@ class PlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
         setMediaNotificationProvider(notifications.createProvider())
-        val exoPlayer = createExoPlayer()
+        val loadedQueue = LoadedQueue(activePlaybackDao)
+        val exoPlayer = createExoPlayer(this, loadedQueue::isUnplayableFile)
         // Wrap the engine so every transport order from any surface (C1 or C3 media buttons routed by the
         // MediaSession) goes through a single point (`TRG-PLAY-02` to `08`, §5.1).
-        val loadedQueue = LoadedQueue(activePlaybackDao)
         val session = SessionPersistenceCoordinator(loadedQueue, sessionRepository)
         val engine = Media3SkipEngine(exoPlayer)
-        val skips = TrackSkipCoordinator(engine, loadedQueue, session, scope, rejectedOrderBus::report)
-        val seeks = TrackSeekCoordinator(engine, skips, session, scope)
+        val failures = TrackFailureCoordinator(loadedQueue, trackAvailabilityRepository, scope, skipNoticeBus::report)
+        val skips = TrackSkipCoordinator(engine, loadedQueue, session, scope, failures, rejectedOrderBus::report)
         val stops = TrackStopCoordinator(engine, skips, session, scope)
-        val repeats = TrackRepeatCoordinator(engine, session, scope)
-        val shuffles = TrackShuffleCoordinator(engine, skips, session, scope, random)
-        val queueLock = Mutex()
-        val enqueues = TrackEnqueueCoordinator(engine, skips, loadedQueue, session, queueLock)
-        val removals = TrackRemovalCoordinator(engine, skips, seeks, loadedQueue, session, queueLock)
-        val reorders = TrackReorderCoordinator(engine, skips, seeks, loadedQueue, session, queueLock)
-        val points = ListeningPointCoordinator(skips, loadedQueue, session, scope)
-        val interruptions =
-            InterruptionCoordinator(engine, skips, session, points, scope, SystemClock::elapsedRealtime)
-        val coordinators =
-            PlaybackCoordinators(
-                skips,
-                seeks,
-                repeats,
-                shuffles,
-                enqueues,
-                removals,
-                reorders,
-                points,
-                interruptions,
-                OutputLossCoordinator(engine, skips, interruptions),
-            )
+        val coordinators = createCoordinators(engine, skips, loadedQueue, session)
         val closedSessionPlayer = ClosedSessionPlayer(exoPlayer, skips, stops)
         val persistingPlayer = PersistingPlayer(closedSessionPlayer, session, coordinators, scope)
         val publisher = NowPlayingPublisher(persistingPlayer, loadedQueue, nowPlayingBus, coordinators, scope)
@@ -133,19 +116,29 @@ class PlaybackService : MediaSessionService() {
         followControls(controlsPlayer)
     }
 
-    private fun createExoPlayer(): ExoPlayer {
-        val audioAttributes =
-            AudioAttributes.Builder()
-                .setUsage(C.USAGE_MEDIA)
-                .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
-                .build()
-        // handleAudioFocus = true: ExoPlayer negotiates audio focus itself, and lowers the volume ([RF-10]).
-        return ExoPlayer.Builder(this)
-            .setAudioAttributes(audioAttributes, true)
-            .setHandleAudioBecomingNoisy(true)
-            // Keeps the processor awake only while a track sounds or is being prepared (US-025 RN-01).
-            .setWakeMode(C.WAKE_MODE_LOCAL)
-            .build()
+    private fun createCoordinators(
+        engine: SkipEngine,
+        skips: TrackSkipCoordinator,
+        loadedQueue: LoadedQueue,
+        session: SessionPersistenceCoordinator,
+    ): PlaybackCoordinators {
+        val seeks = TrackSeekCoordinator(engine, skips, session, scope)
+        val points = ListeningPointCoordinator(skips, loadedQueue, session, scope)
+        val interruptions =
+            InterruptionCoordinator(engine, skips, session, points, scope, SystemClock::elapsedRealtime)
+        val queueLock = Mutex()
+        return PlaybackCoordinators(
+            skips = skips,
+            seeks = seeks,
+            repeats = TrackRepeatCoordinator(engine, session, scope),
+            shuffles = TrackShuffleCoordinator(engine, skips, session, scope, random),
+            enqueues = TrackEnqueueCoordinator(engine, skips, loadedQueue, session, queueLock),
+            removals = TrackRemovalCoordinator(engine, skips, seeks, loadedQueue, session, queueLock),
+            reorders = TrackReorderCoordinator(engine, skips, seeks, loadedQueue, session, queueLock),
+            points = points,
+            interruptions = interruptions,
+            outputLosses = OutputLossCoordinator(engine, skips, interruptions),
+        )
     }
 
     @OptIn(UnstableApi::class)

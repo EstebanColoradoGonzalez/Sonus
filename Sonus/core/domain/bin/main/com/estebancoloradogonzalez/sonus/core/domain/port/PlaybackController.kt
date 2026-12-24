@@ -2,6 +2,7 @@ package com.estebancoloradogonzalez.sonus.core.domain.port
 
 import com.estebancoloradogonzalez.sonus.core.domain.model.EnqueueMode
 import com.estebancoloradogonzalez.sonus.core.domain.model.NowPlayingState
+import com.estebancoloradogonzalez.sonus.core.domain.model.SkipNotice
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackId
 import com.estebancoloradogonzalez.sonus.core.domain.result.OperationResult
 import kotlinx.coroutines.flow.Flow
@@ -123,4 +124,10 @@ interface PlaybackController {
      * (US-027 RN-07). A rapid series of skips counts as one order. Nothing is kept for whoever observes it later.
      */
     fun observeRejectedOrders(): Flow<Unit>
+
+    /**
+     * Emits once the tracks that failed in a row have been passed over (US-029 RN-06): when another one sounds or is
+     * left ready, or when the queue ends. Nothing is kept for whoever observes it later.
+     */
+    fun observeSkipNotices(): Flow<SkipNotice>
 }

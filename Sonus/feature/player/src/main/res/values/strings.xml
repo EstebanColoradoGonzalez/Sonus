@@ -12,6 +12,10 @@
     <string name="player_status_stopped">Detenido</string>
     <string name="player_status_error">Error de reproducción</string>
     <string name="player_order_rejected">No se puede reproducir ahora: otra aplicación está usando el audio</string>
+    <string name="player_skipped_unplayable">Se omitió \"%1$s\": no se puede reproducir</string>
+    <string name="player_skipped_missing">Se omitió \"%1$s\": no se encontró el archivo</string>
+    <string name="player_skipped_several">Se omitieron %1$d pistas que no se pueden reproducir</string>
+    <string name="player_nothing_playable">No se pudo reproducir ninguna pista de la cola</string>
     <string name="player_action_play">Reproducir</string>
     <string name="player_action_pause">Pausar</string>
     <string name="player_action_previous">Pista anterior</string>

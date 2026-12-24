@@ -2,17 +2,19 @@ package com.estebancoloradogonzalez.sonus.core.domain.model
 
 /**
  * Queue position that follows once the track at [index] reaches its end (US-018 Scenario 2), or `null` when the
- * queue ends. Whether that track can be played is only known by preparing it (see [nextIndexAfterFailure]).
+ * queue ends. The ones at [unplayable], which are already known not to be playable, are passed over (US-029 RN-05).
+ * Whether any other can be played is only known by preparing it (see [nextIndexAfterFailure]).
  */
 fun nextIndexAfterEnd(
     index: Int,
     order: QueueOrder,
     repeatMode: RepeatMode,
+    unplayable: Set<Int> = emptySet(),
 ): Int? =
     when (repeatMode) {
-        RepeatMode.OFF -> order.after(index).firstOrNull()
+        RepeatMode.OFF -> order.after(index).firstOrNull { it !in unplayable }
         RepeatMode.ONE -> index
-        RepeatMode.ALL -> (order.after(index) + order.positions).first()
+        RepeatMode.ALL -> (order.after(index) + order.positions).firstOrNull { it !in unplayable }
     }
 
 /**

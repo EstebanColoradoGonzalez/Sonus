@@ -26,9 +26,9 @@ import com.estebancoloradogonzalez.sonus.feature.library.presentation.scan.ScanP
 import com.estebancoloradogonzalez.sonus.feature.library.presentation.scan.ScanScreen
 import com.estebancoloradogonzalez.sonus.feature.player.presentation.FullPlayerScreen
 import com.estebancoloradogonzalez.sonus.feature.player.presentation.MiniPlayerActions
+import com.estebancoloradogonzalez.sonus.feature.player.presentation.PlaybackNotices
 import com.estebancoloradogonzalez.sonus.feature.player.presentation.PlayerViewModel
 import com.estebancoloradogonzalez.sonus.feature.player.presentation.QueueScreen
-import com.estebancoloradogonzalez.sonus.feature.player.presentation.RejectedOrderNotice
 import com.estebancoloradogonzalez.sonus.feature.player.presentation.toMiniPlayerUiState
 import com.estebancoloradogonzalez.sonus.feature.settings.presentation.onboarding.NotificationPermissionScreen
 import com.estebancoloradogonzalez.sonus.feature.settings.presentation.onboarding.SourceFoldersScreen
@@ -56,7 +56,7 @@ private const val TRANSITION_MS = 250
  *
  * The main screens also carry the mini-player (US-023). The playback state is observed here, even while the bar is
  * not shown, so it never reappears with an outdated track. So are the orders that could not sound (US-027), because
- * one given in the library may be answered once the full player is open.
+ * one given in the library may be answered once the full player is open, and the tracks passed over (US-029).
  */
 @Composable
 fun SonusNavHost(
@@ -68,7 +68,7 @@ fun SonusNavHost(
     val playerViewModel: PlayerViewModel = hiltViewModel()
     val nowPlaying = playerViewModel.uiState.collectAsState()
     val notices = remember { SnackbarHostState() }
-    RejectedOrderNotice(playerViewModel.rejectedOrders, notices)
+    PlaybackNotices(playerViewModel.rejectedOrders, playerViewModel.skipNotices, notices)
     // The scan overlay lives outside the destinations: this is the owner of its view model.
     val overlayOwner = checkNotNull(LocalViewModelStoreOwner.current)
     val miniPlayerActions =
@@ -201,7 +201,7 @@ private fun NavGraphBuilder.sonusDestinations(
     }
 }
 
-/** The full player (US-013), which shows the [notices] about playback, and the queue it opens (US-021). */
+/** The full player (US-013) and the queue it opens (US-021), which show the [notices] about playback. */
 private fun NavGraphBuilder.sessionDestinations(
     navController: NavHostController,
     notices: SnackbarHostState,
@@ -216,6 +216,7 @@ private fun NavGraphBuilder.sessionDestinations(
     composable(SonusRoute.QUEUE) {
         QueueScreen(
             onNavigateBack = { navController.popBackStack() },
+            notices = notices,
         )
     }
 }

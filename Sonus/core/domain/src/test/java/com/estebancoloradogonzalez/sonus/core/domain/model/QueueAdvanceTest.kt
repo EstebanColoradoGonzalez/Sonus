@@ -15,6 +15,25 @@ class QueueAdvanceTest {
         ) = nextIndexAfterEnd(index, order, mode)
 
         @Test
+        fun `passes over the tracks known not to be playable when the current one ends`() {
+            // Arrange
+            val unplayable = setOf(2, 3)
+
+            // Act
+            val next =
+                listOf(
+                    nextIndexAfterEnd(index = 1, ORIGINAL, RepeatMode.OFF, unplayable),
+                    nextIndexAfterEnd(index = 1, ORIGINAL, RepeatMode.OFF, unplayable + 4),
+                    nextIndexAfterEnd(index = 1, ORIGINAL, RepeatMode.ALL, unplayable + 4),
+                    nextIndexAfterEnd(index = 1, ORIGINAL, RepeatMode.ALL, unplayable + setOf(0, 4)),
+                    nextIndexAfterEnd(index = 1, ORIGINAL, RepeatMode.ONE, unplayable),
+                )
+
+            // Assert
+            assertThat(next).containsExactly(4, null, 0, 1, 1).inOrder()
+        }
+
+        @Test
         fun `follows the random order when shuffle is on`() {
             // Arrange
             val fifth = 4

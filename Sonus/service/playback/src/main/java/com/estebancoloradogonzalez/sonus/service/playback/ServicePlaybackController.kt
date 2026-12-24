@@ -5,6 +5,7 @@ import android.content.Intent
 import com.estebancoloradogonzalez.sonus.core.domain.model.EnqueueMode
 import com.estebancoloradogonzalez.sonus.core.domain.model.NowPlayingState
 import com.estebancoloradogonzalez.sonus.core.domain.model.PlaybackStatus
+import com.estebancoloradogonzalez.sonus.core.domain.model.SkipNotice
 import com.estebancoloradogonzalez.sonus.core.domain.port.PlaybackController
 import com.estebancoloradogonzalez.sonus.core.domain.result.OperationResult
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -28,6 +29,7 @@ class ServicePlaybackController
         private val nowPlayingBus: NowPlayingBus,
         private val queueRequests: QueueRequests,
         private val rejectedOrderBus: RejectedOrderBus,
+        private val skipNoticeBus: SkipNoticeBus,
     ) : PlaybackController {
         override suspend fun prepareAndPlay(startShuffled: Boolean) =
             context.sendOrder(PlaybackService.ACTION_PLAY_CURRENT) {
@@ -100,6 +102,8 @@ class ServicePlaybackController
         override fun observeNowPlaying(): Flow<NowPlayingState> = nowPlayingBus.state
 
         override fun observeRejectedOrders(): Flow<Unit> = rejectedOrderBus.orders
+
+        override fun observeSkipNotices(): Flow<SkipNotice> = skipNoticeBus.notices
     }
 
 /**

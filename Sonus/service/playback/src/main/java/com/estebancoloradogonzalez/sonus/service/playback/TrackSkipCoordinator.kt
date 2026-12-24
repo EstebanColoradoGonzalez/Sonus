@@ -26,7 +26,7 @@ import kotlinx.coroutines.launch
  * Confined to the main thread, like the engine.
  *
  * [onOrderRejected] is told when the system does not let the destination of a burst sound, if a screen asked for it
- * (US-027 RN-07).
+ * (US-027 RN-07). [failures] marks the tracks that fail and tells the Listener about them (US-029).
  */
 @Suppress("TooManyFunctions") // Every change of track goes through here; the set grows story by story.
 class TrackSkipCoordinator(
@@ -34,6 +34,7 @@ class TrackSkipCoordinator(
     private val loadedQueue: LoadedQueue,
     private val session: SessionPersistenceCoordinator,
     private val scope: CoroutineScope,
+    val failures: TrackFailureCoordinator,
     private val onOrderRejected: () -> Unit = {},
 ) {
     /** The burst in progress, if any. */
@@ -241,23 +242,30 @@ class TrackSkipCoordinator(
 
     /**
      * Decides whether the engine may go on by itself after the current track, without a gap. It must not when the queue
-     * was emptied, when what follows starts at its listening point (US-024 RN-02), or while the current start is
-     * unconfirmed, because a file shorter than it would end right away (US-024 RN-09). To be called after any change.
+     * was emptied, when what follows is marked as not playable (US-029 RN-05) or starts at its listening point (US-024
+     * RN-02), or while the current start is unconfirmed, because a file shorter than it would end right away (US-024
+     * RN-09). To be called after any change.
      */
     fun updateEnd() {
-        engine.endsWithCurrent = closure.isQueueEmptied || unconfirmedStart != null || isFollowedByListeningPoint()
+        engine.endsWithCurrent = closure.isQueueEmptied || unconfirmedStart != null || isFollowedByStop()
     }
 
-    private fun isFollowedByListeningPoint(): Boolean {
-        if (engine.itemCount == 0) {
+    /** Keeps the engine aware of which tracks are marked as not playable. */
+    fun followAvailability() {
+        scope.launch { loadedQueue.followAvailability(onChanged = ::updateEnd) }
+    }
+
+    /** The track that the engine would go on with by itself cannot be played, or not from its beginning. */
+    private fun isFollowedByStop(): Boolean {
+        val index = engine.currentIndex
+        val hasTracks = engine.itemCount > 0
+        val next = if (hasTracks) nextIndexAfterEnd(index, engine.order, engine.repeatMode) else null
+        if (next == null || next == index) {
             return false
         }
-        val index = engine.currentIndex
-        val next = nextIndexAfterEnd(index, engine.order, engine.repeatMode)
         // The same track has no listening point anymore once it ends.
-        return next != null &&
-            loadedQueue.listeningPointAt(next) != null &&
-            loadedQueue.trackIdAt(next) != loadedQueue.trackIdAt(index)
+        val isAnotherTrack = loadedQueue.trackIdAt(next) != loadedQueue.trackIdAt(index)
+        return next in loadedQueue.unplayableIndexes || isAnotherTrack && loadedQueue.listeningPointAt(next) != null
     }
 
     /** The track at [index] was heard to its end, so it starts from the beginning next time (US-024 RN-05). */
@@ -288,6 +296,7 @@ class TrackSkipCoordinator(
     /** Leaves no session, since its queue has no tracks (US-021 RN-08). */
     internal fun closeSession() {
         abandonBurst()
+        failures.abandon()
         protection.release()
         closure.reopen()
         closure.withdrawControls()
@@ -326,6 +335,7 @@ class TrackSkipCoordinator(
                 if (!engine.isPlayRequested || engine.isInterrupted) {
                     session.persistPause(startPositionMs, index, isListeningPoint)
                 }
+                failures.onTrackPlayable()
             }
             is SkipResolution.EndQueue -> finishQueue(resolution.lastPlayableIndex, isSaved = true)
         }
@@ -335,7 +345,10 @@ class TrackSkipCoordinator(
     private fun onStartRequested(settled: SkipBurst) {
         when {
             engine.isPlayRequested -> closure.showControls()
-            settled.isFromScreen -> onOrderRejected()
+            settled.isFromScreen -> {
+                failures.onOrderRejected()
+                onOrderRejected()
+            }
         }
     }
 
@@ -356,6 +369,7 @@ class TrackSkipCoordinator(
         progress.onStarted(index)
         protection.release()
         closure.endQueue()
+        failures.onQueueEnded(progress.hasPlayed)
         if (!progress.hasPlayed) {
             closure.withdrawControls()
         }
@@ -391,6 +405,7 @@ class TrackSkipCoordinator(
             closure.showControls()
         }
         confirmStart(index, engine.isPlayRequested)
+        failures.onTrackPlayable()
     }
 
     /** The current track reached its end and the engine went on by itself, to another one or repeating it. */
@@ -401,10 +416,17 @@ class TrackSkipCoordinator(
 
     /**
      * The track at [index] failed. Continuity over correctness ([RF-09]): outside a burst the next track
-     * takes over, and the queue only ends when there is none left to try (US-018 RN-05).
+     * takes over, and the queue only ends when there is none left to try (US-018 RN-05). [isDamaged] tells that its
+     * file was read but cannot be decoded (US-029 RN-03).
      */
-    fun onTrackFailed(index: Int) {
+    fun onTrackFailed(
+        index: Int,
+        isDamaged: Boolean,
+    ) {
         val active = burst
+        if (active != null || closure.isOpen) {
+            failures.onFailed(index, isDamaged)
+        }
         if (engine.isInterrupted) {
             // Preparing another track would take the audio away from the other app: the wait finishes (US-027 RN-01).
             active?.playWhenSettled = false
@@ -415,7 +437,8 @@ class TrackSkipCoordinator(
             closure.isQueueEmptied -> closeSession()
             closure.isOpen -> {
                 progress.onFailed(index)
-                nextIndexAfterFailure(index, engine.order, engine.repeatMode, progress.failedIndexes)
+                val excluded = progress.failedIndexes + loadedQueue.unplayableIndexes
+                nextIndexAfterFailure(index, engine.order, engine.repeatMode, excluded)
                     ?.let { goOnAt(it, engine.isPlayRequested) }
                     ?: finishQueue(progress.lastReadyIndex ?: index, isSaved = false)
             }
@@ -434,7 +457,7 @@ class TrackSkipCoordinator(
             closure.isOpen && confirmStart(index, play = true) -> {
                 forgetListeningPoint(index)
                 progress.onFinished()
-                nextIndexAfterEnd(index, engine.order, engine.repeatMode)
+                nextIndexAfterEnd(index, engine.order, engine.repeatMode, loadedQueue.unplayableIndexes)
                     ?.let { goOnAt(it, play = true) }
                     ?: finishQueue(index, isSaved = false)
             }
@@ -469,6 +492,7 @@ class TrackSkipCoordinator(
     ) {
         navigation?.cancel()
         burst = null
+        failures.onQueueLoaded()
         if (engine.itemCount == 0) {
             engine.repeatMode = savedRepeatMode
         }

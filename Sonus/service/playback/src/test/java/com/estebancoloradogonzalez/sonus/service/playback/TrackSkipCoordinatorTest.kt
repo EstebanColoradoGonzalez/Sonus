@@ -331,7 +331,7 @@ class TrackSkipCoordinatorTest {
                 advanceUntilIdle()
 
                 // Act
-                player.skips.onTrackFailed(1)
+                player.skips.onTrackFailed(1, isDamaged = true)
                 advanceUntilIdle()
 
                 // Assert
@@ -392,7 +392,7 @@ class TrackSkipCoordinatorTest {
                 val player = playerUnderTest(albumQueue, index = 3)
 
                 // Act
-                player.skips.onTrackFailed(4)
+                player.skips.onTrackFailed(4, isDamaged = true)
                 advanceUntilIdle()
 
                 // Assert
@@ -593,7 +593,7 @@ class TrackSkipCoordinatorTest {
                 val player = playerUnderTest(albumQueue, index = 0, damaged = setOf(1))
 
                 // Act
-                player.skips.onTrackFailed(1)
+                player.skips.onTrackFailed(1, isDamaged = true)
                 advanceUntilIdle()
 
                 // Assert

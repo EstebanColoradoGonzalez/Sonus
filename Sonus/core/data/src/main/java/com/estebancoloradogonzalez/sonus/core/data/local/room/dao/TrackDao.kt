@@ -16,15 +16,26 @@ interface TrackDao {
     @Update
     suspend fun update(track: Track)
 
-    @Query("SELECT id FROM track WHERE uri = :uri")
-    suspend fun findIdByUri(uri: String): Long?
+    @Query("SELECT * FROM track WHERE uri = :uri")
+    suspend fun findByUri(uri: String): Track?
+
+    @Query("SELECT uri FROM track WHERE id = :id")
+    suspend fun findUriById(id: Long): String?
+
+    /** Marks whether the track can be played, leaving everything else as it is (US-029 RN-04). */
+    @Query("UPDATE track SET availability = :availability WHERE id = :id")
+    suspend fun updateAvailability(
+        id: Long,
+        availability: TrackAvailability,
+    )
 
     /**
      * Lightweight `uri → fileLastModifiedMs` projection driving the `INCREMENTAL` diff (US-008): the
      * scan compares each discovered file's mtime against these fingerprints to skip unchanged files
      * before re-extracting their metadata (AC1). Projects two columns instead of loading full rows.
+     * Tracks marked as not playable have none, so every scan checks them again (US-029 RN-09).
      */
-    @Query("SELECT uri, fileLastModifiedMs FROM track")
+    @Query("SELECT uri, fileLastModifiedMs FROM track WHERE availability = 'AVAILABLE'")
     suspend fun fingerprints(): List<TrackFingerprint>
 
     /** Purges tracks whose URI is no longer present in the file system (Invariant 2). */

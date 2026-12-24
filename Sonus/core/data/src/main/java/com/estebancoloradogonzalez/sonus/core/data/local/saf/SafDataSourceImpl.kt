@@ -55,6 +55,39 @@ class SafDataSourceImpl
                 }
         }
 
+        /** The folder is asked last: if it answers, the storage was there when the file was not found. */
+        override suspend fun isMissing(uri: String): Boolean {
+            val file = Uri.parse(uri)
+            val folder =
+                DocumentsContract.buildDocumentUriUsingTree(file, DocumentsContract.getTreeDocumentId(file))
+            return presenceOf(file) == Presence.ABSENT && presenceOf(folder) == Presence.PRESENT
+        }
+
+        // The provider lives in another process, and any exception of its own reaches here as it is.
+        @Suppress("TooGenericExceptionCaught", "SwallowedException")
+        private fun presenceOf(document: Uri): Presence =
+            try {
+                val hasRow =
+                    context.contentResolver.query(document, PROJECTION, null, null, null)?.use { it.moveToFirst() }
+                when (hasRow) {
+                    true -> Presence.PRESENT
+                    false -> Presence.ABSENT
+                    // The provider did not answer.
+                    null -> Presence.UNKNOWN
+                }
+            } catch (error: IllegalArgumentException) {
+                // How the storage of the device answers when it cannot find the document within its folder.
+                Presence.ABSENT
+            } catch (error: RuntimeException) {
+                Presence.UNKNOWN
+            }
+
+        private enum class Presence {
+            PRESENT,
+            ABSENT,
+            UNKNOWN,
+        }
+
         private companion object {
             const val AUDIO_MIME_PREFIX = "audio/"
             const val INDEX_DOCUMENT_ID = 0

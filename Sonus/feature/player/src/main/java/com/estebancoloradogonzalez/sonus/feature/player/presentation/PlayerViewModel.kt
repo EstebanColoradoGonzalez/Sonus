@@ -4,8 +4,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.estebancoloradogonzalez.sonus.core.domain.command.PlayerCommand
 import com.estebancoloradogonzalez.sonus.core.domain.model.NowPlayingState
+import com.estebancoloradogonzalez.sonus.core.domain.model.SkipNotice
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.ObserveNowPlayingUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.ObserveRejectedOrdersUseCase
+import com.estebancoloradogonzalez.sonus.core.domain.usecase.ObserveSkipNoticesUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.SeekToUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.delay
@@ -35,6 +37,7 @@ class PlayerViewModel
     constructor(
         observeNowPlaying: ObserveNowPlayingUseCase,
         observeRejectedOrders: ObserveRejectedOrdersUseCase,
+        observeSkipNotices: ObserveSkipNoticesUseCase,
         private val transport: TransportUseCases,
         private val seekTo: SeekToUseCase,
     ) : ViewModel() {
@@ -60,6 +63,9 @@ class PlayerViewModel
 
         /** Each order that could not sound because another app has the audio (US-027 RN-07). */
         val rejectedOrders: Flow<Unit> = observeRejectedOrders()
+
+        /** Which tracks were passed over because they cannot be played (US-029 RN-06). */
+        val skipNotices: Flow<SkipNotice> = observeSkipNotices()
 
         /** Relays the Listener's play/pause tap to the engine (`TRG-PLAY-02`, Escenario 1/2). */
         fun onTogglePlayPause() {

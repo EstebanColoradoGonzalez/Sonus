@@ -4,9 +4,11 @@ import android.content.Context
 import com.estebancoloradogonzalez.sonus.MainActivity
 import com.estebancoloradogonzalez.sonus.core.data.repository.QueueSourceResolverImpl
 import com.estebancoloradogonzalez.sonus.core.data.repository.SessionRepositoryImpl
+import com.estebancoloradogonzalez.sonus.core.data.repository.TrackAvailabilityRepositoryImpl
 import com.estebancoloradogonzalez.sonus.core.domain.port.PlaybackController
 import com.estebancoloradogonzalez.sonus.core.domain.port.QueueSourceResolver
 import com.estebancoloradogonzalez.sonus.core.domain.port.SessionRepository
+import com.estebancoloradogonzalez.sonus.core.domain.port.TrackAvailabilityRepository
 import com.estebancoloradogonzalez.sonus.service.playback.PlayerIntentProvider
 import com.estebancoloradogonzalez.sonus.service.playback.ServicePlaybackController
 import dagger.Binds
@@ -32,6 +34,9 @@ abstract class PlaybackModule {
 
     @Binds
     abstract fun bindSessionRepository(impl: SessionRepositoryImpl): SessionRepository
+
+    @Binds
+    abstract fun bindTrackAvailabilityRepository(impl: TrackAvailabilityRepositoryImpl): TrackAvailabilityRepository
 
     @Binds
     @Singleton

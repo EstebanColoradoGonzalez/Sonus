@@ -7,11 +7,13 @@ import com.estebancoloradogonzalez.sonus.core.domain.model.ContentType
 import com.estebancoloradogonzalez.sonus.core.domain.model.NowPlayingState
 import com.estebancoloradogonzalez.sonus.core.domain.model.PlaybackStatus
 import com.estebancoloradogonzalez.sonus.core.domain.model.RepeatMode
+import com.estebancoloradogonzalez.sonus.core.domain.model.SkipNotice
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackAvailability
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackView
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.CycleRepeatModeUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.ObserveNowPlayingUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.ObserveRejectedOrdersUseCase
+import com.estebancoloradogonzalez.sonus.core.domain.usecase.ObserveSkipNoticesUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.SeekToUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.SkipToNextUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.SkipToPreviousUseCase
@@ -42,6 +44,7 @@ import org.junit.jupiter.api.Test
 class PlayerViewModelTest {
     private val observeNowPlaying = mockk<ObserveNowPlayingUseCase>()
     private val observeRejectedOrders = mockk<ObserveRejectedOrdersUseCase>()
+    private val observeSkipNotices = mockk<ObserveSkipNoticesUseCase>()
     private val togglePlayPause = mockk<TogglePlayPauseUseCase>(relaxed = true)
     private val skipToNext = mockk<SkipToNextUseCase>(relaxed = true)
     private val skipToPrevious = mockk<SkipToPreviousUseCase>(relaxed = true)
@@ -55,6 +58,7 @@ class PlayerViewModelTest {
     fun setUp() {
         Dispatchers.setMain(dispatcher)
         every { observeRejectedOrders() } returns emptyFlow()
+        every { observeSkipNotices() } returns emptyFlow()
     }
 
     @AfterEach
@@ -390,10 +394,26 @@ class PlayerViewModelTest {
             }
         }
 
+    @Test
+    fun `relays the notices about the tracks passed over when the engine tells them`() =
+        runTest {
+            // Arrange
+            every { observeNowPlaying() } returns flowOf(NowPlayingState.IDLE)
+            every { observeSkipNotices() } returns flowOf(SkipNotice.NothingPlayable)
+            val viewModel = playerViewModel()
+
+            // Act & Assert
+            viewModel.skipNotices.test {
+                assertThat(awaitItem()).isEqualTo(SkipNotice.NothingPlayable)
+                awaitComplete()
+            }
+        }
+
     private fun playerViewModel() =
         PlayerViewModel(
             observeNowPlaying,
             observeRejectedOrders,
+            observeSkipNotices,
             TransportUseCases(
                 togglePlayPause,
                 skipToNext,

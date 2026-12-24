@@ -1,5 +1,6 @@
 package com.estebancoloradogonzalez.sonus.service.playback
 
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -41,6 +42,7 @@ class SonusPlayer(
         player.addListener(EngineListener())
         publisher.observeQueue()
         points.followSaved()
+        skips.followAvailability()
     }
 
     /**
@@ -77,7 +79,7 @@ class SonusPlayer(
             if (!player.playWhenReady) {
                 interruptions.savePaused(startIndex, startPositionMs)
                 if (isOutputKept) {
-                    rejectedOrderBus.report()
+                    reportRejection()
                 }
             }
         }
@@ -104,8 +106,16 @@ class SonusPlayer(
         // A stopped session looks for its track first, and is told later whether it may sound.
         skips.onScreenOrder()
         if (!skips.isNavigating && skips.closure.isOpen && !player.playWhenReady) {
-            rejectedOrderBus.report()
+            reportRejection()
         }
+    }
+
+    /** If the track being prepared fails later, only the rejection explains why nothing sounds (US-029 RN-08). */
+    private fun reportRejection() {
+        if (player.playbackState == Player.STATE_BUFFERING) {
+            skips.failures.onOrderRejected()
+        }
+        rejectedOrderBus.report()
     }
 
     /** Skips forward (`TRG-PLAY-03`) through the path shared by every surface. */
@@ -178,8 +188,18 @@ class SonusPlayer(
     private inner class EngineListener : Player.Listener {
         private var wasPlayRequested = player.playWhenReady
 
+        /**
+         * The current track is prepared, but nothing in its file can be heard: the format is not supported or there is
+         * no audio in it. The engine does not report an error, and would advance in silence (US-029 RN-02).
+         */
+        private val isInaudible: Boolean
+            get() =
+                player.mediaItemCount > 0 &&
+                    (player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_ENDED) &&
+                    !player.currentTracks.isTypeSelected(C.TRACK_TYPE_AUDIO)
+
         override fun onPlayerError(error: PlaybackException) {
-            skips.onTrackFailed(player.currentMediaItemIndex)
+            skips.onTrackFailed(player.currentMediaItemIndex, isDamagedFile(error.errorCode, error.cause))
         }
 
         /** The engine went on by itself, to another track or repeating the same one. Precedes any error of it. */
@@ -244,6 +264,10 @@ class SonusPlayer(
         }
 
         private fun reportTrackProgress() {
+            if (isInaudible) {
+                skips.onTrackFailed(player.currentMediaItemIndex, isDamaged = true)
+                return
+            }
             when (player.playbackState) {
                 Player.STATE_READY -> {
                     seeks.onEngineReady()

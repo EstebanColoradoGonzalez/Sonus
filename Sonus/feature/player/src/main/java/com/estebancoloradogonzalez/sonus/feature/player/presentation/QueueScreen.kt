@@ -49,27 +49,28 @@ import kotlinx.coroutines.launch
 /**
  * Queue screen (US-021): every track in the order it plays, with the current one highlighted, and a button to remove
  * each of them. The notice of a removal replaces the previous one. With two or more, each track has a control to drag
- * it to another place (US-022), and the same move as actions of the screen reader.
+ * it to another place (US-022), and the same move as actions of the screen reader. [notices] are shared with the
+ * other screens, so the ones about playback are seen here too (US-029).
  */
 @Composable
 fun QueueScreen(
     onNavigateBack: () -> Unit,
+    notices: SnackbarHostState,
     modifier: Modifier = Modifier,
     viewModel: QueueViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
 
     val view = LocalView.current
 
-    LaunchedEffect(viewModel, context, view) {
+    LaunchedEffect(viewModel, context, view, notices) {
         var notice: Job? = null
         viewModel.events.collect { event ->
             when (event) {
                 QueueUiEvent.TrackRemoved -> {
                     notice?.cancel()
-                    notice = launch { snackbarHostState.showSnackbar(context.getString(R.string.queue_removed)) }
+                    notice = launch { notices.showLatest(context.getString(R.string.queue_removed)) }
                 }
                 is QueueUiEvent.TrackMoved ->
                     view.announceForAccessibility(context.getString(R.string.queue_moved, event.place, event.total))
@@ -84,7 +85,7 @@ fun QueueScreen(
 
     QueueScaffold(
         uiState = uiState,
-        snackbarHostState = snackbarHostState,
+        notices = notices,
         actions = remember(viewModel) { QueueActions(viewModel) },
         onNavigateBack = onNavigateBack,
         modifier = modifier,
@@ -105,7 +106,7 @@ private class QueueActions(viewModel: QueueViewModel) {
 @Composable
 private fun QueueScaffold(
     uiState: QueueUiState,
-    snackbarHostState: SnackbarHostState,
+    notices: SnackbarHostState,
     actions: QueueActions,
     onNavigateBack: () -> Unit,
     modifier: Modifier = Modifier,
@@ -113,7 +114,7 @@ private fun QueueScaffold(
     val backLabel = stringResource(R.string.queue_back)
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        snackbarHost = { SnackbarHost(notices) },
         topBar = {
             TopAppBar(
                 title = { Text(text = stringResource(R.string.queue_title)) },

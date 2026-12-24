@@ -14,4 +14,10 @@ data class DiscoveredFile(
  */
 interface SafDataSource {
     suspend fun listAudioFiles(treeUri: String): List<DiscoveredFile>
+
+    /**
+     * Whether the file at [uri], found by [listAudioFiles], no longer exists. Only `true` when its source folder can be
+     * read and the file is not in it: without access, or with the folder gone, nothing is known (US-029 RN-03).
+     */
+    suspend fun isMissing(uri: String): Boolean
 }

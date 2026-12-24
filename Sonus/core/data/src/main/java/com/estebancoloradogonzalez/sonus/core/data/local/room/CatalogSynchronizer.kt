@@ -8,6 +8,7 @@ import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.TrackDao
 import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.Album
 import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.Artist
 import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.Genre
+import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.Track
 import com.estebancoloradogonzalez.sonus.core.data.mapper.toEntity
 import com.estebancoloradogonzalez.sonus.core.domain.model.ScanSummary
 import com.estebancoloradogonzalez.sonus.core.domain.model.ScannedTrack
@@ -37,7 +38,10 @@ class CatalogSynchronizer
         private val trackDao: TrackDao,
         private val timeProvider: TimeProvider,
     ) {
-        /** `uri → fileLastModifiedMs` of the persisted catalog, driving the `INCREMENTAL` diff (AC1). */
+        /**
+         * `uri → fileLastModifiedMs` of the tracks that can be played, driving the `INCREMENTAL` diff (AC1). The ones
+         * marked as not playable are left out, so they are always read again (US-029 RN-09).
+         */
         suspend fun indexedFingerprints(): Map<String, Long> =
             trackDao.fingerprints().associate { it.uri to it.fileLastModifiedMs }
 
@@ -55,16 +59,12 @@ class CatalogSynchronizer
                 val dateAddedMs = timeProvider.nowMs()
                 var added = 0
                 processed.forEach { track ->
-                    val artistId = resolveArtist(track.artistName)
-                    val albumId = resolveAlbum(track.albumName, artistId)
-                    val genreId = resolveGenre(track.genreName)
-                    val entity = track.toEntity(artistId, albumId, genreId, dateAddedMs)
-                    val existingId = trackDao.findIdByUri(track.uri)
-                    if (existingId == null) {
-                        trackDao.insert(entity)
+                    val existing = trackDao.findByUri(track.uri)
+                    if (existing == null) {
+                        trackDao.insert(track.resolve(dateAddedMs))
                         added++
                     } else {
-                        trackDao.update(entity.copy(id = existingId))
+                        trackDao.update(existing.updatedWith(track, dateAddedMs))
                     }
                 }
                 val purged =
@@ -82,6 +82,31 @@ class CatalogSynchronizer
                     orphanDimsPurged = orphanDimsPurged,
                 )
             }
+
+        /**
+         * This track after reading its file again (US-029 RN-09). A file that cannot be read says nothing about its
+         * metadata, so it keeps the ones it had. A marked track that is recovered is still the same one: it keeps its
+         * content type and the date it was added.
+         */
+        private suspend fun Track.updatedWith(
+            scanned: ScannedTrack,
+            nowMs: Long,
+        ): Track =
+            when {
+                scanned.availability != TrackAvailability.AVAILABLE ->
+                    copy(availability = scanned.availability, fileLastModifiedMs = scanned.fileLastModifiedMs)
+                availability != TrackAvailability.AVAILABLE ->
+                    scanned.resolve(dateAddedMs).copy(id = id, contentType = contentType)
+                else -> scanned.resolve(nowMs).copy(id = id)
+            }
+
+        /** The row of this track, with its dimensions created when they are new. */
+        private suspend fun ScannedTrack.resolve(dateAddedMs: Long): Track {
+            val artistId = resolveArtist(artistName)
+            val albumId = resolveAlbum(albumName, artistId)
+            val genreId = resolveGenre(genreName)
+            return toEntity(artistId, albumId, genreId, dateAddedMs)
+        }
 
         private suspend fun resolveArtist(name: String?): Long {
             if (name.isNullOrBlank()) return SENTINEL_ID

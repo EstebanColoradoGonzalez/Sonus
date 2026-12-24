@@ -3,6 +3,7 @@ package com.estebancoloradogonzalez.sonus.service.playback
 import com.estebancoloradogonzalez.sonus.core.domain.model.QueueOrder
 import com.estebancoloradogonzalez.sonus.core.domain.model.RepeatMode
 import com.estebancoloradogonzalez.sonus.core.domain.model.ResumeStatus
+import com.estebancoloradogonzalez.sonus.core.domain.model.SkipNotice
 import com.estebancoloradogonzalez.sonus.service.playback.FakeActivePlaybackDao.Companion.queueItemId
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CoroutineScope
@@ -14,6 +15,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 
 /** The real coordinators over an in-memory engine and in-memory ports. */
+@Suppress("LongParameterList") // Every piece that a test may look at or prepare.
 class PlayerUnderTest(
     val coordinators: PlaybackCoordinators,
     val stops: TrackStopCoordinator,
@@ -21,6 +23,7 @@ class PlayerUnderTest(
     val repository: FakeSessionRepository,
     val random: FakeRandom,
     val loadedQueue: LoadedQueue,
+    val availability: FakeTrackAvailabilityRepository,
 ) {
     val skips = coordinators.skips
     val seeks = coordinators.seeks
@@ -32,6 +35,9 @@ class PlayerUnderTest(
     val points = coordinators.points
     val interruptions = coordinators.interruptions
     val outputLosses = coordinators.outputLosses
+
+    /** What the Listener was told about the tracks passed over. */
+    var notices: List<SkipNotice> = emptyList()
 
     /** How many orders of the screens were told to be rejected. */
     var rejectedCount = 0
@@ -116,7 +122,7 @@ class PlayerUnderTest(
         engine.currentIndex = next
         engine.currentPositionMs = 0
         if (next in engine.damaged) {
-            skips.onTrackFailed(next)
+            skips.onTrackFailed(next, isDamaged = true)
         } else {
             skips.onTrackReady(next)
             sound()
@@ -132,7 +138,7 @@ class PlayerUnderTest(
     }
 
     /** The current track fails while it is sounding. */
-    fun failTrack() = skips.onTrackFailed(engine.currentIndex)
+    fun failTrack() = skips.onTrackFailed(engine.currentIndex, isDamaged = true)
 
     /** The session is at the start of the track at [index], which is sounding. */
     fun assertSoundsFromStart(index: Int) {
@@ -198,7 +204,10 @@ fun TestScope.playerUnderTest(
     val loadedQueue = LoadedQueue(queue)
     val session = SessionPersistenceCoordinator(loadedQueue, repository)
     var onOrderRejected = {}
-    val skips = TrackSkipCoordinator(engine, loadedQueue, session, scope, onOrderRejected = { onOrderRejected() })
+    var onNotice: (SkipNotice) -> Unit = {}
+    val availability = FakeTrackAvailabilityRepository(queue)
+    val failures = TrackFailureCoordinator(loadedQueue, availability, scope) { onNotice(it) }
+    val skips = TrackSkipCoordinator(engine, loadedQueue, session, scope, failures) { onOrderRejected() }
     engine.answerChecksOf(skips, scope)
     // What other sessions added to the shared queue is not part of this one.
     scope.launch { loadedQueue.onLoaded(loadedQueue.persisted().take(queue.size)) }
@@ -206,37 +215,46 @@ fun TestScope.playerUnderTest(
     skips.onTrackReady(index)
     engine.currentIndex = index
     engine.currentPositionMs = positionMs
-    val seeks = TrackSeekCoordinator(engine, skips, session, scope)
     val stops = TrackStopCoordinator(engine, skips, session, scope)
-    val repeats = TrackRepeatCoordinator(engine, session, scope)
     val random = FakeRandom()
-    val shuffles = TrackShuffleCoordinator(engine, skips, session, scope, random)
-    val queueLock = Mutex()
-    val enqueues = TrackEnqueueCoordinator(engine, skips, loadedQueue, session, queueLock)
-    val removals = TrackRemovalCoordinator(engine, skips, seeks, loadedQueue, session, queueLock)
-    val reorders = TrackReorderCoordinator(engine, skips, seeks, loadedQueue, session, queueLock)
-    val points = ListeningPointCoordinator(skips, loadedQueue, session, scope)
     queue.listeningPoints = repository.listeningPoints
-    points.followSaved()
-    val interruptions =
-        InterruptionCoordinator(engine, skips, session, points, scope) { testScheduler.currentTime + engine.asleepMs }
-    val coordinators =
-        PlaybackCoordinators(
-            skips,
-            seeks,
-            repeats,
-            shuffles,
-            enqueues,
-            removals,
-            reorders,
-            points,
-            interruptions,
-            OutputLossCoordinator(engine, skips, interruptions),
-        )
-    val player = PlayerUnderTest(coordinators, stops, engine, repository, random, loadedQueue)
+    val coordinators = coordinatorsOver(engine, skips, loadedQueue, session, scope, random)
+    coordinators.points.followSaved()
+    skips.followAvailability()
+    val player = PlayerUnderTest(coordinators, stops, engine, repository, random, loadedQueue, availability)
     onOrderRejected = { player.rejectedCount++ }
+    onNotice = { player.notices += it }
     player.sound()
     return player
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@Suppress("LongParameterList") // What every coordinator shares.
+private fun TestScope.coordinatorsOver(
+    engine: FakeSkipEngine,
+    skips: TrackSkipCoordinator,
+    loadedQueue: LoadedQueue,
+    session: SessionPersistenceCoordinator,
+    scope: CoroutineScope,
+    random: FakeRandom,
+): PlaybackCoordinators {
+    val seeks = TrackSeekCoordinator(engine, skips, session, scope)
+    val queueLock = Mutex()
+    val points = ListeningPointCoordinator(skips, loadedQueue, session, scope)
+    val interruptions =
+        InterruptionCoordinator(engine, skips, session, points, scope) { testScheduler.currentTime + engine.asleepMs }
+    return PlaybackCoordinators(
+        skips = skips,
+        seeks = seeks,
+        repeats = TrackRepeatCoordinator(engine, session, scope),
+        shuffles = TrackShuffleCoordinator(engine, skips, session, scope, random),
+        enqueues = TrackEnqueueCoordinator(engine, skips, loadedQueue, session, queueLock),
+        removals = TrackRemovalCoordinator(engine, skips, seeks, loadedQueue, session, queueLock),
+        reorders = TrackReorderCoordinator(engine, skips, seeks, loadedQueue, session, queueLock),
+        points = points,
+        interruptions = interruptions,
+        outputLosses = OutputLossCoordinator(engine, skips, interruptions),
+    )
 }
 
 /** Tells [skips] whether each cued track can be played, like the Media3 listener does. */
@@ -253,7 +271,7 @@ private fun FakeSkipEngine.answerChecksOf(
             val isSameQueue = itemCount == cuedItemCount && moveCount == cuedMoveCount
             val current = if (isSameQueue) cued else currentIndex
             if (current in damaged) {
-                skips.onTrackFailed(current)
+                skips.onTrackFailed(current, isDamaged = true)
             } else {
                 skips.onTrackReady(current)
             }

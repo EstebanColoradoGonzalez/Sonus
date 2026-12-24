@@ -410,11 +410,13 @@ class TrackRepeatCoordinatorTest {
             }
 
         @Test
-        fun `tries the failed tracks again when one played to its end in between`() =
+        fun `tries the unmarked failed tracks again when one played to its end in between`() =
             runTest {
                 // Arrange
                 val trio = FakeActivePlaybackDao(List(3) { MUSIC })
                 val player = playerUnderTest(trio, index = 0).repeating(RepeatMode.ALL)
+                // A failure of unknown cause leaves the track unmarked (US-029 RN-05).
+                player.availability.doubtful = setOf(trackId(0), trackId(1))
                 repeat(2) {
                     player.failTrack()
                     advanceUntilIdle()

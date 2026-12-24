@@ -17,7 +17,10 @@ import kotlinx.coroutines.flow.StateFlow
 class FakeSafDataSource(
     private val filesByTree: Map<String, List<DiscoveredFile>> = emptyMap(),
     private val throwSecurity: Boolean = false,
+    private val missingUris: Set<String> = emptySet(),
 ) : SafDataSource {
+    override suspend fun isMissing(uri: String): Boolean = uri in missingUris
+
     override suspend fun listAudioFiles(treeUri: String): List<DiscoveredFile> {
         if (throwSecurity) throw SecurityException("permission revoked")
         return filesByTree[treeUri].orEmpty()
