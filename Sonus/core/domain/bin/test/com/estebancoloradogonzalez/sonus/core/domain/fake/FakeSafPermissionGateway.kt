@@ -22,4 +22,6 @@ class FakeSafPermissionGateway(
     override fun resolveDisplayPath(treeUri: String): String = displayPath
 
     override suspend fun hasPersistedPermission(treeUri: String): Boolean = persisted
+
+    override suspend fun hasWritePermission(treeUri: String): Boolean = persisted
 }

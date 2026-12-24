@@ -1,0 +1,90 @@
+PROTOTIPO: propuesta pendiente de validación con diseño
+
+HU #031: Editar los metadatos ID3 de una pista
+Plataforma: móvil
+
+1. BIBLIOTECA: menú de la pista
+
++------------------------------------------+
+|  Mi Primer Dia Sin Ti               [ ⋮ ]|
+|  Enanitos Verdes · Sin álbum             |
+|        +-------------------------------+ |
+|        | Reproducir a continuación     | |
+|        | Añadir al final de la cola    | |
+|        | Editar información            | |
+|        +-------------------------------+ |
++------------------------------------------+
+
+2. FORMULARIO: sin cambios, "Guardar" desactivado
+
++------------------------------------------+
+|  ‹  Editar información        (Guardar)  |
++------------------------------------------+
+|  Título                                  |
+|  [ Mi Primer Dia Sin Ti                ] |
+|  Artista                                 |
+|  [ Enanitos Verdes                     ] |
+|  Álbum                                   |
+|  [ Sin álbum                (ayuda)    ] |
+|  Género                                  |
+|  [ Rock                                ] |
+|  Número de pista        Año              |
+|  [ 2            ]       [ 1994         ] |
+|  Tipo                                    |
+|  ( ) Música  ( ) Podcast  (•) Sin definir|
++------------------------------------------+
+
+3. DATO NO VÁLIDO
+
+|  Número de pista        Año              |
+|  [ 0            ]       [ 1994         ] |
+|  Escribe un número del 1 al 999          |
+
+4. GUARDANDO: los campos no responden
+
++------------------------------------------+
+|  ‹  Editar información      Guardando…   |
++------------------------------------------+
+
+5. ÉXITO: de vuelta en la biblioteca
+
++------------------------------------------+
+|  Mi Primer Día Sin Ti               [ ⋮ ]|
+|  Enanitos Verdes · Big Bang              |
+|  +------------------------------------+  |
+|  | Cambios guardados                  |  |
+|  +------------------------------------+  |
++------------------------------------------+
+
+6. NO SE PUDO GUARDAR: conserva lo escrito
+
++------------------------------------------+
+|  ‹  Editar información        [Guardar]  |
++------------------------------------------+
+|  ! Esta pista está en el reproductor.    |
+|    Cambia de pista o detén la            |
+|    reproducción para guardar             |
+|  Título                                  |
+|  [ Mi Primer Día Sin Ti                ] |
++------------------------------------------+
+
+7. FORMATO NO EDITABLE: solo responde "Tipo"
+
++------------------------------------------+
+|  ‹  Editar información        (Guardar)  |
++------------------------------------------+
+|  Este formato no permite editar las      |
+|  etiquetas. Solo puedes cambiar el tipo  |
+|  Título                                  |
+|  : Nota de voz                         : |
+|  ...                                     |
+|  Tipo                                    |
+|  ( ) Música  ( ) Podcast  (•) Sin definir|
++------------------------------------------+
+
+8. SALIR CON CAMBIOS
+
++------------------------------------------+
+|  ¿Descartar los cambios?                 |
+|            [Seguir editando] [Descartar] |
++------------------------------------------+

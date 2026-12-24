@@ -22,8 +22,8 @@ data class RawTrackMetadata(
 )
 
 /**
- * Local ID3/embedded-metadata reader (blueprint C-04). Read-only for US-003; tag writing
- * (`TRG-META-01`) belongs to a later story. Purely local decoding — no network (ADR-010).
+ * Local ID3/embedded-metadata reader (blueprint C-04). Tags are written by
+ * [TagWriterDataSource] (`TRG-META-01`). Purely local decoding — no network (ADR-010).
  */
 interface Id3DataSource {
     fun readMetadata(

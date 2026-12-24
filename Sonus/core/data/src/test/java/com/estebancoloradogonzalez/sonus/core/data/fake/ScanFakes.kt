@@ -74,4 +74,5 @@ class TestDispatcherProvider(
 ) : DispatcherProvider {
     override val io: CoroutineDispatcher = dispatcher
     override val default: CoroutineDispatcher = dispatcher
+    override val main: CoroutineDispatcher = dispatcher
 }

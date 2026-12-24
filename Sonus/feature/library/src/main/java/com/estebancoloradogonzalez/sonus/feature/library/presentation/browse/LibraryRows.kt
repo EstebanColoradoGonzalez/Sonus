@@ -115,12 +115,13 @@ private fun TrackSort.labelRes(): Int =
  * Renders the current navigation level as a virtualized list (US-010). Called from `LibraryScreen`.
  * When browsing inside an album ([albumContextId] non-null), tapping a track starts playback from that
  * album context (US-013 Escenario 1); in the flat/search track lists rows are not playable in Slice A.
- * Every list of tracks lets add them to the queue (US-020 Scenario 4).
+ * Every list of tracks lets add them to the queue (US-020 Scenario 4) and correct them (US-031 RN-01).
  */
 @Composable
 internal fun ContentList(
     content: LibraryContent,
     onCommand: (LibraryCommand) -> Unit,
+    onEditTrack: (Long) -> Unit,
     albumContextId: Long?,
 ) {
     LazyColumn(modifier = Modifier.fillMaxSize()) {
@@ -149,6 +150,7 @@ internal fun ContentList(
                                 { onCommand(LibraryCommand.PlayTrack(trackId = track.id, albumId = albumId)) }
                             },
                         onEnqueue = { mode -> onCommand(LibraryCommand.Enqueue(track.id, mode)) },
+                        onEdit = { onEditTrack(track.id) },
                     )
                     HorizontalDivider()
                 }
@@ -208,6 +210,7 @@ private fun TrackRow(
     track: TrackView,
     onPlay: (() -> Unit)?,
     onEnqueue: (EnqueueMode) -> Unit,
+    onEdit: () -> Unit,
 ) {
     val title = track.title.orLabel(R.string.library_no_title)
     val playable = onPlay != null && track.availability == TrackAvailability.AVAILABLE
@@ -230,7 +233,7 @@ private fun TrackRow(
         },
         trailingContent = {
             when (track.availability) {
-                TrackAvailability.AVAILABLE -> TrackOptionsMenu(title = title, onEnqueue = onEnqueue)
+                TrackAvailability.AVAILABLE -> TrackOptionsMenu(title, onEnqueue, onEdit)
                 TrackAvailability.UNSUPPORTED ->
                     Text(
                         text = stringResource(R.string.library_track_unsupported),

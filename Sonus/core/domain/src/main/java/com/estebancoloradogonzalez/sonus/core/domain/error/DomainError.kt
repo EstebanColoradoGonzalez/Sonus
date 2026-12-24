@@ -107,6 +107,51 @@ sealed class DomainError(
         override val details: ErrorDetails? = null
     }
 
+    /** The file of the track no longer exists, so the track becomes `MISSING` (`TRG-META-01`, US-031 Scenario 11). */
+    data object FileUnavailable : DomainError(
+        code = "ERR_FILE_UNAVAILABLE",
+        severity = Severity.WARNING,
+        recoverable = true,
+    ) {
+        override val details: ErrorDetails = ErrorDetails.Io(IoCauseCode.NOT_FOUND)
+    }
+
+    /** The tags could not be written; the file and the catalog stay as they were (`TRG-META-01`, US-031 RN-06). */
+    data object TagWriteFailed : DomainError(
+        code = "ERR_TAG_WRITE_FAILED",
+        severity = Severity.ERROR,
+        recoverable = true,
+    ) {
+        override val details: ErrorDetails = ErrorDetails.Io(IoCauseCode.WRITE_FAILED)
+    }
+
+    /** There is no room to save the changes; everything stays as it was (`TRG-META-01`, US-031 Scenario 10). */
+    data object StorageFull : DomainError(
+        code = "ERR_STORAGE_FULL",
+        severity = Severity.ERROR,
+        recoverable = true,
+    ) {
+        override val details: ErrorDetails = ErrorDetails.Io(IoCauseCode.WRITE_FAILED)
+    }
+
+    /** The current track keeps its file open, so its tags cannot be written (`TRG-META-01`, US-031 Scenario 8). */
+    data object TrackInUse : DomainError(
+        code = "ERR_TRACK_IN_USE",
+        severity = Severity.WARNING,
+        recoverable = true,
+    ) {
+        override val details: ErrorDetails? = null
+    }
+
+    /** The library is being scanned, so nothing can be edited (`TRG-META-01`, US-031 Scenario 12). */
+    data object ScanInProgress : DomainError(
+        code = "ERR_SCAN_IN_PROGRESS",
+        severity = Severity.WARNING,
+        recoverable = true,
+    ) {
+        override val details: ErrorDetails? = null
+    }
+
     /** The engine has no queue loaded, so there is nothing to add a track to (`TRG-QUEUE-01`, US-020 Scenario 9). */
     data object NoActiveSession : DomainError(
         code = "ERR_NO_ACTIVE_SESSION",

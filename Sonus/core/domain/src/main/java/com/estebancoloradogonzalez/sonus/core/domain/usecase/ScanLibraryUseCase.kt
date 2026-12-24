@@ -4,6 +4,8 @@ import com.estebancoloradogonzalez.sonus.core.domain.command.LibraryCommand
 import com.estebancoloradogonzalez.sonus.core.domain.model.ScanState
 import com.estebancoloradogonzalez.sonus.core.domain.model.ScanSummary
 import com.estebancoloradogonzalez.sonus.core.domain.port.CatalogRepository
+import com.estebancoloradogonzalez.sonus.core.domain.port.LibraryWriteLock
+import com.estebancoloradogonzalez.sonus.core.domain.port.MetadataEditor
 import com.estebancoloradogonzalez.sonus.core.domain.port.ScanStateEmitter
 import com.estebancoloradogonzalez.sonus.core.domain.port.SourceFolderRepository
 import com.estebancoloradogonzalez.sonus.core.domain.result.OperationResult
@@ -14,7 +16,7 @@ import javax.inject.Inject
  * Runs the library scan (`TRG-LIB-03`). Drives the observable state cycle
  * `Scanning → Syncing → Finished`/`Aborted` through the [ScanStateEmitter]: the data layer publishes
  * the intermediate progress while [CatalogRepository.synchronize] runs, and this use case publishes
- * the terminal state and returns the typed outcome.
+ * the terminal state and returns the typed outcome. It waits for a track that is being saved (US-031 RN-10).
  */
 class ScanLibraryUseCase
     @Inject
@@ -22,8 +24,16 @@ class ScanLibraryUseCase
         private val sourceFolderRepository: SourceFolderRepository,
         private val catalogRepository: CatalogRepository,
         private val scanStateEmitter: ScanStateEmitter,
+        private val metadataEditor: MetadataEditor,
+        private val libraryWriteLock: LibraryWriteLock,
     ) {
-        suspend operator fun invoke(command: LibraryCommand.Scan): OperationResult<ScanSummary> {
+        suspend operator fun invoke(command: LibraryCommand.Scan): OperationResult<ScanSummary> =
+            libraryWriteLock.whenFree {
+                metadataEditor.recoverInterrupted()
+                scan(command)
+            }
+
+        private suspend fun scan(command: LibraryCommand.Scan): OperationResult<ScanSummary> {
             scanStateEmitter.update(ScanState.Scanning(processed = 0, total = null))
             val folders = sourceFolderRepository.observeAll().first()
             return when (val result = catalogRepository.synchronize(folders, command.mode)) {

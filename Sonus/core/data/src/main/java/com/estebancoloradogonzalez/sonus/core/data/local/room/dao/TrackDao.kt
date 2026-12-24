@@ -9,6 +9,7 @@ import com.estebancoloradogonzalez.sonus.core.domain.model.TrackAvailability
 
 /** Room DAO for the `track` table (blueprint §3, C-03). */
 @Dao
+@Suppress("TooManyFunctions") // The scan, the edits and the availability each need their own queries.
 interface TrackDao {
     @Insert
     suspend fun insert(track: Track): Long
@@ -18,6 +19,9 @@ interface TrackDao {
 
     @Query("SELECT * FROM track WHERE uri = :uri")
     suspend fun findByUri(uri: String): Track?
+
+    @Query("SELECT * FROM track WHERE id = :id")
+    suspend fun findById(id: Long): Track?
 
     @Query("SELECT uri FROM track WHERE id = :id")
     suspend fun findUriById(id: Long): String?

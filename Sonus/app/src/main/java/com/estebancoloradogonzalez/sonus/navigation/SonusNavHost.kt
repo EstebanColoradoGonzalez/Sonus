@@ -11,16 +11,21 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import com.estebancoloradogonzalez.sonus.feature.library.presentation.browse.LibraryScreen
+import com.estebancoloradogonzalez.sonus.feature.library.presentation.edit.EditTrackScreen
+import com.estebancoloradogonzalez.sonus.feature.library.presentation.edit.EditTrackViewModel
 import com.estebancoloradogonzalez.sonus.feature.library.presentation.scan.ScanProgressOverlay
 import com.estebancoloradogonzalez.sonus.feature.library.presentation.scan.ScanProgressViewModel
 import com.estebancoloradogonzalez.sonus.feature.library.presentation.scan.ScanScreen
@@ -33,6 +38,7 @@ import com.estebancoloradogonzalez.sonus.feature.player.presentation.toMiniPlaye
 import com.estebancoloradogonzalez.sonus.feature.settings.presentation.onboarding.NotificationPermissionScreen
 import com.estebancoloradogonzalez.sonus.feature.settings.presentation.onboarding.SourceFoldersScreen
 import com.estebancoloradogonzalez.sonus.feature.settings.presentation.settings.SettingsSourceFoldersScreen
+import kotlinx.coroutines.launch
 
 /** Shorter than the default, so the full player is fully shown within 500 ms (US-023 Scenario 7). */
 private const val TRANSITION_MS = 250
@@ -68,6 +74,7 @@ fun SonusNavHost(
     val playerViewModel: PlayerViewModel = hiltViewModel()
     val nowPlaying = playerViewModel.uiState.collectAsState()
     val notices = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
     PlaybackNotices(playerViewModel.rejectedOrders, playerViewModel.skipNotices, notices)
     // The scan overlay lives outside the destinations: this is the owner of its view model.
     val overlayOwner = checkNotNull(LocalViewModelStoreOwner.current)
@@ -102,6 +109,7 @@ fun SonusNavHost(
                 mainScreen = mainScreen,
             )
             sessionDestinations(navController, notices)
+            editDestination(navController, onNotice = { scope.launch { notices.showLatest(it) } })
         }
         MainScanProgressOverlay(navController = navController)
     }
@@ -195,6 +203,7 @@ private fun NavGraphBuilder.sonusDestinations(
             LibraryScreen(
                 onNavigateToSourceFolders = { navController.navigate(SonusRoute.SETTINGS_SOURCE_FOLDERS) },
                 onNavigateToPlayer = navController::openPlayer,
+                onEditTrack = navController::openEditor,
             )
         }
     }
@@ -222,6 +231,37 @@ private fun NavGraphBuilder.sessionDestinations(
             onNavigateBack = { navController.popBackStack() },
             notices = notices,
         )
+    }
+}
+
+/** The form of a track (US-031). It goes back to the library as it was, which shows its [onNotice]. */
+private fun NavGraphBuilder.editDestination(
+    navController: NavHostController,
+    onNotice: (String) -> Unit,
+) {
+    composable(
+        route = SonusRoute.EDIT_TRACK,
+        arguments = listOf(navArgument(EditTrackViewModel.ARG_TRACK_ID) { type = NavType.LongType }),
+    ) {
+        EditTrackScreen(
+            onClose = { notice ->
+                navController.popBackStack(SonusRoute.EDIT_TRACK, inclusive = true)
+                notice?.let(onNotice)
+            },
+        )
+    }
+}
+
+/** The latest notice takes the place of the one still on screen. */
+private suspend fun SnackbarHostState.showLatest(notice: String) {
+    currentSnackbarData?.dismiss()
+    showSnackbar(notice)
+}
+
+/** Opens the form of [trackId] once, however many touches ask for it. */
+private fun NavHostController.openEditor(trackId: Long) {
+    if (currentDestination?.route == SonusRoute.LIBRARY) {
+        navigate(SonusRoute.editTrack(trackId)) { launchSingleTop = true }
     }
 }
 

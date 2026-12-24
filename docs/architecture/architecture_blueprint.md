@@ -268,7 +268,8 @@ graph TB
   - **Dependencias Internas:** DAOs de Room, `SafDataSource`, `Id3DataSource`, `Media3PlayerDataSource`, mappers.
   - **Estructuras Atómicas Clave (Clases/Tipos):**
     - `CatalogRepositoryImpl`: traduce `BrowseQuery` a consultas Room paginadas (`PagingSource` → `Flow<PagingData<TrackView>>`) y proyecta `TrackView` ([RNF-01]).
-    - `MetadataEditorImpl`: **único orquestador** de edición ID3 — invoca `Id3DataSource.write` (disco) + actualización transaccional de `Track`/dimensiones (Room), con reversión optimista ante `ERR_TAG_WRITE_FAILED`.
+    - `MetadataEditorImpl`: **único orquestador** de edición ID3. Comprueba en orden que la pista se pueda guardar (`TRG-META-01`), reserva el archivo ante el motor y recupera las ediciones interrumpidas.
+    - `TagEditTransaction`: cambia el archivo y el Catálogo juntos, o ninguno. `TagEditJournal` guarda en almacenamiento privado el original, la copia editada y un registro de lo que se estaba haciendo (ADR-004).
     - `SessionRepositoryImpl`: persiste y rehidrata el estado de sesión sobre los DAOs (`PlaybackStateDao`/`QueueDao`/`PlaybackProgressDao`).
     - `ErrorMapper`: convierte excepciones SAF/Room/Media3 en `DomainError` tipados (borde de dominio, P1).
     - `EntityMappers`: funciones puras `Entity ↔ DomainModel`.
@@ -285,7 +286,9 @@ graph TB
   - **Responsabilidad (SRP):** Aislar cada tecnología externa tras una fachada delgada.
   - **Estructuras Atómicas Clave (Clases/Tipos):**
     - `SafDataSource`: envuelve `DocumentFile`/`ContentResolver`; recorrido recursivo, `takePersistableUriPermission`, lectura/escritura/borrado de bytes (C5).
-    - `Id3DataSource`: lectura/escritura de etiquetas con librería local sin red (ADR-004); traduce límites de formato a `ERR_TAG_WRITE_FAILED` ([Restricción 3]).
+    - `Id3DataSource`: lectura de etiquetas con `MediaMetadataRetriever`, completada en MP3 con el propio lector `readId3Texts`: Android adivina el alfabeto de los textos con tildes aunque la etiqueta lo indique, y no lee el año de ID3v2.4.
+    - `TagWriterDataSource`: escritura de etiquetas con librería local sin red (ADR-004). `detectAudioFormat` reconoce por el contenido los formatos que la admiten ([Restricción 3]).
+    - `AudioFileDataSource`: copia un archivo a almacenamiento privado y lo sobrescribe conservando su URI, que es la identidad de la pista.
     - `Media3PlayerDataSource`: puente hacia el `PlaybackService` (C-02) vía `MediaController`; expone `NowPlayingState`.
 
 ---
@@ -338,6 +341,7 @@ graph TB
     - `TrackFailureCoordinator`: lleva la cuenta de las pistas que fallan seguidas ([RF-09]), pide marcarlas y decide el único aviso (`TRG-OBS-04`), que `SkipNoticeBus` lleva a la presentación. No interviene en el salto ni lo retrasa.
     - `TrackAvailabilityRepository` (puerto del dominio, implementado en C-03): marca la pista según la causa. Si el archivo no se pudo leer, comprueba con `SafDataSource` que falta y que su Carpeta Fuente responde. Un error al guardar no llega al motor.
     - `createExoPlayer`: crea el reproductor sin reintentos de lectura y con un origen de datos que no abre los archivos de pistas marcadas, porque Media3 abre la siguiente por adelantado.
+    - `PlaybackFileReservation`: implementa el puerto `TrackFileReservation`. Hace esperar al motor antes de abrir un archivo que se está editando (`TRG-META-01`) y, al abrir la app, antes de abrir cualquiera hasta saber qué ediciones quedaron interrumpidas. `QueueFileCoordinator` dice cuál es la pista actual y descarta lo que el motor había leído por adelantado de la editada.
     - Desconexión de la salida ([RF-11], `TRG-ENV-02`): Media3 recibe `ACTION_AUDIO_BECOMING_NOISY` y pausa. `OutputLossCoordinator` decide lo demás: suelta el foco, guarda la sesión si algo sonaba o iba a sonar, y deja en pausa el destino de una orden en curso.
     - `MediaSessionCallback`: atiende los botones "Aleatorio" y "Repetición" de los controles del sistema, que Media3 no tiene (`TRG-ENV-03`). Las demás órdenes de C3 llegan por `PersistingPlayer`.
     - `PersistingPlayer`: envoltura del `Player` sobre la que se construye la `MediaSession`. Es el punto común de C1 y C3 para pausa, siguiente, anterior, búsqueda, modo de repetición y aleatorio.
@@ -366,12 +370,12 @@ graph TB
   - **Dependencias Internas:** `SafDataSource`, `Id3DataSource`, `CatalogSynchronizer`, DAOs de C-03.
   - **Estructuras Atómicas Clave (Clases/Tipos):**
     - `LibraryScanWorker` (`CoroutineWorker`): punto de entrada del escaneo; corre en `Dispatchers.IO`, reporta progreso vía `setProgress`/`Flow` y respeta cancelación por el Oyente.
-    - `CatalogSynchronizer`: núcleo determinista de [RF-03] — diff sistema-de-archivos vs. catálogo (modos `FULL` e `INCREMENTAL` por `fileLastModifiedMs`/`uri`), altas, revisión de las pistas marcadas, purga por fidelidad (Invariante 2) y purga de dimensiones huérfanas ([RNF-08]) en transacción. Con `SessionPointerKeeper` (C-03), purgar la pista actual deja la sesión guardada en la que la seguía.
+    - `CatalogSynchronizer`: núcleo determinista de [RF-03] — diff sistema-de-archivos vs. catálogo (modos `FULL` e `INCREMENTAL` por `fileLastModifiedMs`/`uri`), altas, revisión de las pistas marcadas, aplicación de cada edición ([RF-04]), purga por fidelidad (Invariante 2) y purga de dimensiones huérfanas ([RNF-08]) en transacción. Con `SessionPointerKeeper` (C-03), purgar la pista actual deja la sesión guardada en la que la seguía.
     - `ScanStateEmitter`: publica `ScanState.Scanning(processed,total)`/`Syncing`/`Finished`/`Aborted` ([RNF-03]); conserva el último catálogo coherente ante `ERR_SCAN_ABORTED`.
 - **Módulo / Componente:** `Ejecución de Metadatos y Borrado`
   - **Responsabilidad (SRP):** Ejecutar la edición de metadatos ([RF-04]) y el borrado físico confirmado ([RF-06]) como corrutinas puntuales en `Dispatchers.IO`, delegando la orquestación en los repositorios del dominio (`MetadataEditor`, `FileSystemGateway`). No usa WorkManager.
   - **Interfaces Expuestas:** Ejecución de los casos de uso `EditTrackTagsUseCase` y `DeleteFileUseCase` en segundo plano.
-  - **Dependencias Internas:** `MetadataEditorImpl` → `Id3DataSource`; borrado vía `SafDataSource`; re-sincronización de dimensiones huérfanas tras la operación.
+  - **Dependencias Internas:** `MetadataEditorImpl` → `TagEditTransaction`; borrado vía `SafDataSource`; re-sincronización de dimensiones huérfanas tras la operación.
 
 ## 4. Trazabilidad Funcional
 
@@ -384,7 +388,7 @@ graph TB
 | **[RF-01]** Config. Carpetas Fuente | `TRG-LIB-01/02` | `AddSourceFolderUseCase` · `RemoveSourceFolderUseCase` → `SourceFolderRepository` → `SafDataSource` | C-04 / Datos |
 | **[RF-02]** Escaneo + extracción ID3 | `TRG-LIB-03` | `LibraryScanWorker` → `SafDataSource` + `Id3DataSource` | C-04 |
 | **[RF-03]** Sincronización determinista del Catálogo | `TRG-LIB-03/04` | `CatalogSynchronizer` (diff, altas, revisión de pistas marcadas, purga por fidelidad + huérfanos) | C-04 / C-03 |
-| **[RF-04]** Edición directa de metadatos | `TRG-META-01` | `EditTrackTagsUseCase` → `MetadataEditor` → `MetadataEditorImpl` → `Id3DataSource` | Dominio / Datos / C-04 |
+| **[RF-04]** Edición directa de metadatos | `TRG-META-01` | `EditTrackTagsUseCase` → `MetadataEditor` → `MetadataEditorImpl` → `TagWriterDataSource` | Dominio / Datos / C-04 |
 | **[RF-05]** Gestión de Playlists | `TRG-PLST-01…06` | `Create/Rename/AddTracks/RemoveTrack/Reorder/DeletePlaylistUseCase` → `PlaylistRepository` → `PlaylistDao` | Dominio / C-03 |
 | **[RF-06]** Eliminación física con confirmación | `TRG-FILE-01` | `DeleteFileUseCase` (guardia Invariante 5) → `FileSystemGateway`/`SafDataSource` + purga en cascada (Room) | Dominio / C-04 / C-03 |
 | **[RF-07]** Decodificación y emisión continua | `TRG-PLAY-01/02/03/04/05/06` | `SonusPlayer` (ExoPlayer) y `TrackSkipCoordinator`, hospedados en `PlaybackService` | C-02 |
@@ -473,12 +477,14 @@ graph TB
 ### ADR-004: Librería de metadatos ID3 local con puente SAF
 
 - **Contexto:** [RF-04] exige leer y escribir etiquetas ID3 (ID3v1/v2, Vorbis Comments — [Restricción 3]) sobre el archivo físico. `MediaMetadataRetriever` solo lee. Las librerías maduras operan sobre `java.io.File`, incompatible con content-URIs de SAF (ADR-003). Todo debe ser local, sin red ([RNF-06]).
-- **Decisión:** Adoptar una librería JVM de *tagging* local (JAudioTagger o un *fork* para Android), encapsulada tras `Id3DataSource`. Puente SAF↔`File`: copiar a caché privada vía stream SAF, editar la etiqueta y reescribir los bytes al content-URI original (`ContentResolver.openOutputStream`).
+- **Decisión:** Adoptar una librería JVM de *tagging* local (JAudioTagger o un *fork* para Android), encapsulada tras `TagWriterDataSource`. Puente SAF↔`File`: copiar a almacenamiento privado vía SAF, editar la copia y reescribir los bytes sobre el content-URI original.
+- **Librería elegida (US-031):** JAudioTagger 3.0.1, solo para escribir; se sigue leyendo con `MediaMetadataRetriever`. La prueba de concepto escribió MP3, M4A, FLAC y Ogg Vorbis en Android sin alterar el audio, la carátula ni las demás etiquetas. Los textos de MP3 se escriben en UTF-16 (ID3v2.3) o UTF-8 (ID3v2.4), que declaran su alfabeto, y Sonus los lee por sí mismo cuando tienen tildes.
+- **Atomicidad:** sobrescribir por SAF no es atómico. Antes de tocar el archivo se guardan el original, la copia editada ya comprobada y un registro, todos sincronizados con el disco. Si falla la escritura o el Catálogo, se repone el original. Si el sistema cierra la app, al abrirla se termina o se deshace la edición. Requiere espacio libre para dos copias.
 - **Consecuencias:**
   - **(+)** Cumple la escritura de ID3 manteniéndose 100% local; el resto del sistema solo ve el puerto `MetadataEditor`.
-  - **(−)** El ciclo copiar-editar-reescribir sobre SAF puede ser lento para archivos grandes y debe garantizar atomicidad (no corromper el archivo ante fallo). Es la decisión con mayor incertidumbre técnica; se valida con una prueba de concepto temprana.
+  - **(−)** El ciclo copiar-editar-reescribir sobre SAF puede ser lento para archivos grandes.
   - **(−)** La cobertura de escritura depende de la librería; formatos no soportados degradan a `ERR_TAG_WRITE_FAILED` (contrato §3.2).
-  - **(−)** Licencia a auditar (JAudioTagger es LGPL) para compatibilidad con la distribución gratuita (Invariante 7).
+  - **(−)** JAudioTagger es LGPL. Es compatible con la distribución gratuita (Invariante 7) si se usa sin modificar, se incluye el aviso de su licencia y se permite reemplazarla. El aviso debe añadirse antes de publicar la app.
 
 ### ADR-005: Jetpack Compose + Single-Activity + Navigation Compose
 

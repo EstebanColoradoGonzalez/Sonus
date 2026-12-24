@@ -56,6 +56,10 @@ class FakeSkipEngine(
     var cued: List<Int> = emptyList()
         private set
 
+    /** Every position whose file was forgotten. */
+    var reloaded: List<Int> = emptyList()
+        private set
+
     /** `uri` of every track added. */
     var inserted: List<String> = emptyList()
         private set
@@ -123,6 +127,14 @@ class FakeSkipEngine(
         itemCount = 0
         currentIndex = 0
         currentPositionMs = 0
+    }
+
+    override fun reload(
+        index: Int,
+        uri: String,
+    ) {
+        check(index != currentIndex) { "The current track would be lost" }
+        reloaded += index
     }
 
     override fun cue(index: Int) {

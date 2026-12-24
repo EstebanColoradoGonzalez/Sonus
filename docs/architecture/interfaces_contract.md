@@ -126,6 +126,7 @@ data class RemoveSourceFolder(
 - **Tipo de Trigger (Entrada):** Comando C1 `LibraryCommand.Scan`. Disparadores: primera ejecución (onboarding), re-escaneo manual del Oyente, o cambio en el conjunto de carpetas fuente. Transición `IDLE → SCANNING` (§5.3 modelo de dominio).
 - **Descripción:** Recorre recursivamente las carpetas fuente vigentes vía SAF, extrae etiquetas ID3 ([RF-02]) y **sincroniza el Catálogo de forma determinista**: da de alta archivos nuevos, marca/purga los inexistentes (`MISSING`) y elimina sus referencias en playlists ([RF-03], Invariante 2). Campos ausentes → centinela id=1 / `NULL`, **nunca inferidos** (Invariante 4).
 - **Pistas marcadas (`UNSUPPORTED`/`MISSING`):** se revisan en todo escaneo, aunque su archivo no haya cambiado. Si el archivo se lee, la pista vuelve a `AVAILABLE` con sus metadatos actuales y conserva identidad, `contentType` y `dateAddedMs`. Si no se lee, queda `UNSUPPORTED` con los metadatos que tenía; esto vale también para una pista `AVAILABLE` cuyo archivo cambió. No cuenta como nueva en `ScanSummary`.
+- **Pistas ya registradas:** todo escaneo conserva su `contentType`, que asigna el Oyente (`TRG-META-01`), y su `dateAddedMs`, aunque el archivo haya cambiado.
 
 **Payload / Parámetros (Input):**
 
@@ -181,33 +182,36 @@ sealed interface ScanState {
 
 #### `TRG-META-01`: Editar Metadatos de Pista
 
-- **Tipo de Trigger (Entrada):** Comando C1 `MetadataCommand.EditTags`.
-- **Descripción:** Escribe las etiquetas ID3 modificadas **directamente en el archivo físico** ([RF-04]) vía SAF y propaga el cambio al Catálogo: recalcula FKs `artistId/albumId/genreId` (creando dimensiones si no existen) y **purga dimensiones que queden huérfanas** (Bucle de Coherencia del Catálogo, SDD §4.1). Transición `AVAILABLE → AVAILABLE` (§5.2). La UI refleja el cambio de forma optimista y persiste en segundo plano.
+- **Tipo de Trigger (Entrada):** Comando C1 `MetadataCommand.EditTags`. El formulario se llena antes con `MetadataEditor.load`, que lee el archivo.
+- **Descripción:** Escribe las etiquetas cambiadas **directamente en el archivo físico** ([RF-04]) vía SAF y propaga al Catálogo todo lo que el archivo dice después: recalcula FKs `artistId/albumId/genreId` (creando dimensiones si no existen), guarda la nueva fecha de modificación y **purga dimensiones que queden huérfanas** (Bucle de Coherencia del Catálogo, SDD §4.1). Transición `AVAILABLE → AVAILABLE` (§5.2). El formulario espera a que termine; la biblioteca cambia después.
+- **Tipo de contenido:** lo asigna el Oyente y se guarda solo en Sonus. Si es lo único que cambia, el archivo no se toca, y se puede cambiar también en la pista actual. Al cambiarlo se borra el punto de escucha.
+- **Formatos:** MP3, M4A, FLAC y Ogg Vorbis, reconocidos por su contenido. En los demás solo se cambia el tipo.
+- **Todo o nada:** si algo falla, el archivo y el Catálogo quedan como estaban. Si el sistema cierra la app a mitad, la edición se termina o se deshace al volver a abrirla, antes de reproducir o escanear.
 
 **Payload / Parámetros (Input):**
 
 ```kotlin
 data class EditTags(
-    val trackId: TrackId,           // Obligatorio. Pista objetivo.
-    val title: String?,             // Opcional. NULL = fijar ausente (sentinela §1 modelo de dominio). No se envía => sin cambio.
-    val artistName: String?,        // Opcional. Cadena vacía/blanco => centinela id=1. No se envía => sin cambio.
-    val albumName: String?,         // Opcional. Idem centinela.
-    val genreName: String?,         // Opcional. Idem centinela.
-    val trackNumber: Int?,          // Opcional. NULL admitido.
-    val releaseYear: Int?,          // Opcional. NULL admitido.
-    val contentType: ContentType?   // Opcional. MUSIC|PODCAST|UNKNOWN. Permite corregir la frontera semántica ([RF-04]).
-) // Semántica de campos "no enviados": patrón parcial (solo se mutan los campos presentes en el intent concreto).
+    val trackId: TrackId,                      // Obligatorio. Pista objetivo.
+    val tagChanges: Map<TagField, String?>,    // Solo las etiquetas que cambian. NULL = borrarla del archivo.
+    val contentType: ContentType?              // Opcional. MUSIC|PODCAST|UNKNOWN. NULL = no cambia.
+)
+enum class TagField { TITLE, ARTIST, ALBUM, GENRE, TRACK_NUMBER, YEAR }   // Número: 1 a 999. Año: 1 a 9999.
 ```
 
 **Respuesta / Salida (Output Esperado):**
 
-- **Estado / Efecto:** etiqueta ID3 reescrita en disco + fila `Track` y dimensiones actualizadas; la vista del catálogo (C2) refleja la nueva clasificación.
-- **Evento emitido:** `OperationResult<Unit>`.
+- **Estado / Efecto:** etiquetas reescritas en disco + fila `Track` y dimensiones actualizadas; la vista del catálogo (C2) refleja la nueva clasificación. Las etiquetas que no se editan y el audio no cambian.
+- **Evento emitido:** `OperationResult<Unit>`. Se informa solo el primer problema, en este orden:
 
 ```kotlin
-// Failure(DomainError.TagWriteFailed)     -> el formato no admite escritura de ese tag ([Restricción 3]) o falló la I/O.
-// Failure(DomainError.FileUnavailable)    -> el archivo ya no existe (=> pasa a MISSING, §5.2).
+// Failure(DomainError.EntityNotFound)     -> la pista ya no está en el catálogo.
+// Failure(DomainError.ScanInProgress)     -> hay un escaneo u otra edición en curso.
+// Failure(DomainError.TrackInUse)         -> es la pista actual del reproductor.
 // Failure(DomainError.PermissionRevoked)  -> sin permiso de escritura SAF sobre la carpeta origen.
+// Failure(DomainError.FileUnavailable)    -> el archivo ya no existe (=> pasa a MISSING, §5.2).
+// Failure(DomainError.StorageFull)        -> no hay espacio para las copias de seguridad.
+// Failure(DomainError.TagWriteFailed)     -> falló la escritura del archivo o del catálogo.
 ```
 
 #### `TRG-PLST-01`: Crear Playlist
@@ -979,7 +983,7 @@ enum class IoCauseCode { NOT_FOUND, ACCESS_DENIED, WRITE_FAILED, DECODE_FAILED, 
 
 | Código (App) | Sev. | Escenario de Fallo (Trigger origen) | Acción Sugerida (Consumidor) |
 | --- | --- | --- | --- |
-| `ERR_ENTITY_NOT_FOUND` | ERROR | El `id` referenciado (folder/playlist/track) no existe (`TRG-LIB-02`, `TRG-PLST-02/03/06`, `TRG-QUEUE-01/02`). | Refrescar la vista desde el flujo observable (C2); la entidad pudo ser purgada por un escaneo. |
+| `ERR_ENTITY_NOT_FOUND` | ERROR | El `id` referenciado (folder/playlist/track) no existe (`TRG-LIB-02`, `TRG-PLST-02/03/06`, `TRG-QUEUE-01/02`, `TRG-META-01`). | Refrescar la vista desde el flujo observable (C2); la entidad pudo ser purgada por un escaneo. |
 | `ERR_DUPLICATE_SOURCE_FOLDER` | WARNING | El `treeUri` ya estaba registrado como carpeta fuente (`TRG-LIB-01`). | Informar que la carpeta ya existe; no crear duplicado. |
 | `ERR_VALIDATION_BLANK_NAME` | ERROR | Nombre de playlist vacío tras `trim` (`TRG-PLST-01`, `TRG-PLST-02`). | Bloquear la confirmación hasta que el nombre no esté vacío. `details = Field("name", "not_blank")`. |
 | `ERR_REORDER_MISMATCH` | ERROR | La lista de reordenamiento no corresponde al contenido actual (`TRG-PLST-05`, `TRG-QUEUE-03`). | Descartar el reordenamiento y re-sincronizar desde el estado actual de la playlist o de la cola. En la cola, sin aviso. |
@@ -990,7 +994,10 @@ enum class IoCauseCode { NOT_FOUND, ACCESS_DENIED, WRITE_FAILED, DECODE_FAILED, 
 | Código (App) | Sev. | Escenario de Fallo (Trigger origen) | Acción Sugerida (Consumidor) |
 | --- | --- | --- | --- |
 | `ERR_FILE_UNAVAILABLE` | WARNING | El archivo objetivo ya no existe en disco al editar o borrar (`TRG-META-01`, `TRG-FILE-01`). | El `Track` pasa a `MISSING` (§5.2); informar y ofrecer re-escaneo. El registro se purga por fidelidad (Invariante 2). |
-| `ERR_TAG_WRITE_FAILED` | ERROR | El formato no admite escritura del tag o falló la I/O de la etiqueta ID3 (`TRG-META-01`, [Restricción 3]). | Revertir el cambio optimista en la UI; informar que ese campo no es editable para ese formato. |
+| `ERR_TAG_WRITE_FAILED` | ERROR | Falló la escritura de las etiquetas o del catálogo (`TRG-META-01`, [Restricción 3]). | El archivo y el catálogo quedan como estaban; conservar lo escrito en el formulario para reintentar. |
+| `ERR_STORAGE_FULL` | ERROR | No hay espacio para las copias que protegen el archivo (`TRG-META-01`). | Informar; nada cambió. |
+| `ERR_TRACK_IN_USE` | WARNING | Se editan las etiquetas de la pista actual del reproductor (`TRG-META-01`). | Pedir que se cambie de pista o se detenga la reproducción. |
+| `ERR_SCAN_IN_PROGRESS` | WARNING | Se guarda una edición durante un escaneo (`TRG-META-01`). | Pedir que se espere a que termine. |
 | `ERR_STORAGE_IO` | ERROR | Fallo genérico de I/O local no clasificado (lectura SAF, transacción Room). | Reintentar una vez, salvo durante la reproducción (`TRG-ENV-04`); si persiste, informar sin bloquear el resto de la app. `details = Io(UNKNOWN_LOCAL)`. |
 
 **Categoría D — Reproducción** *(Invariante 6 / [RF-07], [RF-08], [RF-09] — mayormente absorbidos por P2)*
@@ -1023,6 +1030,7 @@ enum class IoCauseCode { NOT_FOUND, ACCESS_DENIED, WRITE_FAILED, DECODE_FAILED, 
 | **Next, Previous** (`TRG-PLAY-03/04`) | Acumulación: cada pulsación cuenta y se aplica en orden, también si se mezclan ambos sentidos | La pista final suena tras 300 ms sin pulsaciones; presupuesto total < 1 s desde la última | Las pistas intermedias no suenan ni modifican su punto de escucha. El umbral de 3 s se evalúa solo en la primera pulsación. |
 | **Reordenar playlist / cola** (`TRG-PLST-05` / `TRG-QUEUE-03`) | *Batching* en una sola transacción | 1 transacción Room por gesto completo | Contigüidad y unicidad de posiciones se garantizan atómicamente ([F-8]). |
 | **Escaneo** (`TRG-LIB-03`) | *Single-flight*: un escaneo activo a la vez | Re-solicitudes se ignoran o encolan como uno solo | Evita escaneos concurrentes sobre las mismas carpetas; el ciclo `SCANNING` es exclusivo (§5.3). |
+| **Edición de metadatos** (`TRG-META-01`) | Una edición o un escaneo a la vez (`LibraryWriteLock`) | La edición se rechaza si hay un escaneo; el escaneo espera a que termine la edición | Los dos escriben el catálogo y leen los mismos archivos. |
 
 **Penalización por exceso:** **ninguna.** No hay bloqueo, ni código `429`, ni *cooldown* impuesto al Oyente. El "exceso" se absorbe por coalescencia/descarte silencioso del evento redundante. La única exclusión activa es el *single-flight* del escaneo, que **no penaliza** sino que reutiliza el ciclo en curso.
 
@@ -1036,7 +1044,7 @@ enum class IoCauseCode { NOT_FOUND, ACCESS_DENIED, WRITE_FAILED, DECODE_FAILED, 
 | **Inicio de reproducción** (`TRG-PLAY-01`, `PREPARING → PLAYING`) | **Sub-segundo** | Si la preparación excede el umbral, mostrar estado `PREPARING` visible; nunca congelar la UI. | [RNF-02] |
 | **Escaneo de biblioteca** (`TRG-LIB-03/04`) | Sin límite superior duro | Si supera **1 s**, emitir `ScanState.Scanning(processed, total)` con progreso determinista. Corre en *background thread*; jamás bloquea el hilo principal. | [RNF-03] |
 | **Restauración de sesión** (`TRG-ENV-05`) | **< 2 s** al volver a abrir | Rehidratar `PlaybackState` + `QueueItem` dentro del presupuesto; sin autoplay. | [RNF-05] |
-| **Persistencia de edición de metadatos** (`TRG-META-01`) | Imperceptible (UI optimista) | Reflejar el cambio en UI de inmediato; persistir en segundo plano. Si falla, revertir con `ERR_TAG_WRITE_FAILED` (§3.2). | SDD §4.1 (Retraso de persistencia) |
+| **Persistencia de edición de metadatos** (`TRG-META-01`) | Según el tamaño del archivo | El formulario muestra "Guardando…" y no se puede cerrar. La biblioteca cambia al terminar; si falla, nada cambia (§3.2). | SDD §4.1 (Retraso de persistencia) |
 
 **Tiempo Máximo de Ejecución (Timeout):** las operaciones locales de larga duración (escaneo, edición masiva) **no se abortan por reloj**; se ejecutan de forma asíncrona con reporte de progreso ([RNF-03]) y son **cancelables por el Oyente** (p. ej. detener un escaneo), no por un temporizador del sistema. La única "cancelación" legítima proviene de la voluntad del Oyente o de la revocación de permisos del SO (`ERR_SCAN_ABORTED`), nunca de un umbral temporal arbitrario.
 

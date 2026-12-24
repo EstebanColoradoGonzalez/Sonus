@@ -73,4 +73,31 @@
     <string name="library_enqueue_no_session">Reproduce algo primero para poder añadir pistas a la cola</string>
     <string name="library_enqueue_track_missing">Esta pista ya no está en tu biblioteca</string>
     <string name="player_empty_playable_queue">No hay pistas reproducibles en este contexto.</string>
+    <string name="library_edit_track">Editar información</string>
+    <string name="edit_track_title">Editar información</string>
+    <string name="edit_track_glyph_back" translatable="false">‹</string>
+    <string name="edit_track_save">Guardar</string>
+    <string name="edit_track_saving">Guardando…</string>
+    <string name="edit_track_saved">Cambios guardados</string>
+    <string name="edit_track_field_title">Título</string>
+    <string name="edit_track_field_artist">Artista</string>
+    <string name="edit_track_field_album">Álbum</string>
+    <string name="edit_track_field_genre">Género</string>
+    <string name="edit_track_field_track_number">Número de pista</string>
+    <string name="edit_track_field_year">Año</string>
+    <string name="edit_track_type">Tipo</string>
+    <string name="edit_track_type_music">Música</string>
+    <string name="edit_track_type_podcast">Podcast</string>
+    <string name="edit_track_type_unknown">Sin definir</string>
+    <string name="edit_track_invalid_track_number">Escribe un número del 1 al 999</string>
+    <string name="edit_track_invalid_year">Escribe un año del 1 al 9999</string>
+    <string name="edit_track_format_not_editable">Este formato no permite editar las etiquetas. Solo puedes cambiar el tipo</string>
+    <string name="edit_track_error_in_use">Esta pista está en el reproductor. Cambia de pista o detén la reproducción para guardar</string>
+    <string name="edit_track_error_scanning">Espera a que termine el escaneo para guardar</string>
+    <string name="edit_track_error_permission">Sonus no tiene permiso para modificar este archivo. Quita su carpeta fuente y vuelve a agregarla</string>
+    <string name="edit_track_error_storage_full">No hay espacio suficiente para guardar los cambios</string>
+    <string name="edit_track_error_failed">No se pudieron guardar los cambios. El archivo quedó como estaba</string>
+    <string name="edit_track_discard_title">¿Descartar los cambios?</string>
+    <string name="edit_track_discard">Descartar</string>
+    <string name="edit_track_keep_editing">Seguir editando</string>
 </resources>

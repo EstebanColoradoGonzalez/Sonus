@@ -32,6 +32,18 @@ class PlayerRequestOutcomeTest {
     }
 
     @Test
+    fun `stays on the form of a track when there is a session and when there is none`() {
+        // Arrange
+        val routes = listOf(SonusRoute.EDIT_TRACK)
+
+        // Act
+        val outcomes = listOf(true, false).flatMap { resolveAll(routes, hasSession = it) }
+
+        // Assert
+        assertThat(outcomes).containsExactly(PlayerRequestOutcome.STAY, PlayerRequestOutcome.STAY)
+    }
+
+    @Test
     fun `stays on the main screens when the scan overlay covers them`() {
         // Arrange
         val routes = listOf(SonusRoute.LIBRARY, SonusRoute.SETTINGS_SOURCE_FOLDERS)

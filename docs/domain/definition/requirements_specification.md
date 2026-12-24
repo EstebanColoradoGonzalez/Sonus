@@ -8,12 +8,12 @@
 ### Dominio de Indexación y Descubrimiento (Motor de Biblioteca)
 
 - **[RF-01] [Configuración de Carpetas Fuente]:** El sistema debe permitir al Oyente seleccionar, agregar y remover directorios específicos del sistema de archivos local que actuarán como origen exclusivo para el descubrimiento de archivos de audio.
-- **[RF-02] [Escaneo y Extracción Local de ID3]:** El sistema debe iterar recursivamente sobre las carpetas fuente para identificar archivos de audio soportados y extraer sus etiquetas ID3 (título, artista, álbum, género, número de pista, año, carátula, tipo de contenido), asignando el valor explícito "Sin información" a los campos ausentes, sin realizar inferencias algorítmicas.
+- **[RF-02] [Escaneo y Extracción Local de ID3]:** El sistema debe iterar recursivamente sobre las carpetas fuente para identificar archivos de audio soportados y extraer sus etiquetas ID3 (título, artista, álbum, género, número de pista, año, carátula), asignando el valor explícito "Sin información" a los campos ausentes, sin realizar inferencias algorítmicas. El tipo de contenido (música o podcast) no es una etiqueta del archivo: lo asigna el Oyente y los escaneos lo conservan.
 - **[RF-03] [Sincronización Determinista del Catálogo]:** El sistema debe actualizar el Catálogo reflejando el estado real del sistema de archivos: incorporando nuevos archivos descubiertos y eliminando automáticamente las entradas y referencias en playlists de aquellos archivos que ya no existan físicamente en las carpetas fuente.
 
 ### Dominio de Soberanía Informacional (Gestión de Metadatos y Entidades)
 
-- **[RF-04] [Edición Directa de Metadatos Embebidos]:** El sistema debe permitir al Oyente modificar los valores de las etiquetas ID3 desde la interfaz visual y escribir estos cambios directamente en el archivo físico, propagando la actualización inmediatamente a la vista del Catálogo.
+- **[RF-04] [Edición Directa de Metadatos Embebidos]:** El sistema debe permitir al Oyente modificar los valores de las etiquetas ID3 desde la interfaz visual y escribir estos cambios directamente en el archivo físico, propagando la actualización a la vista del Catálogo en cuanto termina de escribirse. El tipo de contenido también se puede cambiar, y se guarda solo en Sonus.
 - **[RF-05] [Gestión de Agrupaciones (Playlists)]:** El sistema debe permitir al Oyente crear, renombrar, reordenar, poblar y eliminar colecciones lógicas de archivos de audio, almacenando estas referencias localmente.
 - **[RF-06] [Eliminación Física con Confirmación]:** El sistema debe ejecutar la eliminación física permanente de un archivo de audio del dispositivo, previa confirmación explícita del Oyente, purgando simultáneamente su registro en el Catálogo y cualquier agrupación asociada.
 
@@ -60,7 +60,7 @@
 
 - **[Archivo de Audio]:** La unidad atómica del sistema, consistente en un archivo digital físico almacenado en el almacenamiento local del dispositivo que contiene una pista codificada (sea música o podcast).
 
-- **[Metadatos Embebidos]:** El conjunto de propiedades informacionales intrínsecas (etiquetas ID3 como título, artista, álbum, género, carátula, tipo) adheridas físicamente a un Archivo de Audio, las cuales dictan su clasificación objetiva.
+- **[Metadatos Embebidos]:** El conjunto de propiedades informacionales intrínsecas (etiquetas ID3 como título, artista, álbum, género, carátula) adheridas físicamente a un Archivo de Audio, las cuales dictan su clasificación objetiva.
 
 - **[Motor de Biblioteca]:** El agente lógico subordinado responsable exclusivamente de escanear el sistema de archivos local, extraer los Metadatos Embebidos, construir el Catálogo y persistir las modificaciones físicas sobre los archivos.
 

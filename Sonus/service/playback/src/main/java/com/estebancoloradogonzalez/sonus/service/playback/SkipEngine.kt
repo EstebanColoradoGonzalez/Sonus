@@ -96,6 +96,15 @@ interface SkipEngine {
      */
     fun move(move: QueueMove)
 
+    /**
+     * Forgets what was read ahead of the track at [index], whose file at [uri] is changing, without playing, pausing or
+     * moving. It must not be the current one.
+     */
+    fun reload(
+        index: Int,
+        uri: String,
+    )
+
     /** Moves to [index] and prepares it; whether it can be played is reported later as an engine event. */
     fun cue(index: Int)
 

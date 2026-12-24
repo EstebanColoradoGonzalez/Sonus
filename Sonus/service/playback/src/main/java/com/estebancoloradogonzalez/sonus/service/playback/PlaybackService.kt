@@ -67,6 +67,9 @@ class PlaybackService : MediaSessionService() {
     lateinit var sessionRepository: SessionRepository
 
     @Inject
+    lateinit var fileReservation: PlaybackFileReservation
+
+    @Inject
     lateinit var random: Random
 
     @Inject
@@ -89,7 +92,7 @@ class PlaybackService : MediaSessionService() {
         super.onCreate()
         setMediaNotificationProvider(notifications.createProvider())
         val loadedQueue = LoadedQueue(activePlaybackDao)
-        val exoPlayer = createExoPlayer(this, loadedQueue::isUnplayableFile)
+        val exoPlayer = createExoPlayer(this, loadedQueue::isUnplayableFile, fileReservation::awaitOpenable)
         // Wrap the engine so every transport order from any surface (C1 or C3 media buttons routed by the
         // MediaSession) goes through a single point (`TRG-PLAY-02` to `08`, §5.1).
         val session = SessionPersistenceCoordinator(loadedQueue, sessionRepository)
@@ -104,6 +107,7 @@ class PlaybackService : MediaSessionService() {
         val sonusPlayer =
             SonusPlayer(persistingPlayer, loadedQueue, playbackStateDao, publisher, coordinators, rejectedOrderBus)
         this.sonusPlayer = sonusPlayer
+        fileReservation.attach(QueueFileCoordinator(engine, skips, loadedQueue), publisher::publishLoaded)
         orders = PlaybackOrders(sonusPlayer, queueRequests, scope, ::stopSelf, ::keepAlive)
         this.skips = skips
         val policy = NotificationPolicy(skips)
@@ -283,6 +287,7 @@ class PlaybackService : MediaSessionService() {
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = mediaSession
 
     override fun onDestroy() {
+        fileReservation.detach()
         mediaSession?.release()
         mediaSession = null
         sonusPlayer?.release()

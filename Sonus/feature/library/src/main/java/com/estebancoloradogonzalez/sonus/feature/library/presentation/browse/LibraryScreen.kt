@@ -48,6 +48,7 @@ import kotlinx.coroutines.flow.collectLatest
 fun LibraryScreen(
     onNavigateToSourceFolders: () -> Unit,
     onNavigateToPlayer: () -> Unit,
+    onEditTrack: (Long) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: LibraryViewModel = hiltViewModel(),
 ) {
@@ -75,16 +76,19 @@ fun LibraryScreen(
         modifier = modifier,
         onCommand = viewModel::onCommand,
         onNavigateToSourceFolders = onNavigateToSourceFolders,
+        onEditTrack = onEditTrack,
     )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
+@Suppress("LongParameterList") // The state, and every way out of the screen.
 private fun LibraryScaffold(
     uiState: LibraryUiState,
     snackbarHostState: SnackbarHostState,
     onCommand: (LibraryCommand) -> Unit,
     onNavigateToSourceFolders: () -> Unit,
+    onEditTrack: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Scaffold(
@@ -129,7 +133,7 @@ private fun LibraryScaffold(
             uiState.shuffleAlbumId?.let { albumId ->
                 ShuffleAlbumButton(onClick = { onCommand(LibraryCommand.ShuffleAlbum(albumId)) })
             }
-            LibraryBody(uiState = uiState, onCommand = onCommand)
+            LibraryBody(uiState = uiState, onCommand = onCommand, onEditTrack = onEditTrack)
         }
     }
 }
@@ -178,6 +182,7 @@ private fun Breadcrumb(
 private fun LibraryBody(
     uiState: LibraryUiState,
     onCommand: (LibraryCommand) -> Unit,
+    onEditTrack: (Long) -> Unit,
 ) {
     when {
         uiState.isLoading -> LoadingBody()
@@ -186,6 +191,7 @@ private fun LibraryBody(
             ContentList(
                 content = uiState.content,
                 onCommand = onCommand,
+                onEditTrack = onEditTrack,
                 albumContextId = (uiState.currentNode as? LibraryNode.AlbumTracks)?.albumId,
             )
     }

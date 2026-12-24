@@ -22,6 +22,8 @@ import com.estebancoloradogonzalez.sonus.core.domain.model.RepeatMode
 class Media3SkipEngine(
     private val player: ExoPlayer,
 ) : SkipEngine {
+    private var reloadCount = 0
+
     override val currentIndex: Int
         get() = player.currentMediaItemIndex
 
@@ -116,6 +118,18 @@ class Media3SkipEngine(
         }
     }
 
+    /** With the same address the player would keep what it has, so each time the item is told apart by its key. */
+    override fun reload(
+        index: Int,
+        uri: String,
+    ) {
+        val order = shuffledOrder
+        val item = MediaItem.Builder().setUri(uri).setCustomCacheKey("$RELOAD_KEY${reloadCount++}").build()
+        player.replaceMediaItem(index, item)
+        // The player takes the item for a new one, and places it at random.
+        order?.let { shuffledOrder = it }
+    }
+
     override fun cue(index: Int) = moveTo(index, positionMs = 0L)
 
     override fun play() {
@@ -187,6 +201,7 @@ class Media3SkipEngine(
     }
 
     private companion object {
+        const val RELOAD_KEY = "reload-"
         const val SILENT_VOLUME = 0f
         const val FULL_VOLUME = 1f
 

@@ -80,6 +80,13 @@ class NowPlayingPublisher(
         }
     }
 
+    /** Publishes again a session that is loaded, because what the library says of its track may have changed. */
+    fun publishLoaded() {
+        if (player.mediaItemCount > 0) {
+            publish()
+        }
+    }
+
     fun publish() {
         val publishedStatus = status
         val shown = nowPlayingBus.state.value

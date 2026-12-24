@@ -15,12 +15,14 @@ import java.io.IOException
 
 /**
  * Creates the audio engine. It opens the next track ahead of time, so the files that [isUnplayable] says cannot be
- * played are refused here (US-029 RN-05); it is asked from the thread that loads them.
+ * played are refused here (US-029 RN-05); it is asked from the thread that loads them. [awaitOpenable] holds that
+ * thread while the file is being written (US-031 RN-09).
  */
 @OptIn(UnstableApi::class)
 internal fun createExoPlayer(
     context: Context,
     isUnplayable: (uri: String) -> Boolean,
+    awaitOpenable: (uri: String) -> Unit,
 ): ExoPlayer {
     val audioAttributes =
         AudioAttributes.Builder()
@@ -29,6 +31,7 @@ internal fun createExoPlayer(
             .build()
     val dataSourceFactory =
         ResolvingDataSource.Factory(DefaultDataSource.Factory(context)) { request ->
+            awaitOpenable(request.uri.toString())
             if (isUnplayable(request.uri.toString())) {
                 throw IOException("The track is already known not to be playable")
             }

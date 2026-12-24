@@ -3,18 +3,73 @@ package com.estebancoloradogonzalez.sonus.core.domain.usecase
 import com.estebancoloradogonzalez.sonus.core.domain.command.LibraryCommand
 import com.estebancoloradogonzalez.sonus.core.domain.error.DomainError
 import com.estebancoloradogonzalez.sonus.core.domain.fake.FakeCatalogRepository
+import com.estebancoloradogonzalez.sonus.core.domain.fake.FakeMetadataEditor
 import com.estebancoloradogonzalez.sonus.core.domain.fake.FakeScanStateEmitter
 import com.estebancoloradogonzalez.sonus.core.domain.fake.FakeSourceFolderRepository
 import com.estebancoloradogonzalez.sonus.core.domain.model.ScanMode
 import com.estebancoloradogonzalez.sonus.core.domain.model.ScanState
 import com.estebancoloradogonzalez.sonus.core.domain.model.ScanSummary
 import com.estebancoloradogonzalez.sonus.core.domain.model.SourceFolder
+import com.estebancoloradogonzalez.sonus.core.domain.port.LibraryWriteLock
 import com.estebancoloradogonzalez.sonus.core.domain.result.OperationResult
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class ScanLibraryUseCaseTest {
+    private val editor = FakeMetadataEditor()
+    private val lock = LibraryWriteLock()
+
+    private fun scanLibrary(
+        folders: FakeSourceFolderRepository,
+        catalog: FakeCatalogRepository,
+        emitter: FakeScanStateEmitter,
+    ) = ScanLibraryUseCase(folders, catalog, emitter, editor, lock)
+
+    @Test
+    fun `starts once the track that is being saved is finished when a scan is requested meanwhile`() =
+        runTest {
+            // Arrange (US-031 RN-10)
+            val summary = ScanSummary(added = 0, purged = 0, unsupported = 0, orphanDimsPurged = 0)
+            val catalog = FakeCatalogRepository(OperationResult.Success(summary))
+            val emitter = FakeScanStateEmitter()
+            val useCase = scanLibrary(FakeSourceFolderRepository(), catalog, emitter)
+            val saving = CompletableDeferred<Unit>()
+            launch { lock.whenFree { saving.await() } }
+            runCurrent()
+
+            // Act
+            launch { useCase(LibraryCommand.Scan()) }
+            runCurrent()
+            val emissionsWhileSaving = emitter.emissions.toList()
+            saving.complete(Unit)
+            advanceUntilIdle()
+
+            // Assert
+            assertThat(emissionsWhileSaving).isEmpty()
+            assertThat(emitter.emissions.last()).isEqualTo(ScanState.Finished(summary))
+        }
+
+    @Test
+    fun `recovers the interrupted edits before reading the files when it scans`() =
+        runTest {
+            // Arrange
+            val catalog = FakeCatalogRepository(OperationResult.Failure(DomainError.PermissionRevoked))
+            val useCase = scanLibrary(FakeSourceFolderRepository(), catalog, FakeScanStateEmitter())
+
+            // Act
+            useCase(LibraryCommand.Scan())
+
+            // Assert
+            assertThat(editor.recoveryCount).isEqualTo(1)
+        }
+
     @Test
     fun `returns Success and publishes Scanning then Finished when the scan completes`() =
         runTest {
@@ -26,7 +81,7 @@ class ScanLibraryUseCaseTest {
             )
             val catalog = FakeCatalogRepository(OperationResult.Success(summary))
             val emitter = FakeScanStateEmitter()
-            val useCase = ScanLibraryUseCase(sourceFolders, catalog, emitter)
+            val useCase = scanLibrary(sourceFolders, catalog, emitter)
 
             // Act
             val result = useCase(LibraryCommand.Scan(ScanMode.FULL))
@@ -46,7 +101,7 @@ class ScanLibraryUseCaseTest {
             val error = DomainError.ScanAborted(DomainError.PermissionRevoked)
             val catalog = FakeCatalogRepository(OperationResult.Failure(error))
             val emitter = FakeScanStateEmitter()
-            val useCase = ScanLibraryUseCase(FakeSourceFolderRepository(), catalog, emitter)
+            val useCase = scanLibrary(FakeSourceFolderRepository(), catalog, emitter)
 
             // Act
             val result = useCase(LibraryCommand.Scan(ScanMode.FULL))

@@ -49,6 +49,8 @@ dependencies {
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)
     implementation(libs.androidx.documentfile)
+    // Writes the tags of the audio files, entirely on the device (ADR-004).
+    implementation(libs.jaudiotagger)
 
     testImplementation(libs.junit.jupiter.api)
     testRuntimeOnly(libs.junit.jupiter.engine)

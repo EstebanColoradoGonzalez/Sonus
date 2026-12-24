@@ -1,5 +1,7 @@
 package com.estebancoloradogonzalez.sonus.navigation
 
+import com.estebancoloradogonzalez.sonus.feature.library.presentation.edit.EditTrackViewModel
+
 /** Route identifiers for the Single-Activity navigation graph. */
 internal object SonusRoute {
     const val ONBOARDING = "onboarding"
@@ -9,6 +11,10 @@ internal object SonusRoute {
     const val SETTINGS_SOURCE_FOLDERS = "settings_source_folders"
     const val PLAYER = "player"
     const val QUEUE = "queue"
+    const val EDIT_TRACK = "edit_track/{${EditTrackViewModel.ARG_TRACK_ID}}"
+
+    /** Way to the form of [trackId] (US-031). */
+    fun editTrack(trackId: Long): String = "edit_track/$trackId"
 
     /**
      * Whether [route] is one of the main screens: they show the mini-player and the scan overlay, and only they open

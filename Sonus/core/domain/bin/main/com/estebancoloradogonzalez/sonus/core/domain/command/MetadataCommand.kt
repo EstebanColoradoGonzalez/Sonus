@@ -1,0 +1,18 @@
+package com.estebancoloradogonzalez.sonus.core.domain.command
+
+import com.estebancoloradogonzalez.sonus.core.domain.model.ContentType
+import com.estebancoloradogonzalez.sonus.core.domain.model.TagField
+import com.estebancoloradogonzalez.sonus.core.domain.model.TrackId
+
+/** Intentions of the Listener over the metadata of a track (channel C1, interfaces_contract §2.2). */
+sealed interface MetadataCommand {
+    /**
+     * Corrects a track (`TRG-META-01`). [tagChanges] only has the tags that change, with `null` for the ones to remove,
+     * and [contentType] is `null` when it does not change. The type is kept in Sonus, not in the file (US-031 RN-11).
+     */
+    data class EditTags(
+        val trackId: TrackId,
+        val tagChanges: Map<TagField, String?>,
+        val contentType: ContentType?,
+    ) : MetadataCommand
+}

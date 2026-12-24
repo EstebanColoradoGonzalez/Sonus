@@ -2,7 +2,7 @@ package com.estebancoloradogonzalez.sonus.navigation
 
 /** Where touching the playback notification leads (US-025 RN-05). */
 internal enum class PlayerRequestOutcome {
-    /** Nothing changes: the full player, or the scan overlay, is already shown. */
+    /** Nothing changes: the full player, the scan overlay or a form that would be lost is shown (US-031). */
     STAY,
 
     /** The full player opens over the current screen. */
@@ -24,6 +24,7 @@ internal fun resolvePlayerRequest(
     when {
         // The overlay only covers the main screens.
         isScanOverlayVisible && SonusRoute.isMain(route) -> PlayerRequestOutcome.STAY
+        route == SonusRoute.EDIT_TRACK -> PlayerRequestOutcome.STAY
         !hasSession -> PlayerRequestOutcome.RETURN_TO_LIBRARY
         route == SonusRoute.QUEUE -> PlayerRequestOutcome.RETURN_TO_PLAYER
         SonusRoute.isMain(route) -> PlayerRequestOutcome.OPEN_PLAYER

@@ -74,7 +74,7 @@ Las épicas siguen el orden cronológico de la relación del Oyente con su bibli
 
 ### [EPIC-06] Soberanía Informacional (Curación de la Biblioteca)
 
-- **[US-031]** Editar los metadatos ID3 de una pista -> `./US-031_editar_metadatos.md` | **Estado:** `Todo`
+- **[US-031]** Editar los metadatos ID3 de una pista -> `./US-031-editar-metadatos/historia.md` | **Estado:** `Lista para Revisión`
 - **[US-032]** Crear una playlist -> `./US-032_crear_playlist.md` | **Estado:** `Todo`
 - **[US-033]** Renombrar una playlist -> `./US-033_renombrar_playlist.md` | **Estado:** `Todo`
 - **[US-034]** Poblar una playlist (agregar pistas) -> `./US-034_poblar_playlist.md` | **Estado:** `Todo`

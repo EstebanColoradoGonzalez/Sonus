@@ -10,4 +10,7 @@ interface DispatcherProvider {
     val io: CoroutineDispatcher
 
     val default: CoroutineDispatcher
+
+    /** The thread of the interface, where the Playback Engine lives too. */
+    val main: CoroutineDispatcher
 }

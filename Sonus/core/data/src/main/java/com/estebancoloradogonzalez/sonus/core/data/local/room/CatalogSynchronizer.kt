@@ -4,12 +4,14 @@ import androidx.room.withTransaction
 import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.AlbumDao
 import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.ArtistDao
 import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.GenreDao
+import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.PlaybackProgressDao
 import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.TrackDao
 import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.Album
 import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.Artist
 import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.Genre
 import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.Track
 import com.estebancoloradogonzalez.sonus.core.data.mapper.toEntity
+import com.estebancoloradogonzalez.sonus.core.domain.model.ContentType
 import com.estebancoloradogonzalez.sonus.core.domain.model.ScanSummary
 import com.estebancoloradogonzalez.sonus.core.domain.model.ScannedTrack
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackAvailability
@@ -37,6 +39,7 @@ class CatalogSynchronizer
         private val genreDao: GenreDao,
         private val albumDao: AlbumDao,
         private val trackDao: TrackDao,
+        private val playbackProgressDao: PlaybackProgressDao,
         private val timeProvider: TimeProvider,
         private val sessionPointerKeeper: SessionPointerKeeper,
     ) {
@@ -66,7 +69,7 @@ class CatalogSynchronizer
                         trackDao.insert(track.resolve(dateAddedMs))
                         added++
                     } else {
-                        trackDao.update(existing.updatedWith(track, dateAddedMs))
+                        trackDao.update(existing.updatedWith(track))
                     }
                 }
                 val purged =
@@ -77,8 +80,7 @@ class CatalogSynchronizer
                             trackDao.deleteWhereUriNotIn(discoveredUris)
                         }
                     }
-                val orphanDimsPurged =
-                    albumDao.purgeOrphans() + genreDao.purgeOrphans() + artistDao.purgeOrphans()
+                val orphanDimsPurged = purgeOrphanDimensions()
                 ScanSummary(
                     added = added,
                     purged = purged,
@@ -88,20 +90,39 @@ class CatalogSynchronizer
             }
 
         /**
-         * This track after reading its file again (US-029 RN-09). A file that cannot be read says nothing about its
-         * metadata, so it keeps the ones it had. A marked track that is recovered is still the same one: it keeps its
-         * content type and the date it was added.
+         * Applies an edit of the Listener to [trackId] (US-031): what its file says after writing it, when it [was
+         * read][edited] again, and its new [contentType], if it changes. A listening point only belongs to a `PODCAST`,
+         * so none outlives a change of type. Returns `false`, changing nothing, when the track left the library.
          */
-        private suspend fun Track.updatedWith(
-            scanned: ScannedTrack,
-            nowMs: Long,
-        ): Track =
-            when {
-                scanned.availability != TrackAvailability.AVAILABLE ->
-                    copy(availability = scanned.availability, fileLastModifiedMs = scanned.fileLastModifiedMs)
-                availability != TrackAvailability.AVAILABLE ->
-                    scanned.resolve(dateAddedMs).copy(id = id, contentType = contentType)
-                else -> scanned.resolve(nowMs).copy(id = id)
+        suspend fun applyEdit(
+            trackId: Long,
+            edited: ScannedTrack?,
+            contentType: ContentType?,
+        ): Boolean =
+            database.withTransaction {
+                val track = trackDao.findById(trackId) ?: return@withTransaction false
+                val updated = edited?.let { track.updatedWith(it) } ?: track
+                trackDao.update(updated.copy(contentType = contentType ?: track.contentType))
+                if (contentType != null && contentType != track.contentType) {
+                    playbackProgressDao.delete(trackId)
+                }
+                purgeOrphanDimensions()
+                true
+            }
+
+        private suspend fun purgeOrphanDimensions(): Int =
+            albumDao.purgeOrphans() + genreDao.purgeOrphans() + artistDao.purgeOrphans()
+
+        /**
+         * This track after reading its file again (US-029 RN-09). A file that cannot be read says nothing about its
+         * metadata, so it keeps the ones it had. It is always the same track: it keeps the type that the Listener gave
+         * it and the date it was added (US-031 RN-11).
+         */
+        private suspend fun Track.updatedWith(scanned: ScannedTrack): Track =
+            if (scanned.availability == TrackAvailability.AVAILABLE) {
+                scanned.resolve(dateAddedMs).copy(id = id, contentType = contentType)
+            } else {
+                copy(availability = scanned.availability, fileLastModifiedMs = scanned.fileLastModifiedMs)
             }
 
         /** The row of this track, with its dimensions created when they are new. */

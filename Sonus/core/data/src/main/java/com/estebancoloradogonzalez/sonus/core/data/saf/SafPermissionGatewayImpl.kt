@@ -47,6 +47,13 @@ class SafPermissionGatewayImpl
             }
         }
 
+        override suspend fun hasWritePermission(treeUri: String): Boolean {
+            val uri = Uri.parse(treeUri)
+            return context.contentResolver.persistedUriPermissions.any {
+                it.uri == uri && it.isWritePermission
+            }
+        }
+
         private companion object {
             const val PERSISTABLE_FLAGS =
                 Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION

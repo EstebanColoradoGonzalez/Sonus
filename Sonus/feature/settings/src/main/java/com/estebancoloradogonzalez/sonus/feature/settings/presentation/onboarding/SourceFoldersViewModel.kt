@@ -98,6 +98,11 @@ class SourceFoldersViewModel
                 is DomainError.ScanAborted -> SourceFoldersEvent.NotifyPermissionDenied
                 DomainError.SettingsPersistenceFailed -> SourceFoldersEvent.NotifyPermissionDenied
                 DomainError.EmptyPlayableQueue -> SourceFoldersEvent.NotifyPermissionDenied
+                DomainError.FileUnavailable,
+                DomainError.TagWriteFailed,
+                DomainError.StorageFull,
+                DomainError.TrackInUse,
+                DomainError.ScanInProgress,
                 DomainError.ReorderMismatch,
                 DomainError.NoActiveSession,
                 -> SourceFoldersEvent.NotifyPermissionDenied

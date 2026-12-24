@@ -7,6 +7,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.Album
 import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.Artist
 import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.Genre
+import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.PlaybackProgress
 import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.SourceFolder
 import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.Track
 import com.estebancoloradogonzalez.sonus.core.domain.model.ContentType
@@ -53,6 +54,7 @@ class CatalogSynchronizerTest {
                     genreDao = database.genreDao(),
                     albumDao = database.albumDao(),
                     trackDao = database.trackDao(),
+                    playbackProgressDao = database.playbackProgressDao(),
                     timeProvider = timeProvider,
                     sessionPointerKeeper =
                         SessionPointerKeeper(
@@ -246,6 +248,65 @@ class CatalogSynchronizerTest {
             assertThat(summary.unsupported).isEqualTo(1)
             assertThat(database.trackDao().findByUri(marked.uri))
                 .isEqualTo(marked.copy(availability = TrackAvailability.UNSUPPORTED, fileLastModifiedMs = 20L))
+        }
+
+    @Test
+    fun appliesAnEditKeepingTheIdentityOfTheTrack() =
+        runTest {
+            // Arrange
+            val before = scannedTrack("content://doc/a", "Old", "Album", null)
+            synchronizer.sync(listOf(before), listOf(before.uri))
+            val track = checkNotNull(database.trackDao().findByUri(before.uri))
+            timeProvider.nowMs = 900L
+
+            // Act
+            val edited = scannedTrack(before.uri, "New", null, null, fileLastModifiedMs = 50L)
+            val isApplied = synchronizer.applyEdit(track.id, edited, ContentType.PODCAST)
+
+            // Assert
+            val after = checkNotNull(database.trackDao().findById(track.id))
+            assertThat(isApplied).isTrue()
+            assertThat(after.contentType).isEqualTo(ContentType.PODCAST)
+            assertThat(after.dateAddedMs).isEqualTo(track.dateAddedMs)
+            assertThat(after.fileLastModifiedMs).isEqualTo(50L)
+            assertThat(after.albumId).isEqualTo(1L)
+            assertThat(database.artistDao().findIdByName("Old")).isNull()
+        }
+
+    @Test
+    fun keepsTheChosenTypeWhenTheFileIsScannedAgain() =
+        runTest {
+            // Arrange
+            val scanned = scannedTrack("content://doc/a", "Artist", null, null)
+            synchronizer.sync(listOf(scanned), listOf(scanned.uri))
+            val trackId = checkNotNull(database.trackDao().findByUri(scanned.uri)).id
+            synchronizer.applyEdit(trackId, edited = null, ContentType.PODCAST)
+
+            // Act
+            synchronizer.sync(listOf(scanned.copy(fileLastModifiedMs = 9L)), listOf(scanned.uri))
+
+            // Assert
+            assertThat(database.trackDao().findById(trackId)?.contentType).isEqualTo(ContentType.PODCAST)
+        }
+
+    @Test
+    fun forgetsTheListeningPointOnlyWhenTheTypeChanges() =
+        runTest {
+            // Arrange
+            val scanned = scannedTrack("content://doc/a", "Artist", null, null)
+            synchronizer.sync(listOf(scanned), listOf(scanned.uri))
+            val trackId = checkNotNull(database.trackDao().findByUri(scanned.uri)).id
+            synchronizer.applyEdit(trackId, edited = null, ContentType.PODCAST)
+            database.playbackProgressDao().upsert(PlaybackProgress(trackId, positionMs = 30_000L))
+
+            // Act
+            synchronizer.applyEdit(trackId, scanned, ContentType.PODCAST)
+            val kept = database.playbackProgressDao().positionMsFor(trackId)
+            synchronizer.applyEdit(trackId, edited = null, ContentType.MUSIC)
+
+            // Assert
+            assertThat(kept).isNotNull()
+            assertThat(database.playbackProgressDao().positionMsFor(trackId)).isNull()
         }
 
     private class SettableTimeProvider : TimeProvider {

@@ -23,4 +23,7 @@ interface SafPermissionGateway {
 
     /** Whether the persisted permission over [treeUri] is still held (readiness check, AC7). */
     suspend fun hasPersistedPermission(treeUri: String): Boolean
+
+    /** Whether the files under [treeUri] can still be modified (US-031 RN-12). */
+    suspend fun hasWritePermission(treeUri: String): Boolean
 }
