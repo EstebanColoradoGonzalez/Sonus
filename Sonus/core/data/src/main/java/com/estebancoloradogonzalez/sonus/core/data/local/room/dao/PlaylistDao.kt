@@ -81,6 +81,10 @@ interface PlaylistDao {
         updatedAtMs: Long,
     )
 
+    /** Its places go with it, by cascade. Returns how many were deleted: none when it does not exist (US-037). */
+    @Query("DELETE FROM playlist WHERE id = :id")
+    suspend fun delete(id: Long): Int
+
     /** Playlists with a visible track of the source folder (removal impact, US-034 Scenario 15). */
     @Query(
         "SELECT COUNT(DISTINCT pt.playlistId) FROM playlist_track pt " +

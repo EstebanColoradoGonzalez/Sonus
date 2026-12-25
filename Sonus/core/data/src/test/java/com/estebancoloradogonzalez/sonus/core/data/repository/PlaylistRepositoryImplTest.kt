@@ -316,6 +316,45 @@ class PlaylistRepositoryImplTest {
             assertThat(result).isEqualTo(OperationResult.Failure(DomainError.StorageIo))
         }
 
+    @Test
+    fun `returns Success when the playlist is deleted`() =
+        runTest {
+            // Arrange (US-037 QA-01)
+            coEvery { dao.delete(PLAYLIST) } returns 1
+
+            // Act
+            val result = repository.delete(PLAYLIST)
+
+            // Assert
+            assertThat(result).isEqualTo(OperationResult.Success(Unit))
+        }
+
+    @Test
+    fun `returns EntityNotFound when there is no playlist to delete`() =
+        runTest {
+            // Arrange (US-037 QA-11)
+            coEvery { dao.delete(PLAYLIST) } returns 0
+
+            // Act
+            val result = repository.delete(PLAYLIST)
+
+            // Assert
+            assertThat(result).isEqualTo(OperationResult.Failure(DomainError.EntityNotFound("playlist", PLAYLIST)))
+        }
+
+    @Test
+    fun `returns StorageIo when the database fails to delete`() =
+        runTest {
+            // Arrange (US-037 QA-08)
+            coEvery { dao.delete(PLAYLIST) } throws SQLiteException()
+
+            // Act
+            val result = repository.delete(PLAYLIST)
+
+            // Assert
+            assertThat(result).isEqualTo(OperationResult.Failure(DomainError.StorageIo))
+        }
+
     private companion object {
         const val ROOM_TRANSACTIONS = "androidx.room.RoomDatabaseKt"
         const val PLAYLIST = 7L

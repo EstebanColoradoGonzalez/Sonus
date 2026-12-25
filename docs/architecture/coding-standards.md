@@ -245,7 +245,7 @@ Cada módulo Gradle tiene una lista cerrada de lo que **le está prohibido impor
 * **Error sin `message`:** `DomainError` expone `code` (`UPPER_SNAKE` con prefijo `ERR_`), `severity` y `recoverable`, **sin** campo `message`. El texto humano (en español) se resuelve en la capa de presentación a partir del `code`.
 * **La `severity` decide el canal:** `INFO` → aviso efímero no bloqueante; `WARNING` → banner con estado coherente conservado; `ERROR` → la operación se aborta sin efecto colateral.
 * **Continuidad sobre corrección:** los fallos de una **pista individual** (`ERR_TRACK_UNSUPPORTED`, `ERR_TRACK_MISSING`) son severidad `INFO`, disparan **salto automático** a la siguiente pista disponible y **no** abortan la sesión; solo se detiene si no queda ninguna válida.
-* **Guardia de irreversibilidad:** toda operación destructiva exige `confirmed = true` como **precondición del contrato**; su ausencia devuelve `ERR_CONFIRMATION_REQUIRED`, jamás una ejecución silenciosa.
+* **Guardia de irreversibilidad:** toda operación destructiva exige `confirmed = true` como **precondición del contrato**; su ausencia devuelve `ERR_CONFIRMATION_REQUIRED`, jamás una ejecución silenciosa. Rige para borrar archivos de audio (`TRG-FILE-01`). Al eliminar una playlist (`TRG-PLST-06`), la confirmación la pide siempre la pantalla y la orden no la lleva (US-037).
 * **Cero telemetría en el fallo:** **prohibido** reportar errores a servicios externos (Crashlytics, Sentry, cualquier *sink* de red). El *logging*, de existir, es **estrictamente local y operativo** (p. ej. `android.util.Log` en *debug*), **nunca** registra datos de comportamiento del usuario ni sale del dispositivo.
 
 ```kotlin

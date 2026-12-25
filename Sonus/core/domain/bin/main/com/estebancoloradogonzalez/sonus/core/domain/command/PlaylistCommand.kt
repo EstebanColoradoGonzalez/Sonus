@@ -41,4 +41,7 @@ sealed interface PlaylistCommand {
         val orderedTrackIds: List<TrackId>,
         val movedTrackId: TrackId,
     ) : PlaylistCommand
+
+    /** Deletes a playlist, but not its tracks (`TRG-PLST-06`, US-037). The screen has already asked to confirm it. */
+    data class Delete(val playlistId: PlaylistId) : PlaylistCommand
 }

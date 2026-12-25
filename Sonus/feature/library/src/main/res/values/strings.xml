@@ -91,6 +91,8 @@
     <string name="library_playlist_options">Opciones de %1$s</string>
     <string name="library_rename_playlist">Renombrar</string>
     <string name="library_playlist_renamed">Playlist renombrada</string>
+    <string name="library_delete_playlist">Eliminar</string>
+    <string name="library_playlist_deleted">Playlist eliminada</string>
     <string name="playlist_name">Nombre</string>
     <string name="playlist_name_cancel">Cancelar</string>
     <string name="create_playlist_confirm">Crear</string>
@@ -98,6 +100,13 @@
     <string name="rename_playlist_title">Renombrar playlist</string>
     <string name="rename_playlist_confirm">Guardar</string>
     <string name="rename_playlist_error">No se pudo renombrar la playlist. Inténtalo de nuevo</string>
+    <string name="delete_playlist_title">Eliminar «%1$s»</string>
+    <string name="delete_playlist_tracks">Sus %1$d pistas seguirán en tu biblioteca. Esta acción no se puede deshacer.</string>
+    <string name="delete_playlist_one_track">Su pista seguirá en tu biblioteca. Esta acción no se puede deshacer.</string>
+    <string name="delete_playlist_no_tracks">Esta playlist no tiene pistas. Esta acción no se puede deshacer.</string>
+    <string name="delete_playlist_confirm">Eliminar</string>
+    <string name="delete_playlist_cancel">Cancelar</string>
+    <string name="delete_playlist_error">No se pudo eliminar la playlist. Inténtalo de nuevo</string>
     <string name="library_edit_track">Editar información</string>
     <string name="edit_track_title">Editar información</string>
     <string name="edit_track_glyph_back" translatable="false">‹</string>

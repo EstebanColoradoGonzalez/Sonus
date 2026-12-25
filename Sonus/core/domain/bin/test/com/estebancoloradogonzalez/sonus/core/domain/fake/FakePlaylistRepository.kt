@@ -14,8 +14,10 @@ import kotlinx.coroutines.flow.update
 /**
  * In-memory [PlaylistRepository]. [result] is what creating a playlist returns, and [renameResult] what renaming it
  * does, [addResult] what adding tracks does, [removeResult] what removing one does and [reorderResult] what moving one
- * does; [created], [renamed], [added], [removed] and [reordered] are what was asked for.
+ * does and [deleteResult] what deleting a playlist does; [created], [renamed], [added], [removed], [reordered] and
+ * [deleted] are what was asked for.
  */
+@Suppress("LongParameterList") // The result of each operation of the port.
 class FakePlaylistRepository(
     playlists: List<PlaylistView> = emptyList(),
     private val result: OperationResult<PlaylistId> = OperationResult.Success(1),
@@ -23,6 +25,7 @@ class FakePlaylistRepository(
     private val addResult: OperationResult<Int> = OperationResult.Success(1),
     private val removeResult: OperationResult<Boolean> = OperationResult.Success(true),
     private val reorderResult: OperationResult<Unit> = OperationResult.Success(Unit),
+    private val deleteResult: OperationResult<Unit> = OperationResult.Success(Unit),
 ) : PlaylistRepository {
     private val stored = MutableStateFlow(playlists)
 
@@ -55,6 +58,11 @@ class FakePlaylistRepository(
 
     /** What was moved within each playlist, and when. */
     val reordered: List<Pair<PlaylistCommand.Reorder, Long>> = _reordered
+
+    private val _deleted = mutableListOf<PlaylistId>()
+
+    /** Each playlist that was asked to be deleted. */
+    val deleted: List<PlaylistId> = _deleted
 
     /** Configurable count of playlists per folder id, consumed by [countWithTracksUnder]. */
     val playlistsUnder = mutableMapOf<FolderId, Int>()
@@ -116,6 +124,15 @@ class FakePlaylistRepository(
     ): OperationResult<Unit> {
         _reordered += PlaylistCommand.Reorder(playlistId, orderedTrackIds, movedTrackId) to updatedAtMs
         return reorderResult
+    }
+
+    override suspend fun delete(playlistId: PlaylistId): OperationResult<Unit> {
+        _deleted += playlistId
+        when (deleteResult) {
+            is OperationResult.Success -> stored.update { playlists -> playlists.filter { it.id != playlistId } }
+            is OperationResult.Failure -> Unit
+        }
+        return deleteResult
     }
 
     override suspend fun countWithTracksUnder(folderId: FolderId): Int = playlistsUnder[folderId] ?: 0

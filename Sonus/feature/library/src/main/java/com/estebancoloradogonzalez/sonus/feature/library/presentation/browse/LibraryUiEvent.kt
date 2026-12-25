@@ -44,6 +44,9 @@ sealed interface LibraryUiEvent {
     /** The track is now at [place] of the [total] of its playlist. Only the screen reader tells it (US-036). */
     data class TrackMoved(val place: Int, val total: Int) : LibraryUiEvent
 
+    /** The playlist is no longer in the list (US-037 Scenario 1). */
+    data object PlaylistDeleted : LibraryUiEvent
+
     /** The list must show the [playlist], as soon as it has it as it was saved. */
     sealed interface PlaylistSaved : LibraryUiEvent {
         val playlist: PlaylistView
@@ -71,9 +74,15 @@ internal fun LibraryUiEvent.message(context: Context): String? =
             context.getString(R.string.library_removed_from_playlist, playlistName)
         LibraryUiEvent.TrackNotRemoved -> context.getString(R.string.library_remove_from_playlist_error)
         LibraryUiEvent.PlaylistNotReordered -> context.getString(R.string.library_reorder_playlist_error)
+        LibraryUiEvent.PlaylistDeleted -> context.getString(R.string.library_playlist_deleted)
         is LibraryUiEvent.TrackMoved -> context.getString(CoreUiR.string.drag_moved, place, total)
-        is LibraryUiEvent.PlaylistCreated -> context.getString(R.string.library_playlist_created)
-        is LibraryUiEvent.PlaylistRenamed -> context.getString(R.string.library_playlist_renamed)
+        is LibraryUiEvent.PlaylistSaved -> context.getString(noticeRes())
+    }
+
+private fun LibraryUiEvent.PlaylistSaved.noticeRes(): Int =
+    when (this) {
+        is LibraryUiEvent.PlaylistCreated -> R.string.library_playlist_created
+        is LibraryUiEvent.PlaylistRenamed -> R.string.library_playlist_renamed
     }
 
 private fun EnqueueMode.noticeRes(): Int =

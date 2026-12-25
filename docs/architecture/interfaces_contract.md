@@ -324,14 +324,17 @@ data class Reorder(
 **Payload / Parámetros (Input):**
 
 ```kotlin
-data class DeletePlaylist(
+data class Delete(
     val playlistId: PlaylistId   // Obligatorio.
 )
 ```
 
 **Respuesta / Salida (Output Esperado):**
 
-- **Evento emitido:** `OperationResult<Unit>` — `EntityNotFound`.
+- **Estado / Efecto:** desaparecen la `Playlist` y sus vínculos, en una sola transacción; visible en C2. No cambian las pistas, sus archivos ni sus puntos de escucha, las demás playlists, la cola ni lo que suena.
+- **Evento emitido:** `OperationResult<Unit>` — `Failure(DomainError.EntityNotFound)` si la playlist no existe; `Failure(DomainError.StorageIo)` si no se puede guardar, sin cambiar nada ni reintentar.
+- **Confirmación (US-037):** la pantalla la pide siempre, también con una playlist vacía. La orden no la lleva (P4).
+- **Qué ve el Oyente (US-037):** el aviso "Playlist eliminada". Si falla el guardado, el diálogo sigue abierto con el mensaje de error; si la playlist ya no existía, se cierra sin aviso.
 
 #### `TRG-FILE-01`: Eliminar Archivo Físico *(acción destructiva irreversible)*
 
@@ -964,7 +967,7 @@ El tratamiento de fallos en Sonus no es genérico: está subordinado a las invar
 - **P1 — Errores como valores, no como excepciones de control.** El error **nunca** cruza la frontera de dominio como `throw`. Las excepciones de infraestructura (SAF, Room, reproductor de medios) se **capturan en el borde** (repositorios/data sources) y se **mapean** a un `DomainError` tipado, transportado por `OperationResult.Failure` (§2.0). El dominio y la presentación operan sobre **valores exhaustivos** (`when` sin `else`), no sobre `try/catch` dispersos. Coherente con la Arquitectura Limpia (§1 modelo de dominio).
 - **P2 — Continuidad sobre corrección (Invariante 6 / [RF-09]).** Los fallos de una **pista individual** (formato no soportado, archivo ausente, error de decodificación) **no abortan la sesión**: se absorben con salto automático a la siguiente pista `AVAILABLE`. Estos "errores" son de severidad `INFO` (aviso no bloqueante), no `ERROR`. Solo se detiene la reproducción si no queda ninguna pista válida.
 - **P3 — Degradación grácil, nunca invención (Invariantes 2 y 4).** Ausencia de datos, permisos parciales o carpetas inaccesibles **degradan la funcionalidad de forma comunicada**, conservando el último estado coherente. El sistema jamás inventa metadatos ni borra por un error de acceso transitorio (§5.3 modelo de dominio).
-- **P4 — Guardia de irreversibilidad (Invariante 5).** Toda operación destructiva exige confirmación explícita como **precondición del contrato**; su ausencia produce un `DomainError.ConfirmationRequired`, no una ejecución silenciosa.
+- **P4 — Guardia de irreversibilidad (Invariante 5).** Toda operación destructiva exige confirmación explícita como **precondición del contrato**; su ausencia produce un `DomainError.ConfirmationRequired`, no una ejecución silenciosa. Rige para borrar archivos de audio (`TRG-FILE-01`). Al eliminar una playlist (`TRG-PLST-06`), la confirmación la pide la pantalla y la orden no la lleva (US-037).
 - **P5 — Cero telemetría en el fallo ([RNF-06] / [RNF-07] / Invariante 1).** **Ningún error se reporta a servicios externos** (prohibido Crashlytics, Sentry, reportes remotos). El registro, de existir, es **estrictamente local** y **operativo**: nunca perfila hábitos del Oyente ni incluye datos de comportamiento. El `message` humano **no viaja dentro del error**: se resuelve en presentación desde el `code` (i18n desacoplada del dato, §1 del modelo de dominio).
 
 ### 3.1. Estructura Estándar de Error
@@ -1029,7 +1032,7 @@ enum class IoCauseCode { NOT_FOUND, ACCESS_DENIED, WRITE_FAILED, DECODE_FAILED, 
 | `ERR_STORAGE_FULL` | ERROR | No hay espacio para las copias que protegen el archivo (`TRG-META-01`). | Informar; nada cambió. |
 | `ERR_TRACK_IN_USE` | WARNING | Se editan las etiquetas de la pista actual del reproductor (`TRG-META-01`). | Pedir que se cambie de pista o se detenga la reproducción. |
 | `ERR_SCAN_IN_PROGRESS` | WARNING | Se guarda una edición durante un escaneo (`TRG-META-01`). | Pedir que se espere a que termine. |
-| `ERR_STORAGE_IO` | ERROR | Fallo genérico de I/O local no clasificado (lectura SAF, transacción Room). | Reintentar una vez, salvo durante la reproducción (`TRG-ENV-04`) y al crear, renombrar, poblar o reordenar una playlist, o quitarle una pista (`TRG-PLST-01` a `TRG-PLST-05`), donde se informa al primer fallo; si persiste, informar sin bloquear el resto de la app. `details = Io(UNKNOWN_LOCAL)`. |
+| `ERR_STORAGE_IO` | ERROR | Fallo genérico de I/O local no clasificado (lectura SAF, transacción Room). | Reintentar una vez, salvo durante la reproducción (`TRG-ENV-04`) y al crear, renombrar, poblar, reordenar o eliminar una playlist, o quitarle una pista (`TRG-PLST-01` a `TRG-PLST-06`), donde se informa al primer fallo; si persiste, informar sin bloquear el resto de la app. `details = Io(UNKNOWN_LOCAL)`. |
 
 **Categoría D — Reproducción** *(Invariante 6 / [RF-07], [RF-08], [RF-09] — mayormente absorbidos por P2)*
 

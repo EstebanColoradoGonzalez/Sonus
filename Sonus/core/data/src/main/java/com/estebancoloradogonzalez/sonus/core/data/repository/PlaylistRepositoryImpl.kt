@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
 
 /** Room-backed implementation of [PlaylistRepository] (blueprint §3, C-03). */
+@Suppress("TooManyFunctions") // Every operation of the port and what they share.
 class PlaylistRepositoryImpl
     @Inject
     constructor(
@@ -109,6 +110,15 @@ class PlaylistRepositoryImpl
                         dao.updateDate(playlistId, updatedAtMs)
                         OperationResult.Success(Unit)
                     }
+                }
+            }
+
+        override suspend fun delete(playlistId: PlaylistId): OperationResult<Unit> =
+            inTransaction {
+                if (dao.delete(playlistId) > 0) {
+                    OperationResult.Success(Unit)
+                } else {
+                    OperationResult.Failure(DomainError.EntityNotFound(PLAYLIST, playlistId))
                 }
             }
 

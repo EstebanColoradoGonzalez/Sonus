@@ -37,9 +37,9 @@ internal val PLAYLIST_SAVER: Saver<PlaylistView?, Any> =
     )
 
 /**
- * The playlists, with their name, how many tracks they have and their options (US-033). Tapping one opens it (US-034
- * Scenario 8). It goes to the one just created or renamed as soon as it is in the list like that, and again when the
- * keyboard of the dialog leaves: the mini player comes back then, and the list gets shorter.
+ * The playlists, with their name, how many tracks they have and their options (US-033, US-037). Tapping one opens it
+ * (US-034 Scenario 8). It goes to the one just created or renamed as soon as it is in the list like that, and again
+ * when the keyboard of the dialog leaves: the mini player comes back then, and the list gets shorter.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -47,8 +47,7 @@ internal fun PlaylistList(
     content: LibraryContent.Playlists,
     savedPlaylist: PlaylistView?,
     onRevealed: () -> Unit,
-    onOpen: (PlaylistView) -> Unit,
-    onRename: (PlaylistView) -> Unit,
+    actions: PlaylistActions,
 ) {
     val listState = rememberLazyListState()
     val isKeyboardVisible = WindowInsets.isImeVisible
@@ -69,13 +68,17 @@ internal fun PlaylistList(
     ) {
         items(content.items, key = { it.id }) { playlist ->
             ListItem(
-                modifier = Modifier.clickable { onOpen(playlist) },
+                modifier = Modifier.clickable { actions.onOpen(playlist) },
                 headlineContent = { Text(text = playlist.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 trailingContent = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         val trackCount = playlistTrackCount(playlist.trackCount)
                         Text(text = stringResource(R.string.library_playlist_opens, trackCount))
-                        PlaylistOptionsMenu(name = playlist.name, onRename = { onRename(playlist) })
+                        PlaylistOptionsMenu(
+                            name = playlist.name,
+                            onRename = { actions.onRename(playlist) },
+                            onDelete = { actions.onDelete(playlist) },
+                        )
                     }
                 },
             )

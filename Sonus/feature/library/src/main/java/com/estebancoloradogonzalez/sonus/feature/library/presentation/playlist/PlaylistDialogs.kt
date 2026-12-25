@@ -10,10 +10,12 @@ internal fun PlaylistDialogs(
     addToPlaylistViewModel: AddToPlaylistViewModel,
     createPlaylistViewModel: CreatePlaylistViewModel,
     renamePlaylistViewModel: RenamePlaylistViewModel,
+    deletePlaylistViewModel: DeletePlaylistViewModel,
 ) {
     val addUiState by addToPlaylistViewModel.uiState.collectAsState()
     val createUiState by createPlaylistViewModel.uiState.collectAsState()
     val renameUiState by renamePlaylistViewModel.uiState.collectAsState()
+    val deleteUiState by deletePlaylistViewModel.uiState.collectAsState()
     if (addUiState.isOpen) {
         AddToPlaylistDialog(
             uiState = addUiState,
@@ -29,5 +31,8 @@ internal fun PlaylistDialogs(
     }
     if (renameUiState.isOpen) {
         RenamePlaylistDialog(uiState = renameUiState, onCommand = renamePlaylistViewModel::onCommand)
+    }
+    deleteUiState.playlist?.let { playlist ->
+        DeletePlaylistDialog(playlist, uiState = deleteUiState, onCommand = deletePlaylistViewModel::onCommand)
     }
 }

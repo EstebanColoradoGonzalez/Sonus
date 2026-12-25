@@ -15,11 +15,12 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import com.estebancoloradogonzalez.sonus.feature.library.R
 
-/** Button of the playlist called [name], that opens what can be done with it: renaming it (US-033). */
+/** Button of the playlist called [name], that opens what can be done with it: renaming (US-033), deleting (US-037). */
 @Composable
 internal fun PlaylistOptionsMenu(
     name: String,
     onRename: () -> Unit,
+    onDelete: () -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box {
@@ -35,6 +36,13 @@ internal fun PlaylistOptionsMenu(
                 onClick = {
                     expanded = false
                     onRename()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(text = stringResource(R.string.library_delete_playlist)) },
+                onClick = {
+                    expanded = false
+                    onDelete()
                 },
             )
         }

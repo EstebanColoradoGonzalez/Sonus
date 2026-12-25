@@ -61,6 +61,12 @@ interface PlaylistRepository {
         updatedAtMs: Long,
     ): OperationResult<Unit>
 
+    /**
+     * Deletes the playlist and its list of tracks, which stay in the library and in the other playlists (US-037 RN-01).
+     * Nothing changes when it fails, which is `EntityNotFound` when the playlist does not exist.
+     */
+    suspend fun delete(playlistId: PlaylistId): OperationResult<Unit>
+
     /** How many playlists have a visible track of that source folder (US-034 Scenario 15). */
     suspend fun countWithTracksUnder(folderId: FolderId): Int
 }

@@ -10,6 +10,7 @@ import com.estebancoloradogonzalez.sonus.core.domain.model.PlaylistView
 import com.estebancoloradogonzalez.sonus.feature.library.presentation.playlist.AddToPlaylistCommand
 import com.estebancoloradogonzalez.sonus.feature.library.presentation.playlist.AddToPlaylistViewModel
 import com.estebancoloradogonzalez.sonus.feature.library.presentation.playlist.CreatePlaylistViewModel
+import com.estebancoloradogonzalez.sonus.feature.library.presentation.playlist.DeletePlaylistViewModel
 import com.estebancoloradogonzalez.sonus.feature.library.presentation.playlist.RemoveFromPlaylistViewModel
 import com.estebancoloradogonzalez.sonus.feature.library.presentation.playlist.RenamePlaylistViewModel
 import com.estebancoloradogonzalez.sonus.feature.library.presentation.playlist.ReorderPlaylistViewModel
@@ -25,14 +26,15 @@ internal fun rememberLibraryEvents(
     library: LibraryViewModel,
     create: CreatePlaylistViewModel,
     rename: RenamePlaylistViewModel,
+    delete: DeletePlaylistViewModel,
     add: AddToPlaylistViewModel,
     remove: RemoveFromPlaylistViewModel,
     reorder: ReorderPlaylistViewModel,
 ): Flow<LibraryUiEvent> =
-    remember(library, create, rename, add, remove, reorder) {
+    remember(library, create, rename, delete, add, remove, reorder) {
         // A playlist created to add a track to it ends that too, so both dialogs close (US-034 Scenario 3).
         val created = create.events.onEach { add.onCommand(AddToPlaylistCommand.Close) }
-        merge(library.events, created, rename.events, add.events, remove.events, reorder.events)
+        merge(library.events, created, rename.events, delete.events, add.events, remove.events, reorder.events)
     }
 
 /** Answers the [events] of the library and its dialogs. The latest one dismisses the notice still on screen. */

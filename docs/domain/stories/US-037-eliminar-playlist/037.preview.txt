@@ -1,0 +1,73 @@
+PROTOTIPO: propuesta pendiente de validación con diseño
+
+HU #037: Eliminar una playlist
+Plataforma: móvil
+
+1. MENÚ de "Para correr": nueva opción "Eliminar"
+
++------------------------------------------+
+|  Géneros   Artistas   Álbumes  Playlists |
+|                                ========= |
+|  [ Buscar por título, artista o álbum… ] |
+|  Ordenar: Título A→Z                     |
+|  [ Nueva playlist ]                      |
+|  Ánimo                 8 pistas  ›  [ ⋮ ]|
+|  Para correr            +----------------+
+|                         | Renombrar      |
+|  Viajes                 | Eliminar       |
+|                         +----------------+
++------------------------------------------+
+
+2. CONFIRMACIÓN
+
++------------------------------------------+
+|  Eliminar «Para correr»                  |
+|                                          |
+|  Sus 12 pistas seguirán en tu            |
+|  biblioteca. Esta acción no se puede     |
+|  deshacer.                               |
+|                  [Cancelar]  [Eliminar]  |
++------------------------------------------+
+
+   Con 1 pista:
+   Su pista seguirá en tu biblioteca. Esta acción no se puede deshacer.
+
+   Sin pistas:
+   Esta playlist no tiene pistas. Esta acción no se puede deshacer.
+
+3. ELIMINADA
+
++------------------------------------------+
+|  [ Nueva playlist ]                      |
+|  Ánimo                 8 pistas  ›  [ ⋮ ]|
+|  Viajes                5 pistas  ›  [ ⋮ ]|
+|                                          |
+|  +------------------------------------+  |
+|  | Playlist eliminada                 |  |
+|  +------------------------------------+  |
++------------------------------------------+
+
+4. ERA LA ÚLTIMA
+
++------------------------------------------+
+|  [ Nueva playlist ]                      |
+|                                          |
+|    No hay playlists en tu biblioteca.    |
+|                                          |
+|  +------------------------------------+  |
+|  | Playlist eliminada                 |  |
+|  +------------------------------------+  |
++------------------------------------------+
+
+5. NO SE PUDO ELIMINAR: el diálogo sigue abierto
+
++------------------------------------------+
+|  Eliminar «Para correr»                  |
+|                                          |
+|  Sus 12 pistas seguirán en tu            |
+|  biblioteca. Esta acción no se puede     |
+|  deshacer.                               |
+|  ! No se pudo eliminar la playlist.      |
+|    Inténtalo de nuevo                    |
+|                  [Cancelar]  [Eliminar]  |
++------------------------------------------+

@@ -303,6 +303,7 @@ graph TB
     - `LibraryViewModel`: expone catálogo filtrado y paginado, y la lista de playlists; aplica *debounce* del filtro textual (contrato §4.1) y consume `BrowseCatalogUseCase` y `ListPlaylistsUseCase`. Una playlist abierta es un nivel más, como un álbum, sin `ViewModel` propio (US-034).
     - `CreatePlaylistViewModel`: diálogo que crea una playlist (US-032). Está en `:feature:library`, donde se abre, porque un `:feature` no puede usar otro.
     - `RenamePlaylistViewModel`: diálogo que renombra una playlist (US-033), junto al anterior. Los dos comparten `PlaylistNameDialog`.
+    - `DeletePlaylistViewModel`: diálogo que confirma y elimina una playlist (US-037). La confirmación es de la pantalla: la orden no la lleva.
     - `AddToPlaylistViewModel`: diálogo que añade una pista a una playlist (US-034). Para crear una con la pista, `CreatePlaylistViewModel` se abre encima.
     - `RemoveFromPlaylistViewModel`: quita una pista de la playlist abierta (US-035). No tiene diálogo ni estado, solo avisos.
     - `ReorderPlaylistViewModel`: mueve las pistas de la playlist abierta (US-036). Guarda el movimiento en curso (`PlaylistDragState`), que la lista muestra hasta que llega lo guardado, y lo cancela si cambian las pistas.
