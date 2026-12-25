@@ -8,7 +8,7 @@ Los pasos mecánicos los hacen los scripts del skill `sonus-herramientas`: cárg
 
 ## 1. Entender
 
-1. Ejecuta `contexto.py US-NNN` y `aprendizajes.py ver`. Lee `historia.md` y `qa.md`. Si hay `especificacion.md` con algo más que el texto de ayuda, sus indicaciones prevalecen sobre los estándares.
+1. Ejecuta `contexto.py US-NNN` y `aprendizajes.py ver` (y `ver emulador` antes de probar en él). Lee `historia.md` y `qa.md`. Si hay `especificacion.md` con algo más que el texto de ayuda, sus indicaciones prevalecen sobre los estándares.
 2. `contexto.py` propone como análoga la última historia implementada; si otra se parece más, indícala con `--analoga`. Lee su `refinamiento.md` y su `dev-record.md`, su código con `--lote`, y las pruebas que vayas a ampliar o imitar.
 3. De `docs/architecture/coding-standards.md`, lee §2 (nombres), §4 (arquitectura) y §5 (pruebas), y §3 si vas a crear archivos. **El estándar manda sobre el código existente.**
 4. Busca por concepto lo que ya existe y se puede reutilizar. Ignora `Sonus/core/domain/bin/`.

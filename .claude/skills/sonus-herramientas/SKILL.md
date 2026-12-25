@@ -18,6 +18,7 @@ python .claude/skills/sonus-herramientas/scripts/<script>.py
 | Tras planear, y al terminar el código | `revisar.py US-NNN` | Líneas largas, fases de las pruebas, miembros tras el `companion object`, `OperationResult` sin `when`, permiso `INTERNET`, y casos de QA que el plan no menciona. Tarda segundos |
 | Durante la implementación | `verificar.py` | Formatea los módulos cambiados, compila la app y prueba lo afectado |
 | Antes de cerrar | `verificar.py completo` | `check`, APK y compilación de las pruebas instrumentadas. Si pasa, deja constancia del código exacto que verificó |
+| Antes de probar en el emulador | `verificar.py apk` | Genera los APK de la aplicación y de las pruebas instrumentadas, y muestra su fecha. No ejecuta pruebas ni sustituye a `completo` |
 | Cerrar | `registro.py US-NNN` | Crea `dev-record.md` con lo que sabe el repositorio. Completa cada `<<…>>` |
 | Cerrar | `cerrar.py US-NNN --nota "…"` | Actualiza `index.md`, el mapa, `cambios.md` y `README.md`. Con `--simular` no escribe |
 

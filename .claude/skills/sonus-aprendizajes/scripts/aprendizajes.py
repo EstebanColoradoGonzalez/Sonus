@@ -1,7 +1,7 @@
 """Keeps the lessons learned while implementing stories.
 
 Usage:
-  python aprendizajes.py ver [area ...]
+  python aprendizajes.py ver [area ...]   (without areas, all but `emulador`)
   python aprendizajes.py buscar TEXTO
   python aprendizajes.py agregar --area AREA --error "qué pasó" --regla "qué hacer" [--control "qué lo detecta"]
   python aprendizajes.py repetir A-NNN [--regla "regla más clara"] [--control "qué lo detecta"]
@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 
 FILE = Path(__file__).resolve().parents[1] / "aprendizajes.md"
-AREAS = ("entorno", "gradle", "dominio", "datos", "motor", "pantalla", "pruebas", "documentos")
+AREAS = ("entorno", "emulador", "gradle", "dominio", "datos", "motor", "pantalla", "pruebas", "documentos")
 ROW = re.compile(r"^\| (A-\d{3}) \| (\w+) \| (.*?) \| (.*?) \| (.*?) \| (\d+) \|$")
 
 for stream in (sys.stdout, sys.stderr):
@@ -76,7 +76,10 @@ def main() -> int:
     header, rows = load()
 
     if args.command == "ver":
-        show([row for row in rows if not args.areas or row[1] in args.areas])
+        show([row for row in rows if (row[1] in args.areas if args.areas else row[1] != "emulador")])
+        if not args.areas:
+            hidden = sum(row[1] == "emulador" for row in rows)
+            print(f"Hay {hidden} más del emulador. Antes de usarlo, ejecuta: ver emulador")
     elif args.command == "buscar":
         text = args.texto.lower()
         show([row for row in rows if text in " ".join(row).lower()])

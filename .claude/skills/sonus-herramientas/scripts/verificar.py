@@ -1,6 +1,6 @@
 """Formats, compiles, checks and tests the project. Prints only what matters; the full log stays on disk.
 
-Usage: python verificar.py [rapido|completo]
+Usage: python verificar.py [rapido|completo|apk]
 """
 
 import json
@@ -18,7 +18,7 @@ from common import (
 
 MAX_FINDINGS = 40
 # A quick run takes one or two minutes, and a complete one from two to six: beyond this, something hangs.
-LIMITS_S = {"formato": 180, "rapido": 360, "completo": 600}
+LIMITS_S = {"formato": 180, "rapido": 360, "completo": 600, "apk": 600}
 TIMED_OUT = 124
 TEST_LIMITS = Path(__file__).with_name("limites.init.gradle")
 FINDING = re.compile(r"^(?:e: )?(?:file:///)?(.+?\.kts?):(\d+):(\d+):? (.+)$")
@@ -139,7 +139,22 @@ def instrumented_tests() -> list[str]:
     ]
 
 
+def instrumented_apks() -> list[str]:
+    """What has to be installed on a device: `completo` only compiles these tests."""
+    return [task.replace(":compileDebugAndroidTestKotlin", ":assembleDebugAndroidTest") for task in instrumented_tests()]
+
+
+def print_apks() -> None:
+    """With their time, to see that none is older than the last change."""
+    for module in modules():
+        for apk in sorted((PROJECT / module / "build" / "outputs" / "apk").rglob("*-debug*.apk")):
+            built = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(apk.stat().st_mtime))
+            print(f"  {built}  {apk.as_posix()}")
+
+
 def tasks_for(mode: str, changed: list[str]) -> list[str]:
+    if mode == "apk":
+        return [":app:assembleDebug", *instrumented_apks()]
     if mode == "completo":
         return ["check", ":app:assembleDebug", *instrumented_tests()]
     # Everyone uses the core: a new port function or error breaks the fakes and the exhaustive `when` of others.
@@ -150,8 +165,8 @@ def tasks_for(mode: str, changed: list[str]) -> list[str]:
 
 def main() -> int:
     mode = sys.argv[1] if len(sys.argv) > 1 else "rapido"
-    if mode not in ("rapido", "completo") or len(sys.argv) > 2:
-        fail("Uso: verificar.py [rapido|completo]")
+    if mode not in ("rapido", "completo", "apk") or len(sys.argv) > 2:
+        fail("Uso: verificar.py [rapido|completo|apk]")
     STATE_DIR.mkdir(parents=True, exist_ok=True)
     changed = sorted({module for path in changed_files() if (module := module_of(path))})
     if mode == "rapido" and not changed:
@@ -159,7 +174,7 @@ def main() -> int:
         return 0
 
     is_formatted = True
-    if changed:
+    if changed and mode != "apk":
         code, log = run_gradle("formato", [f"{gradle_path(module)}:ktlintFormat" for module in changed])
         if code != 0:
             # Goes on, so a single run shows everything there is to fix.
@@ -179,6 +194,10 @@ def main() -> int:
     if fingerprint() != before:
         print("RESULTADO: SIN VALOR. El código cambió durante la verificación: repítela sin editar.")
         return 1
+    if mode == "apk":
+        print_apks()
+        print("RESULTADO: APK GENERADOS. No se ejecutó ninguna prueba.")
+        return 0
     total, _ = test_totals()
     if mode == "completo":
         STAMP.write_text(json.dumps({"fingerprint": before, "tests": total}), encoding="utf-8")

@@ -9,17 +9,17 @@ Los datos están en `aprendizajes.md`. Úsalos con el script, desde la raíz del
 
 ```bash
 A=.claude/skills/sonus-aprendizajes/scripts/aprendizajes.py
-python $A ver                      # todos; o por área: ver pruebas motor
+python $A ver                      # todos menos los del emulador; o por área: ver pruebas motor
 python $A buscar "companion"
 python $A agregar --area pruebas --error "qué pasó" --regla "qué hacer" --control "qué lo detecta"
 python $A repetir A-009            # el mismo error volvió a ocurrir
 ```
 
-Áreas: `entorno`, `gradle`, `dominio`, `datos`, `motor`, `pantalla`, `pruebas`, `documentos`.
+Áreas: `entorno`, `emulador`, `gradle`, `dominio`, `datos`, `motor`, `pantalla`, `pruebas`, `documentos`.
 
 ## Antes de planear
 
-Ejecuta `ver` y aplica las reglas al plan y al código.
+Ejecuta `ver` y aplica las reglas al plan y al código. Antes de probar en el emulador, ejecuta `ver emulador`.
 
 ## Cuando algo falla
 
