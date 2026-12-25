@@ -31,7 +31,7 @@ interface CatalogBrowseDao {
             "t.genreId AS genreId, g.name AS genreName, " +
             "t.contentType AS contentType, t.trackNumber AS trackNumber, " +
             "t.durationMs AS durationMs, t.hasEmbeddedArtwork AS hasEmbeddedArtwork, " +
-            "t.availability AS availability " +
+            "t.availability AS availability, t.fileLastModifiedMs AS fileLastModifiedMs " +
             "FROM track t " +
             "JOIN artist ar ON ar.id = t.artistId " +
             "JOIN album al ON al.id = t.albumId " +
@@ -80,7 +80,7 @@ interface CatalogBrowseDao {
             "t.genreId AS genreId, g.name AS genreName, " +
             "t.contentType AS contentType, t.trackNumber AS trackNumber, " +
             "t.durationMs AS durationMs, t.hasEmbeddedArtwork AS hasEmbeddedArtwork, " +
-            "t.availability AS availability " +
+            "t.availability AS availability, t.fileLastModifiedMs AS fileLastModifiedMs " +
             "FROM track t " +
             "JOIN artist ar ON ar.id = t.artistId " +
             "JOIN album al ON al.id = t.albumId " +
@@ -90,7 +90,7 @@ interface CatalogBrowseDao {
             "AND (:textFilter IS NULL OR t.title LIKE '%' || :textFilter || '%' " +
             "OR ar.name LIKE '%' || :textFilter || '%' " +
             "OR al.name LIKE '%' || :textFilter || '%') " +
-            "ORDER BY t.trackNumber IS NULL, t.trackNumber ASC, t.title COLLATE NOCASE",
+            "ORDER BY t.trackNumber IS NULL, t.trackNumber ASC, t.title COLLATE NOCASE, t.id",
     )
     fun browseAlbumTracks(
         albumId: Long,
@@ -106,7 +106,7 @@ interface CatalogBrowseDao {
             "t.genreId AS genreId, g.name AS genreName, " +
             "t.contentType AS contentType, t.trackNumber AS trackNumber, " +
             "t.durationMs AS durationMs, t.hasEmbeddedArtwork AS hasEmbeddedArtwork, " +
-            "t.availability AS availability " +
+            "t.availability AS availability, t.fileLastModifiedMs AS fileLastModifiedMs " +
             "FROM playlist_track pt " +
             "JOIN track t ON t.id = pt.trackId " +
             "JOIN artist ar ON ar.id = t.artistId " +
@@ -151,14 +151,18 @@ interface CatalogBrowseDao {
         contentType: ContentType?,
     ): Flow<List<ArtistView>>
 
+    /** The artwork comes from the first track that has one, in the order of [browseAlbumTracks] (US-040 RN-02). */
     @Query(
         "SELECT al.id AS id, al.name AS name, al.artistId AS artistId, ar.name AS artistName, " +
-            "EXISTS(SELECT 1 FROM track tk WHERE tk.albumId = al.id " +
-            "AND tk.hasEmbeddedArtwork = 1 AND tk.availability != 'MISSING') AS hasArtwork, " +
+            "art.uri AS artworkUri, art.fileLastModifiedMs AS artworkFileLastModifiedMs, " +
             "COUNT(t.id) AS trackCount " +
             "FROM album al " +
             "JOIN artist ar ON ar.id = al.artistId " +
             "JOIN track t ON t.albumId = al.id " +
+            "LEFT JOIN track art ON art.id = (" +
+            "SELECT tk.id FROM track tk WHERE tk.albumId = al.id AND al.id != 1 " +
+            "AND tk.hasEmbeddedArtwork = 1 AND tk.availability != 'MISSING' " +
+            "ORDER BY tk.trackNumber IS NULL, tk.trackNumber ASC, tk.title COLLATE NOCASE, tk.id LIMIT 1) " +
             "WHERE t.availability != 'MISSING' " +
             "AND (:artistId IS NULL OR al.artistId = :artistId) " +
             "AND (:contentType IS NULL OR t.contentType = :contentType) " +

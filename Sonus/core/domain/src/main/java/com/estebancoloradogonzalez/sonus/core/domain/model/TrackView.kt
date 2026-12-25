@@ -9,6 +9,8 @@ package com.estebancoloradogonzalez.sonus.core.domain.model
  *
  * [availability] is always `AVAILABLE` or `UNSUPPORTED` — `MISSING` tracks are excluded from every
  * browse query (Invariant 2). `UNSUPPORTED` tracks are visible but not playable (US-010 Escenario 9).
+ *
+ * [fileLastModifiedMs] is when its file had last changed as of the last scan (US-040).
  */
 data class TrackView(
     val id: Long,
@@ -25,4 +27,5 @@ data class TrackView(
     val durationMs: Long,
     val hasEmbeddedArtwork: Boolean,
     val availability: TrackAvailability,
+    val fileLastModifiedMs: Long,
 )

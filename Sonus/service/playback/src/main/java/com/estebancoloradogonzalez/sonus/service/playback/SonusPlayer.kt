@@ -41,6 +41,7 @@ class SonusPlayer(
     init {
         player.addListener(EngineListener())
         publisher.observeQueue()
+        publisher.followCurrentTrack()
         points.followSaved()
         skips.followAvailability()
     }

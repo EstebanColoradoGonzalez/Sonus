@@ -102,7 +102,7 @@ Kotlin **no usa prefijos** (nada de `I` para interfaces ni notación húngara); 
   :core:domain     → com.ceiba.sonus.core.domain / { model, port, usecase, command, error }
   :core:data       → com.ceiba.sonus.core.data   / { local.room (dao, entity, converter),
                                                      local.saf, id3, media3, repository, mapper }
-  :core:ui         → com.ceiba.sonus.core.ui     / un paquete por pieza compartida (drag)
+  :core:ui         → com.ceiba.sonus.core.ui     / un paquete por pieza compartida (drag, artwork)
   :feature:library → com.ceiba.sonus.feature.library / { presentation (viewmodel, screen, component), di }
                      (idéntico patrón para :feature:player, :feature:playlists, :feature:settings)
   :service:playback→ com.ceiba.sonus.service.playback
@@ -375,7 +375,7 @@ exceptions:
     active: true                            # prohíbe silenciar el fallo
 ```
 
-* **Verificación de aislamiento de red:** el *build* falla si el manifiesto final (mergeado con dependencias) declara `android.permission.INTERNET`.
+* **Verificación de aislamiento de red:** el *build* falla si el manifiesto final (mergeado con dependencias) declara `android.permission.INTERNET`. La hace `verifyNoInternetPermission`, parte de `check`.
 
 * **Tareas de Gradle** (invocadas en local y como *quality gate* obligatorio en CI antes de *merge*):
 

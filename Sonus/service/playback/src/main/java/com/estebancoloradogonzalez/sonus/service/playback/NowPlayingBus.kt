@@ -1,6 +1,7 @@
 package com.estebancoloradogonzalez.sonus.service.playback
 
 import com.estebancoloradogonzalez.sonus.core.domain.model.NowPlayingState
+import com.estebancoloradogonzalez.sonus.core.domain.model.TrackView
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -30,6 +31,11 @@ class NowPlayingBus
 
         /** Nothing is going to be restored. */
         fun endRestoration() = _state.update { it.copy(isRestoring = false) }
+
+        /** What the library says of the current track has changed. Ignored when it is already another one (US-040). */
+        fun refreshTrack(track: TrackView) {
+            _state.update { if (it.currentTrack?.id == track.id) it.copy(currentTrack = track) else it }
+        }
 
         /** Advances the position of the current track, leaving the rest untouched. */
         fun updatePosition(positionMs: Long) {

@@ -89,7 +89,7 @@ Las épicas siguen el orden cronológico de la relación del Oyente con su bibli
 
 ### [EPIC-08] Estabilización
 
-- **[US-040]** Mostrar la carátula de las pistas (biblioteca, mini-reproductor y pantalla completa) -> `./US-040_mostrar_caratula.md` | **Estado:** `Todo`
+- **[US-040]** Mostrar la carátula de las pistas y los álbumes (biblioteca, playlists, cola, mini-reproductor y pantalla completa) -> `./US-040-mostrar-caratula/historia.md` | **Estado:** `Lista para Revisión`
 
 ## 3. Restricciones Transversales (RNF Implícitos)
 

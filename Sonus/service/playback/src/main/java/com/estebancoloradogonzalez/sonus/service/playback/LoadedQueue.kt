@@ -132,5 +132,8 @@ class LoadedQueue(
 
     suspend fun trackView(trackId: Long): TrackView? = activePlaybackDao.trackViewById(trackId)
 
+    /** What the library says of the track [trackId], again whenever it changes; `null` once it is not there. */
+    fun trackViews(trackId: Long): Flow<TrackView?> = activePlaybackDao.observeTrackView(trackId).distinctUntilChanged()
+
     suspend fun isPodcast(trackId: Long): Boolean = trackView(trackId)?.contentType == ContentType.PODCAST
 }

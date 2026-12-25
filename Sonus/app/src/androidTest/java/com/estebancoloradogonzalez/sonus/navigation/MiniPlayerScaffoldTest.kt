@@ -35,6 +35,7 @@ class MiniPlayerScaffoldTest {
         MiniPlayerUiState(
             title = "Mi Primer Día Sin Ti",
             artistName = "Enanitos Verdes",
+            artwork = null,
             progress = 0.25f,
             toggleAction = ToggleAction.PAUSE,
             isNextEnabled = true,

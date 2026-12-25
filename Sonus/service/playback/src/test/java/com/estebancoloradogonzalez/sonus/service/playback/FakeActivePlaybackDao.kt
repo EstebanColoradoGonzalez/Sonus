@@ -10,6 +10,7 @@ import com.estebancoloradogonzalez.sonus.core.domain.model.TrackAvailability
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackView
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
@@ -38,6 +39,10 @@ class FakeActivePlaybackDao(
     private val marks =
         MutableStateFlow(unsupported.associate { trackId(it) to TrackAvailability.UNSUPPORTED })
 
+    /** Version of the file of each track that has changed since the start, and of the catalog itself. */
+    private val fileVersions = MutableStateFlow<Map<Long, Long>>(emptyMap())
+    private val purges = MutableStateFlow(0)
+
     /** Items added to the queue. */
     var added: List<ActivePlaybackItem> = emptyList()
 
@@ -52,12 +57,22 @@ class FakeActivePlaybackDao(
     /** The engine only reads the queue in its original order. */
     override fun observeQueueTracks(): Flow<List<QueueTrackView>> = emptyFlow()
 
+    /** A scan finds that the file of [trackId] is another version. */
+    fun changeFile(
+        trackId: Long,
+        fileLastModifiedMs: Long,
+    ) = fileVersions.update { it + (trackId to fileLastModifiedMs) }
+
+    override fun observeTrackView(trackId: Long): Flow<TrackView?> =
+        combine(fileVersions, purges) { _, _ -> trackViewById(trackId) }
+
     override fun observeActiveQueue(): Flow<List<ActivePlaybackItem>> = marks.map { activeQueue() }
 
     /** The track leaves the library, and all its places leave the persisted queue with it. */
     fun purgeTrack(trackId: Long) {
         purged = purged + contentTypes.indices.filter { trackAt(it) == trackId }
         purgedTracks = purgedTracks + trackId
+        purges.update { it + 1 }
     }
 
     /** The catalog says from now on that [trackId] is [availability]. */
@@ -115,6 +130,7 @@ class FakeActivePlaybackDao(
                 durationMs = 3_600_000,
                 hasEmbeddedArtwork = false,
                 availability = TrackAvailability.AVAILABLE,
+                fileLastModifiedMs = fileVersions.value[trackId] ?: 1,
             )
         }
 

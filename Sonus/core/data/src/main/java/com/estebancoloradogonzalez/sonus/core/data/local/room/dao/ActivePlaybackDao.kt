@@ -14,6 +14,20 @@ private const val ACTIVE_QUEUE =
         "JOIN track t ON t.id = qi.trackId " +
         "ORDER BY qi.originalPosition ASC"
 
+private const val TRACK_VIEW =
+    "SELECT t.id AS id, t.uri AS uri, t.title AS title, " +
+        "t.artistId AS artistId, ar.name AS artistName, " +
+        "t.albumId AS albumId, al.name AS albumName, " +
+        "t.genreId AS genreId, g.name AS genreName, " +
+        "t.contentType AS contentType, t.trackNumber AS trackNumber, " +
+        "t.durationMs AS durationMs, t.hasEmbeddedArtwork AS hasEmbeddedArtwork, " +
+        "t.availability AS availability, t.fileLastModifiedMs AS fileLastModifiedMs " +
+        "FROM track t " +
+        "JOIN artist ar ON ar.id = t.artistId " +
+        "JOIN album al ON al.id = t.albumId " +
+        "JOIN genre g ON g.id = t.genreId " +
+        "WHERE t.id = :trackId"
+
 /**
  * Read-only DAO the Playback Engine uses to hydrate the active session (blueprint §3 C-02→C-03):
  * the persisted queue joined with track data ([activeQueue], in its stable `originalPosition` order, so
@@ -45,7 +59,9 @@ interface ActivePlaybackDao {
 
     /** The queue as the Listener sees it, in the order it plays (US-021), again whenever it or the catalog changes. */
     @Query(
-        "SELECT qi.id AS queueItemId, t.title AS title, ar.name AS artistName, t.availability AS availability " +
+        "SELECT qi.id AS queueItemId, t.title AS title, ar.name AS artistName, t.availability AS availability, " +
+            "t.uri AS uri, t.hasEmbeddedArtwork AS hasEmbeddedArtwork, " +
+            "t.fileLastModifiedMs AS fileLastModifiedMs " +
             "FROM queue_item qi " +
             "JOIN track t ON t.id = qi.trackId " +
             "JOIN artist ar ON ar.id = t.artistId " +
@@ -62,19 +78,10 @@ interface ActivePlaybackDao {
     )
     fun observeListeningPoints(): Flow<List<ResumeMarker>>
 
-    @Query(
-        "SELECT t.id AS id, t.uri AS uri, t.title AS title, " +
-            "t.artistId AS artistId, ar.name AS artistName, " +
-            "t.albumId AS albumId, al.name AS albumName, " +
-            "t.genreId AS genreId, g.name AS genreName, " +
-            "t.contentType AS contentType, t.trackNumber AS trackNumber, " +
-            "t.durationMs AS durationMs, t.hasEmbeddedArtwork AS hasEmbeddedArtwork, " +
-            "t.availability AS availability " +
-            "FROM track t " +
-            "JOIN artist ar ON ar.id = t.artistId " +
-            "JOIN album al ON al.id = t.albumId " +
-            "JOIN genre g ON g.id = t.genreId " +
-            "WHERE t.id = :trackId",
-    )
+    @Query(TRACK_VIEW)
     suspend fun trackViewById(trackId: Long): TrackView?
+
+    /** Same as [trackViewById], again whenever the catalog changes; `null` once it leaves it (US-040). */
+    @Query(TRACK_VIEW)
+    fun observeTrackView(trackId: Long): Flow<TrackView?>
 }

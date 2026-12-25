@@ -82,6 +82,7 @@ class PlayerViewModelTest {
             durationMs = 5000,
             hasEmbeddedArtwork = true,
             availability = TrackAvailability.AVAILABLE,
+            fileLastModifiedMs = 1,
         )
 
     private val playing =

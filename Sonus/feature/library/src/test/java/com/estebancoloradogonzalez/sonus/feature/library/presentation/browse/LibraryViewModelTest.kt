@@ -70,7 +70,15 @@ class LibraryViewModelTest {
     private val genre = GenreView(id = 10, name = "Rock", trackCount = 3)
     private val artist = ArtistView(id = 20, name = "Queen", trackCount = 12)
     private val album =
-        AlbumView(id = 30, name = "Opera", artistId = 20, artistName = "Queen", hasArtwork = true, trackCount = 12)
+        AlbumView(
+            id = 30,
+            name = "Opera",
+            artistId = 20,
+            artistName = "Queen",
+            artworkUri = "content://track/40",
+            artworkFileLastModifiedMs = 1,
+            trackCount = 12,
+        )
     private val playlist = PlaylistViewBuilder().build()
     private val track =
         TrackView(
@@ -88,6 +96,7 @@ class LibraryViewModelTest {
             durationMs = 1000,
             hasEmbeddedArtwork = true,
             availability = TrackAvailability.AVAILABLE,
+            fileLastModifiedMs = 1,
         )
 
     private fun viewModel(catalogEmpty: Boolean = false): LibraryViewModel {

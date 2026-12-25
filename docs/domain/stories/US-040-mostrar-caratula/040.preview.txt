@@ -1,0 +1,58 @@
+PROTOTIPO: propuesta pendiente de validación con diseño
+
+HU #040: Mostrar la carátula de las pistas y los álbumes
+Plataforma: móvil
+
+[▒▒] carátula    [ B] inicial    [  ] cargando
+
+1. ÁLBUMES
+
++------------------------------------------+
+|  Géneros | Artistas | Álbumes | …        |
+|  [▒▒]  Big Bang                   12  ›  |
+|        Enanitos Verdes                   |
+|  [ C]  Camino                      8  ›  |
+|        Los Andes                         |
+|  [ S]  Sin álbum                   5  ›  |
+|        Sin artista                       |
++------------------------------------------+
+|  [▒▒] Lamento Boliviano        [||] [>>] |
+|       Enanitos Verdes                    |
++------------------------------------------+
+
+2. PISTAS
+
++------------------------------------------+
+|  [▒▒]  Lamento Boliviano              ⋮  |
+|        Enanitos Verdes · Big Bang        |
+|  [ E]  Eterna Soledad                 ⋮  |
+|        Enanitos Verdes · Big Bang        |
+|  [ ♪]  Sin título                     ⋮  |
+|        Sin artista · Sin álbum           |
+|  [  ]  Mejor No Hablemos de Amor      ⋮  |
+|        Enanitos Verdes · Big Bang        |
++------------------------------------------+
+
+3. PLAYLIST Y COLA: "≡" antes de la carátula
+
++------------------------------------------+
+|  ‹   Cola                                |
+|  ≡ [▒▒]  Lamento Boliviano            ✕  |
+|          Enanitos Verdes · Pista actual  |
+|  ≡ [ E]  Eterna Soledad               ✕  |
+|          Enanitos Verdes                 |
++------------------------------------------+
+
+4. REPRODUCCIÓN COMPLETA
+
+   Con carátula           Imagen apaisada        Sin carátula
++--------------------+ +--------------------+ +--------------------+
+| +----------------+ | | +----------------+ | | +----------------+ |
+| |▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒| | | |                | | | |                | |
+| |▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒| | | |▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒| | | |       E        | |
+| |▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒| | | |▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒| | | |                | |
+| |▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒| | | |                | | | |                | |
+| +----------------+ | | +----------------+ | | +----------------+ |
+| Lamento Boliviano  | | Mi Primer Día…     | | Eterna Soledad     |
+| [⏮]  [ || ]  [⏭]  | | [⏮]  [ || ]  [⏭]  | | [⏮]  [ || ]  [⏭]  |
++--------------------+ +--------------------+ +--------------------+

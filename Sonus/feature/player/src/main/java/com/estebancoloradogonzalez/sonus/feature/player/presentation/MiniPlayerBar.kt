@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -33,6 +32,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.estebancoloradogonzalez.sonus.core.ui.artwork.ArtworkFrame
+import com.estebancoloradogonzalez.sonus.core.ui.artwork.ArtworkImage
 import com.estebancoloradogonzalez.sonus.feature.player.R
 
 private val BUTTON_SIZE = 48.dp
@@ -76,7 +77,12 @@ fun MiniPlayerBar(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TrackInitial(title = state.title)
+                ArtworkImage(
+                    artwork = state.artwork?.toArtworkKey(),
+                    name = state.title,
+                    frame = ArtworkFrame.THUMBNAIL,
+                    modifier = Modifier.size(BUTTON_SIZE),
+                )
                 TrackTexts(title = title, artistName = artistName, modifier = Modifier.weight(1f))
                 PlayPauseButton(
                     action = state.toggleAction,
@@ -110,22 +116,6 @@ private fun MiniPlayerProgress(progress: Float?) {
                 gapSize = 0.dp,
                 drawStopIndicator = {},
             )
-        }
-    }
-}
-
-@Composable
-private fun TrackInitial(title: String?) {
-    Surface(
-        modifier =
-            Modifier
-                .size(BUTTON_SIZE)
-                .clearAndSetSemantics {},
-        shape = RoundedCornerShape(4.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Text(text = title.toTrackInitial(), style = MaterialTheme.typography.titleMedium)
         }
     }
 }

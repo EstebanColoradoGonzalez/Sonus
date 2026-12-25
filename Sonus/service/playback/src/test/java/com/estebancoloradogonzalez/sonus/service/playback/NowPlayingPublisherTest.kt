@@ -2,6 +2,7 @@ package com.estebancoloradogonzalez.sonus.service.playback
 
 import androidx.media3.common.Player
 import com.estebancoloradogonzalez.sonus.core.domain.model.ContentType.MUSIC
+import com.estebancoloradogonzalez.sonus.core.domain.model.NowPlayingState
 import com.estebancoloradogonzalez.sonus.core.domain.model.PlaybackStatus
 import com.estebancoloradogonzalez.sonus.core.domain.model.RepeatMode
 import com.estebancoloradogonzalez.sonus.core.domain.model.SkipDirection.NEXT
@@ -299,5 +300,90 @@ class NowPlayingPublisherTest {
             // Assert
             assertThat(whilePlaying).isTrue()
             assertThat(onceEnded).isFalse()
+        }
+
+    @Test
+    fun `renews only the current track when a scan finds that its file has changed`() =
+        runTest {
+            // Arrange
+            val player = playerUnderTest(queue, index = 1, positionMs = 74_000)
+            val publisher = publisherOf(player)
+            publisher.followCurrentTrack()
+            val before = mutableListOf<NowPlayingState>()
+
+            // Act
+            val renewed =
+                listOf(true, false).mapIndexed { round, isPlaying ->
+                    player.engine.isPlaying = isPlaying
+                    publisher.publish()
+                    before += bus.state.value
+                    queue.changeFile(trackId(1), fileLastModifiedMs = 50L + round)
+                    bus.state.value
+                }
+
+            // Assert
+            assertThat(renewed.map { it.currentTrack?.fileLastModifiedMs }).containsExactly(50L, 51L).inOrder()
+            assertThat(renewed.map { it.status })
+                .containsExactly(PlaybackStatus.PLAYING, PlaybackStatus.PAUSED).inOrder()
+            assertThat(renewed.map { it.copy(currentTrack = null) })
+                .isEqualTo(before.map { it.copy(currentTrack = null) })
+        }
+
+    @Test
+    fun `changes nothing when the file that changed is of another track`() =
+        runTest {
+            // Arrange
+            val player = playerUnderTest(queue, index = 1)
+            val publisher = publisherOf(player)
+            publisher.followCurrentTrack()
+            publisher.publish()
+            val before = bus.state.value
+
+            // Act
+            queue.changeFile(trackId(2), fileLastModifiedMs = 50)
+            val after = bus.state.value
+
+            // Assert
+            assertThat(after).isEqualTo(before)
+        }
+
+    @Test
+    fun `follows another track when it becomes the current one`() =
+        runTest {
+            // Arrange
+            val player = playerUnderTest(queue, index = 0)
+            val publisher = publisherOf(player)
+            publisher.followCurrentTrack()
+            publisher.publish()
+            player.finishTrack()
+            publisher.publish()
+
+            // Act
+            queue.changeFile(trackId(1), fileLastModifiedMs = 50)
+            val shown = bus.state.value.currentTrack
+
+            // Assert
+            assertThat(shown?.id).isEqualTo(trackId(1))
+            assertThat(shown?.fileLastModifiedMs).isEqualTo(50)
+        }
+
+    @Test
+    fun `keeps the data of the track until the next publication when it leaves the library`() =
+        runTest {
+            // Arrange
+            val player = playerUnderTest(queue, index = 1)
+            val publisher = publisherOf(player)
+            publisher.followCurrentTrack()
+            publisher.publish()
+
+            // Act
+            queue.purgeTrack(trackId(1))
+            val onceDeleted = shownTrackId
+            publisher.publish()
+            val oncePublished = shownTrackId
+
+            // Assert
+            assertThat(onceDeleted).isEqualTo(trackId(1))
+            assertThat(oncePublished).isNull()
         }
 }

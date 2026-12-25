@@ -9,14 +9,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItem
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -30,8 +27,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.estebancoloradogonzalez.sonus.core.domain.model.AlbumView
 import com.estebancoloradogonzalez.sonus.core.domain.model.ArtistView
+import com.estebancoloradogonzalez.sonus.core.domain.model.ArtworkSource
 import com.estebancoloradogonzalez.sonus.core.domain.model.GenreView
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackSort
+import com.estebancoloradogonzalez.sonus.core.domain.model.artwork
+import com.estebancoloradogonzalez.sonus.core.ui.artwork.ArtworkFrame
+import com.estebancoloradogonzalez.sonus.core.ui.artwork.ArtworkImage
 import com.estebancoloradogonzalez.sonus.feature.library.R
 
 /** Free-text search field of the library screen (US-011). A trailing clear button appears when the
@@ -192,27 +193,22 @@ private fun AlbumRow(
             Modifier
                 .fillMaxWidth()
                 .clickable(onClick = onClick),
-        leadingContent = { ArtworkPlaceholder(name = album.name.orLabel(R.string.library_no_album)) },
+        leadingContent = {
+            RowArtwork(album.artwork, name = album.name.orLabel(R.string.library_no_album))
+        },
         headlineContent = { Text(text = album.name.orLabel(R.string.library_no_album)) },
         supportingContent = { Text(text = album.artistName.orLabel(R.string.library_no_artist)) },
         trailingContent = { Text(text = stringResource(R.string.library_item_count, album.trackCount) + "  ›") },
     )
 }
 
+/** Artwork of a row of the library, or the initial of its [name] (US-040). */
 @Composable
-private fun ArtworkPlaceholder(name: String) {
-    Surface(
-        modifier = Modifier.size(40.dp),
-        shape = RoundedCornerShape(4.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Text(
-                text = name.take(1).uppercase(),
-                style = MaterialTheme.typography.titleMedium,
-            )
-        }
-    }
+internal fun RowArtwork(
+    artwork: ArtworkSource?,
+    name: String?,
+) {
+    ArtworkImage(artwork?.toArtworkKey(), name, ArtworkFrame.THUMBNAIL, Modifier.size(40.dp))
 }
 
 /** Resolves a blank/absent dimension name to its localized "Sin …" label (Invariant 4). */

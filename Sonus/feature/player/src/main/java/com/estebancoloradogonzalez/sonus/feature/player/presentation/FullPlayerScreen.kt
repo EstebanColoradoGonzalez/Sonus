@@ -2,20 +2,18 @@ package com.estebancoloradogonzalez.sonus.feature.player.presentation
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -30,15 +28,18 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.estebancoloradogonzalez.sonus.core.domain.model.NowPlayingState
 import com.estebancoloradogonzalez.sonus.core.domain.model.PlaybackStatus
+import com.estebancoloradogonzalez.sonus.core.domain.model.artwork
 import com.estebancoloradogonzalez.sonus.core.domain.model.toSkipControls
 import com.estebancoloradogonzalez.sonus.core.domain.model.toToggleAction
+import com.estebancoloradogonzalez.sonus.core.ui.artwork.ArtworkFrame
+import com.estebancoloradogonzalez.sonus.core.ui.artwork.ArtworkImage
 import com.estebancoloradogonzalez.sonus.feature.player.R
 
 private val SECONDARY_CONTROL_SIZE = 48.dp
 
 /**
  * Full player screen (US-013 Escenario 1). Reached automatically when playback starts; shows the
- * current track's artwork placeholder, title, artist/album, the engine status, the progress bar (US-016) and
+ * current track's artwork (US-040), title, artist/album, the engine status, the progress bar (US-016) and
  * the transport controls (US-014/US-015/US-017/US-018/US-019). [notices] are shared with the screens it opens from,
  * so one that appears while it opens is seen here too (US-027).
  */
@@ -137,10 +138,17 @@ private fun FullPlayerContent(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         // Takes the height left by the controls, so they fit on short screens.
-        ArtworkPlaceholder(
-            title = state.currentTrack?.title,
-            modifier = Modifier.weight(1f, fill = false),
-        )
+        BoxWithConstraints(modifier = Modifier.weight(1f, fill = false)) {
+            // With no height left, it would take the whole width behind the texts and the controls.
+            if (maxHeight > 0.dp) {
+                ArtworkImage(
+                    artwork = state.currentTrack?.artwork?.toArtworkKey(),
+                    name = state.currentTrack?.title,
+                    frame = ArtworkFrame.COVER,
+                    modifier = Modifier.aspectRatio(1f),
+                )
+            }
+        }
         Text(
             text = state.currentTrack?.title ?: stringResource(R.string.player_no_title),
             style = MaterialTheme.typography.titleLarge,
@@ -240,25 +248,6 @@ private fun SecondaryControls(
             onClick = actions.onCycleRepeatMode,
             modifier = Modifier.size(SECONDARY_CONTROL_SIZE),
         )
-    }
-}
-
-@Composable
-private fun ArtworkPlaceholder(
-    title: String?,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        modifier = modifier.aspectRatio(1f),
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Text(
-                text = title.toTrackInitial(),
-                style = MaterialTheme.typography.displayMedium,
-            )
-        }
     }
 }
 

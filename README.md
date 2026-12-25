@@ -2,7 +2,7 @@
 
 > Reproductor de audio **100 % local, soberano y sin red** (*air-gapped*) para Android. Sonus gobierna la relación entre una persona y su colección de audio almacenada en el dispositivo, manteniéndola en orden, con reproducción continua y bajo control absoluto del usuario.
 
-> **Estado:** en desarrollo. Hay 39 de 40 historias implementadas (US-001 a US-039), todas en `Lista para Revisión`: primera ejecución, gestión y escaneo de Carpetas Fuente, exploración del catálogo, y reproducción con cola, notificación en segundo plano y controles desde ella, la pantalla de bloqueo y los auriculares. Sonus baja el volumen o calla cuando otra aplicación necesita el audio, por ejemplo en una llamada, y se pausa al desconectar los auriculares, algo que aún no se ha probado con una desconexión real. Si una pista no se puede reproducir, pasa a la siguiente y avisa. Al volver a abrirla, recupera en pausa la última sesión, con su cola y su posición. También permite corregir las etiquetas y el tipo de cada pista, y crear, renombrar, llenar, reordenar, reproducir y eliminar playlists, quitar pistas de ellas, y eliminar del dispositivo el archivo de una pista, con confirmación. El tema se puede fijar en claro u oscuro, o dejar que siga al teléfono. La reproducción en segundo plano, la notificación, sus controles, esas interrupciones, los fallos de pista, la recuperación de la sesión, la edición y la eliminación de archivos se han probado en un emulador con Android 15; **aún no se han validado en un dispositivo**, donde falta comprobar el ahorro de batería de MIUI/HyperOS y que la sesión se recupere en menos de 2 segundos.
+> **Estado:** en desarrollo. Hay 40 de 40 historias implementadas (US-001 a US-040), todas en `Lista para Revisión`: primera ejecución, gestión y escaneo de Carpetas Fuente, exploración del catálogo, y reproducción con cola, notificación en segundo plano y controles desde ella, la pantalla de bloqueo y los auriculares. Sonus baja el volumen o calla cuando otra aplicación necesita el audio, por ejemplo en una llamada, y se pausa al desconectar los auriculares, algo que aún no se ha probado con una desconexión real. Si una pista no se puede reproducir, pasa a la siguiente y avisa. Al volver a abrirla, recupera en pausa la última sesión, con su cola y su posición. También permite corregir las etiquetas y el tipo de cada pista, y crear, renombrar, llenar, reordenar, reproducir y eliminar playlists, quitar pistas de ellas, y eliminar del dispositivo el archivo de una pista, con confirmación. El tema se puede fijar en claro u oscuro, o dejar que siga al teléfono. La reproducción en segundo plano, la notificación, sus controles, esas interrupciones, los fallos de pista, la recuperación de la sesión, la edición y la eliminación de archivos se han probado en un emulador con Android 15; **aún no se han validado en un dispositivo**, donde falta comprobar el ahorro de batería de MIUI/HyperOS y que la sesión se recupere en menos de 2 segundos.
 
 ## Qué hace
 
@@ -24,11 +24,12 @@ Principios inquebrantables: **sin conexión a red ni telemetría**, **sin datos 
 |---|---|---|
 | EPIC-01 Primera ejecución | US-001 a US-004 | — |
 | EPIC-02 Indexación y catálogo | US-005 a US-009 | — |
-| EPIC-03 Exploración | US-010 a US-012 | US-040 |
+| EPIC-03 Exploración | US-010 a US-012 | — |
 | EPIC-04 Reproducción | US-013 a US-024 | — |
 | EPIC-05 Segundo plano y resiliencia | US-025 a US-030 | — |
 | EPIC-06 Curación de la biblioteca | US-031 a US-038 | — |
 | EPIC-07 Preferencias | US-039 | — |
+| EPIC-08 Estabilización | US-040 | — |
 
 Algunas historias implementadas dejaron parte de su alcance para después. Por ejemplo, hoy solo se puede iniciar la reproducción desde la vista de álbum. El detalle está en el `dev-record.md` de cada historia.
 
@@ -42,10 +43,10 @@ Stack objetivo definido en los ADR de `docs/architecture/architecture_blueprint.
 - **Persistencia:** Room sobre SQLite (ADR-001).
 - **Reproducción:** AndroidX Media3 — ExoPlayer + MediaSession (ADR-002), como Foreground Service `mediaPlayback` (ADR-007).
 - **Acceso a archivos:** Storage Access Framework (SAF) en lugar de MediaStore (ADR-003) + librería local de metadatos ID3 (ADR-004).
-- **Otros:** WorkManager para el escaneo en segundo plano (ADR-006), Hilt para inyección de dependencias (ADR-008), Coil con caché solo en memoria para carátulas (ADR-009).
+- **Otros:** WorkManager para el escaneo en segundo plano (ADR-006), Hilt para inyección de dependencias (ADR-008), carátulas leídas del propio archivo y guardadas solo en memoria (ADR-009).
 - **Autarquía verificable:** sin `android.permission.INTERNET` ni SDKs de red/analítica (ADR-010).
 
-> Ya están en uso Compose, Navigation, Room, Media3, WorkManager, Hilt y JAudioTagger, que escribe las etiquetas; se leen con `MediaMetadataRetriever`, de Android. Falta Coil: las carátulas aún no se muestran.
+> Ya están en uso Compose, Navigation, Room, Media3, WorkManager, Hilt y JAudioTagger, que escribe las etiquetas; se leen con `MediaMetadataRetriever`, de Android. Con él se leen también las carátulas.
 
 Build: Gradle con Kotlin DSL y catálogo de versiones (`gradle/libs.versions.toml`).
 

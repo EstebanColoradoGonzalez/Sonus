@@ -1,5 +1,6 @@
 package com.estebancoloradogonzalez.sonus.feature.player.presentation
 
+import com.estebancoloradogonzalez.sonus.core.domain.model.ArtworkSource
 import com.estebancoloradogonzalez.sonus.core.domain.model.NowPlayingState
 import com.estebancoloradogonzalez.sonus.core.domain.model.PlaybackStatus
 import com.estebancoloradogonzalez.sonus.core.domain.model.RepeatMode
@@ -22,6 +23,18 @@ class MiniPlayerUiStateTest {
     private val ended = playing.copy(status = PlaybackStatus.QUEUE_ENDED)
 
     @Test
+    fun `shows the artwork of the track only when its file carries one`() {
+        // Arrange
+        val tracks = listOf(TrackViewBuilder().withEmbeddedArtwork().build(), TrackViewBuilder().build(), null)
+
+        // Act
+        val artworks = tracks.map { playing.copy(currentTrack = it).toMiniPlayerUiState()?.artwork }
+
+        // Assert
+        assertThat(artworks).containsExactly(ArtworkSource("content://track/2", 7), null, null).inOrder()
+    }
+
+    @Test
     fun `shows the track, its progress and both buttons when it is playing`() {
         // Act
         val miniPlayer = playing.toMiniPlayerUiState()
@@ -31,6 +44,7 @@ class MiniPlayerUiStateTest {
             MiniPlayerUiState(
                 title = "Mi Primer Día Sin Ti",
                 artistName = "Enanitos Verdes",
+                artwork = null,
                 progress = 0.25f,
                 toggleAction = ToggleAction.PAUSE,
                 isNextEnabled = true,
@@ -174,6 +188,7 @@ class MiniPlayerUiStateTest {
                 MiniPlayerUiState(
                     title = null,
                     artistName = null,
+                    artwork = null,
                     progress = 0.25f,
                     toggleAction = ToggleAction.PAUSE,
                     isNextEnabled = true,

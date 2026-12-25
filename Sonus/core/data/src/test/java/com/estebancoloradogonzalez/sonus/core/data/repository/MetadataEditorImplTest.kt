@@ -102,6 +102,7 @@ class MetadataEditorImplTest {
             durationMs = 1_000L,
             hasEmbeddedArtwork = false,
             availability = TrackAvailability.AVAILABLE,
+            fileLastModifiedMs = 1,
         )
 
     private fun metadata(availability: TrackAvailability = TrackAvailability.AVAILABLE) =

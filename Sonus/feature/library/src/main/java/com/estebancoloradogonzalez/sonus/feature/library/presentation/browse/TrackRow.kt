@@ -13,6 +13,7 @@ import androidx.compose.ui.res.stringResource
 import com.estebancoloradogonzalez.sonus.core.domain.model.EnqueueMode
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackAvailability
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackView
+import com.estebancoloradogonzalez.sonus.core.domain.model.artwork
 import com.estebancoloradogonzalez.sonus.feature.library.R
 
 /**
@@ -43,7 +44,12 @@ internal fun TrackRow(
             } else {
                 modifier.fillMaxWidth()
             },
-        leadingContent = dragHandle,
+        leadingContent = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                dragHandle?.invoke()
+                RowArtwork(track.artwork, name = track.title)
+            }
+        },
         headlineContent = { Text(text = title) },
         supportingContent = {
             Text(

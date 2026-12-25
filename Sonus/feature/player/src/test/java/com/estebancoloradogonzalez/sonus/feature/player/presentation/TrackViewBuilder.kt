@@ -8,10 +8,13 @@ import com.estebancoloradogonzalez.sonus.core.domain.model.TrackView
 class TrackViewBuilder {
     private var title: String? = "Mi Primer Día Sin Ti"
     private var artistName = "Enanitos Verdes"
+    private var hasEmbeddedArtwork = false
 
     fun withTitle(title: String?) = apply { this.title = title }
 
     fun withArtistName(artistName: String) = apply { this.artistName = artistName }
+
+    fun withEmbeddedArtwork() = apply { this.hasEmbeddedArtwork = true }
 
     fun build() =
         TrackView(
@@ -27,7 +30,8 @@ class TrackViewBuilder {
             contentType = ContentType.MUSIC,
             trackNumber = 2,
             durationMs = 240_000,
-            hasEmbeddedArtwork = false,
+            hasEmbeddedArtwork = hasEmbeddedArtwork,
             availability = TrackAvailability.AVAILABLE,
+            fileLastModifiedMs = 7,
         )
 }

@@ -5,7 +5,14 @@ import com.estebancoloradogonzalez.sonus.core.domain.model.NowPlayingState
 import com.estebancoloradogonzalez.sonus.core.domain.model.PlaybackStatus
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackAvailability
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
@@ -77,6 +84,24 @@ class NowPlayingPublisher(
                     publish()
                 }
             }
+        }
+    }
+
+    /**
+     * Keeps the current track as the library has it, for example after a scan, leaving the rest untouched (US-040
+     * Scenario 9). Once it leaves the library it stays as it was until the next publication (US-023 RN-09).
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun followCurrentTrack() {
+        val shown = nowPlayingBus.state.map { it.currentTrack }.distinctUntilChanged()
+        scope.launch {
+            shown.map { it?.id }.distinctUntilChanged()
+                .flatMapLatest { trackId ->
+                    // Compared again with each publication, which may have read it before the change.
+                    trackId?.let { combine(shown, loadedQueue.trackViews(it)) { _, saved -> saved } } ?: emptyFlow()
+                }
+                .filterNotNull()
+                .collect(nowPlayingBus::refreshTrack)
         }
     }
 

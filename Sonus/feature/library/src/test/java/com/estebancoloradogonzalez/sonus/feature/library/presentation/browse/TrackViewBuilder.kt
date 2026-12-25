@@ -30,5 +30,6 @@ class TrackViewBuilder {
             durationMs = 1_000,
             hasEmbeddedArtwork = false,
             availability = availability,
+            fileLastModifiedMs = 1,
         )
 }

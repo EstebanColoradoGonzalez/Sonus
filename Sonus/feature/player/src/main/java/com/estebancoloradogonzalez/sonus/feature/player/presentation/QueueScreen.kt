@@ -2,8 +2,10 @@ package com.estebancoloradogonzalez.sonus.feature.player.presentation
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -31,10 +33,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleStartEffect
 import com.estebancoloradogonzalez.sonus.core.domain.model.QueueTrackView
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackAvailability
+import com.estebancoloradogonzalez.sonus.core.domain.model.artwork
+import com.estebancoloradogonzalez.sonus.core.ui.artwork.ArtworkFrame
+import com.estebancoloradogonzalez.sonus.core.ui.artwork.ArtworkImage
 import com.estebancoloradogonzalez.sonus.core.ui.drag.DragActions
 import com.estebancoloradogonzalez.sonus.core.ui.drag.DragHandle
 import com.estebancoloradogonzalez.sonus.core.ui.drag.KeepComposed
@@ -47,6 +53,8 @@ import com.estebancoloradogonzalez.sonus.feature.player.R
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import com.estebancoloradogonzalez.sonus.core.ui.R as CoreUiR
+
+private val ARTWORK_SIZE = 40.dp
 
 /**
  * Queue screen (US-021): every track in the order it plays, with the current one highlighted, and a button to remove
@@ -203,7 +211,17 @@ private fun QueueRow(
     ListItem(
         modifier = modifier,
         colors = ListItemDefaults.colors(containerColor = containerColor),
-        leadingContent = dragHandle,
+        leadingContent = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                dragHandle?.invoke()
+                ArtworkImage(
+                    artwork = track.artwork?.toArtworkKey(),
+                    name = track.title,
+                    frame = ArtworkFrame.THUMBNAIL,
+                    modifier = Modifier.size(ARTWORK_SIZE),
+                )
+            }
+        },
         headlineContent = { Text(text = title) },
         supportingContent = { Text(text = rowDetail(track, isCurrent)) },
         trailingContent = {

@@ -49,7 +49,6 @@
     <string name="library_playlist_opens" translatable="false">%1$s  ›</string>
     <string name="library_playlist_one_track">1 pista</string>
     <string name="library_track_unsupported">No reproducible</string>
-    <string name="library_track_artwork_placeholder">Sin carátula</string>
     <string name="library_back">Volver</string>
     <string name="library_settings">Configuración</string>
     <string name="library_empty_catalog">Tu biblioteca está vacía. Agrega carpetas fuente para comenzar.</string>

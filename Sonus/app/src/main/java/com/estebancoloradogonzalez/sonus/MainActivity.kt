@@ -14,21 +14,28 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.estebancoloradogonzalez.sonus.core.ui.artwork.ArtworkLoader
+import com.estebancoloradogonzalez.sonus.core.ui.artwork.LocalArtworkLoader
 import com.estebancoloradogonzalez.sonus.navigation.SonusAppViewModel
 import com.estebancoloradogonzalez.sonus.navigation.SonusNavHost
 import com.estebancoloradogonzalez.sonus.navigation.StartDestinationUiState
 import com.estebancoloradogonzalez.sonus.ui.theme.SonusTheme
 import com.estebancoloradogonzalez.sonus.ui.theme.isDark
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 
 /** Single hosting Activity for the app (ADR-005); holds the [SonusNavHost] and the Hilt entry point. */
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+    @Inject
+    lateinit var artworkLoader: ArtworkLoader
+
     private val appViewModel: SonusAppViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -55,8 +62,10 @@ class MainActivity : ComponentActivity() {
             )
         }
         SonusTheme(darkTheme = isDark) {
-            Surface(modifier = Modifier.fillMaxSize()) {
-                SonusApp()
+            CompositionLocalProvider(LocalArtworkLoader provides artworkLoader) {
+                Surface(modifier = Modifier.fillMaxSize()) {
+                    SonusApp()
+                }
             }
         }
     }

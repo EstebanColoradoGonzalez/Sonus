@@ -1,8 +1,7 @@
 package com.estebancoloradogonzalez.sonus.core.domain.usecase
 
 import com.estebancoloradogonzalez.sonus.core.domain.fake.FakeSessionRepository
-import com.estebancoloradogonzalez.sonus.core.domain.model.QueueTrackView
-import com.estebancoloradogonzalez.sonus.core.domain.model.TrackAvailability
+import com.estebancoloradogonzalez.sonus.core.domain.model.QueueTrackViewBuilder
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -14,7 +13,7 @@ class ObserveQueueUseCaseTest {
         runTest {
             // Arrange
             val repository = FakeSessionRepository()
-            repository.queue = listOf(QueueTrackView(100, "Big Bang", "", TrackAvailability.AVAILABLE))
+            repository.queue = listOf(QueueTrackViewBuilder().build())
             val useCase = ObserveQueueUseCase(repository)
 
             // Act

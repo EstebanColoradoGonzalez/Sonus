@@ -851,6 +851,7 @@ data class PlaylistView(
 - **Tipo de Trigger (Entrada):** Suscripción C2 `PlayerQuery.ObserveNowPlaying` (canal de salida continuo).
 - **Descripción:** Expone el estado en tiempo real del Motor de Reproducción a la presentación (mini-reproductor y pantalla completa) y, en paralelo, alimenta el `MediaSession` (C3) para la notificación/lockscreen ([RF-13]). Alimenta el Bucle de Control de Reproducción (SDD §4.1).
 - **Entre dos pistas:** cuando una termina o falla, `currentTrack` sigue siendo la anterior, en `PREPARING`, hasta que la siguiente se puede reproducir. Las pistas que se omiten no se publican.
+- **Cambios en la biblioteca:** si un escaneo o una edición cambian la pista actual, `currentTrack` se renueva sin tocar la posición ni el estado (US-040). Si se elimina de la biblioteca, sus datos se mantienen hasta el siguiente cambio de la reproducción.
 - **Notificación (C3):** muestra el mismo título y artista que este estado, con "Sin título" o "Sin artista" si faltan. Tocarla abre la pantalla de reproducción completa; con el aviso de un escaneo en pantalla se ve el aviso. Si el sistema cerró Sonus, se abre con la sesión restaurada (`TRG-ENV-05`), y la biblioteca solo si no hay nada que restaurar. Un botón pulsado sin sesión no reproduce nada y retira la notificación.
 
 **Payload / Parámetros (Input):** *(N/A — solo salida)*
@@ -892,7 +893,10 @@ data class QueueTrackView(
     val queueItemId: Long,               // Lugar en la cola: la misma pista puede estar en varios ([F-2]).
     val title: String?,                  // NULL si falta; la presentación muestra "Sin título".
     val artistName: String,              // Vacío si falta; la presentación muestra "Sin artista".
-    val availability: TrackAvailability
+    val availability: TrackAvailability,
+    val uri: String,                     // Archivo del que se lee la carátula ([F-5], US-040).
+    val hasEmbeddedArtwork: Boolean,
+    val fileLastModifiedMs: Long         // Versión del archivo: distingue una carátula de la anterior.
 )
 ```
 

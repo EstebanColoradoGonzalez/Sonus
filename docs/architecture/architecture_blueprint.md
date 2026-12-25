@@ -320,7 +320,7 @@ graph TB
     - `SonusNavHost` + `Screen` (rutas): biblioteca, reproducción completa, editor de metadatos, configuración, onboarding. La lista de playlists no tiene ruta propia: es una pestaña de la biblioteca (US-032).
     - `MiniPlayerBar` (persistente): visible siempre que hay sesión, también detenida o con la cola terminada, en la biblioteca, en "Configuración" y en "Carpetas Fuente". No se muestra en la primera configuración, en la reproducción completa ni en "Cola", y se oculta con el teclado abierto. Vive en `:feature:player`; `:app` la coloca con `MiniPlayerScaffold` dentro de cada destino, y el aviso de escaneo la cubre (US-023).
     - Arrastre de listas, en `:core:ui`: `ListDrag` (qué se mueve y a dónde), `ListDragState` (dónde está el dedo), `DragHandle` ("≡") y `moveActions` ("Subir" y "Bajar"). Lo usan la cola (US-022) y las playlists (US-036). El módulo solo depende de Compose, y cada `ViewModel` implementa `DragActions`.
-    - `ArtworkImage` (Coil, caché solo en memoria, [F-5]).
+    - `ArtworkImage`, en `:core:ui`: la carátula o la inicial, con un recuadro vacío mientras carga ([F-5], ADR-009, US-040). Se ve en las filas de álbumes y de pistas, también en las playlists, en "Cola", en el mini-reproductor y en la reproducción completa. `ArtworkLoader` la lee fuera del hilo principal, tres a la vez como máximo, y `ArtworkCache` guarda las últimas en memoria, con un límite. `:app` crea un único cargador con `LoadArtworkUseCase` (`ArtworkModule`) y lo entrega con `LocalArtworkLoader`, así que `:core:ui` no conoce el dominio.
 
 ### Contenedor: `C-02` (Servicio de Reproducción — Foreground Service)
 
@@ -421,7 +421,7 @@ graph TB
 | **[RNF-05]** Restauración de estado < 2 s | `RestoreSessionUseCase` + `SessionRestoreCoordinator` → `SessionRepository` (rehidrata sin autoplay) | Dominio / C-02 |
 | **[RNF-06]** Aislamiento de red (air-gapped) | Ausencia de `android.permission.INTERNET`; sin data sources remotos; auditable en CI (ADR-010) | Transversal / `:app` |
 | **[RNF-07]** Integridad de datos comportamentales | Anti-convención del esquema Room (sin `playCount`/`lastPlayedAt`…, modelo §1); sin componentes de *tracking* | C-03 / Transversal |
-| **[RNF-08]** Huella de almacenamiento | Esquema Room normalizado; carátulas no persistidas (`ArtworkImage`/Coil solo-memoria, [F-5]); purga de huérfanos (`CatalogSynchronizer`) | C-03 / C-01 / C-04 |
+| **[RNF-08]** Huella de almacenamiento | Esquema Room normalizado; carátulas no persistidas (`ArtworkImage`/`ArtworkCache`, solo en memoria, [F-5]); purga de huérfanos (`CatalogSynchronizer`) | C-03 / C-01 / C-04 |
 | **[RNF-09]** Portabilidad de hardware base | `SonusPlayer` sobre `MediaCodec`/`AudioTrack` estándar de AndroidX Media3; sin librerías propietarias | C-02 |
 
 ### 4.3. Invariantes del Dominio → Puntos de Enforcement
@@ -450,7 +450,7 @@ graph TB
 | ADR-006 | WorkManager para el escaneo en segundo plano |
 | ADR-007 | Foreground Service `mediaPlayback` (defensa en profundidad) |
 | ADR-008 | Hilt para inyección de dependencias |
-| ADR-009 | Carátulas de huella cero (Coil, caché solo en memoria) |
+| ADR-009 | Carátulas de huella cero (lectura propia, caché solo en memoria) |
 | ADR-010 | Air-gapped verificable (sin permiso `INTERNET`, sin telemetría) |
 
 ### ADR-001: Uso de Room sobre SQLite para el almacenamiento local
@@ -534,18 +534,20 @@ graph TB
   - **(+)** Cableado verificado en compilación; *scopes* claros; fuerza la regla de dependencia entre módulos.
   - **(−)** Sobrecoste de anotaciones y tiempo de compilación (KSP); configuración cuidadosa para `Worker` y `Service`.
 
-### ADR-009: Carátulas de huella cero (Coil con caché solo en memoria)
+### ADR-009: Carátulas de huella cero (lectura propia con caché solo en memoria)
 
 - **Contexto:** [RNF-08] y [F-5] exigen no persistir carátulas como archivos; deben leerse *on-demand* desde los bytes embebidos (`hasEmbeddedArtwork = true`), sin URLs remotas (Invariante 1).
-- **Decisión:** Usar **Coil** para cargar carátulas desde la `uri` del track/álbum, con caché exclusivamente en memoria (disk cache deshabilitado).
+- **Decisión:** Leer la carátula con `MediaMetadataRetriever`, de Android (`ArtworkRepositoryImpl`), reducirla al decodificarla y guardarla solo en memoria, hasta un octavo de la que tiene la aplicación. La imagen se identifica por la `uri` **y** la fecha de modificación del archivo (`fileLastModifiedMs`): la `uri` no cambia cuando cambia el archivo.
+- **Cambio (US-040, 2026-12-24):** la decisión original era usar **Coil**. Se descartó antes de incorporarlo: no lee la carátula incluida en un archivo de audio, así que la lectura habría sido propia igualmente, y su serie 2 arrastra OkHttp, un cliente de red.
 - **Consecuencias:**
-  - **(+)** Huella en disco cero ([RNF-08]); integración idiomática con Compose; sin red.
+  - **(+)** Huella en disco cero ([RNF-08]); sin librerías que auditar; sin red.
+  - **(−)** La reducción, el límite de memoria y los turnos de lectura son código propio, que hay que mantener.
   - **(−)** Cada arranque en frío re-decodifica las imágenes visibles desde el archivo (coste de CPU/IO aceptable frente al ahorro de almacenamiento).
 
 ### ADR-010: Air-gapped verificable — sin permiso `INTERNET` ni telemetría
 
 - **Contexto:** La Invariante 1 y [RNF-06] son inquebrantables: cero red, cero telemetría (P5). Debe ser estructural y auditable.
-- **Decisión:** No declarar `android.permission.INTERNET` ni compilar ningún SDK de red/analítica/reporte de errores. Añadir una verificación automatizada en CI que falle el *build* si el manifiesto final (mergeado con dependencias) contiene el permiso de red.
+- **Decisión:** No declarar `android.permission.INTERNET` ni compilar ningún SDK de red/analítica/reporte de errores. Añadir una verificación automatizada en CI que falle el *build* si el manifiesto final (mergeado con dependencias) contiene el permiso de red. La hace la tarea `verifyNoInternetPermission`, parte de `check`, sobre el manifiesto final de cada variante (US-040).
 - **Consecuencias:**
   - **(+)** La autarquía pasa de promesa a garantía verificable; cualquier dependencia transitiva que introduzca red rompe el *build*.
   - **(+)** Refuerza la privacidad absoluta (Invariante 3).

@@ -62,7 +62,18 @@ class QueueViewModelTest {
     private fun playing(currentQueueItemId: Long?) =
         NowPlayingState.IDLE.copy(status = PlaybackStatus.PLAYING, currentQueueItemId = currentQueueItemId)
 
-    private fun tracks(vararg ids: Long) = ids.map { QueueTrackView(it, "T$it", "", TrackAvailability.AVAILABLE) }
+    private fun tracks(vararg ids: Long) =
+        ids.map { id ->
+            QueueTrackView(
+                queueItemId = id,
+                title = "T$id",
+                artistName = "",
+                availability = TrackAvailability.AVAILABLE,
+                uri = "content://track/$id",
+                hasEmbeddedArtwork = false,
+                fileLastModifiedMs = 1,
+            )
+        }
 
     private fun TestScope.observedViewModel(): QueueViewModel {
         val observeQueue = mockk<ObserveQueueUseCase> { every { this@mockk() } returns queue }

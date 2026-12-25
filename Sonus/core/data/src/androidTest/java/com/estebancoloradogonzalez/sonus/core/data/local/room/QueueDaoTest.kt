@@ -9,8 +9,10 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.QueueDao
 import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.QueueItem
 import com.estebancoloradogonzalez.sonus.core.data.local.room.migration.CATALOG_SENTINEL_SEED
+import com.estebancoloradogonzalez.sonus.core.domain.model.ArtworkSource
 import com.estebancoloradogonzalez.sonus.core.domain.model.QueueInsertion
 import com.estebancoloradogonzalez.sonus.core.domain.model.QueueOrder
+import com.estebancoloradogonzalez.sonus.core.domain.model.artwork
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -241,6 +243,23 @@ class QueueDaoTest {
             // Assert
             assertThat(tracks.map { it.queueItemId }).containsExactly(ids[2], ids[0], ids[1]).inOrder()
             assertThat(tracks.map { it.title }.distinct()).containsExactly("T1")
+        }
+
+    @Test
+    fun observedTracksTellTheVersionOfTheirFile() =
+        runTest {
+            // Arrange (US-040 Scenarios 3 and 9)
+            dao.insertAll(listOf(QueueItemBuilder().withPosition(0).build()))
+            val track = checkNotNull(database.trackDao().findById(1))
+            database.trackDao().update(track.copy(hasEmbeddedArtwork = true, fileLastModifiedMs = 50))
+
+            // Act
+            val place = database.activePlaybackDao().observeQueueTracks().first().single()
+            val current = database.activePlaybackDao().observeTrackView(1).first()
+
+            // Assert
+            assertThat(place.artwork).isEqualTo(ArtworkSource(track.uri, 50))
+            assertThat(current?.artwork).isEqualTo(place.artwork)
         }
 
     /** Three items that play third, first, second. Returns their ids in the original order. */

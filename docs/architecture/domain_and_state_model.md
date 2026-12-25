@@ -83,7 +83,7 @@ data class Artist(
 // ==========================================
 // ENTIDAD: Album   (dimensión normalizada de "Metadatos Embebidos")
 // PROPÓSITO: Eje objetivo de organización por álbum. Derivado del escaneo.
-//            [F-5/F-6] La carátula del álbum NO se almacena: se resuelve on-demand desde una pista representativa con hasEmbeddedArtwork=true.
+//            [F-5/F-6] La carátula del álbum NO se almacena: se resuelve on-demand desde su primera pista visible con hasEmbeddedArtwork=true, en el orden del álbum. 'Sin álbum' (id = 1) no tiene.
 // ==========================================
 @Entity(
     tableName = "album",
@@ -418,7 +418,7 @@ Registros que deben existir en el momento cero del despliegue (creados en la mig
   - `QueueItem`: acotado al tamaño de la sesión activa; se reconstruye por sesión.
   - `PlaybackProgress`: acotado al número de podcasts con reanudación pendiente; nunca crece con la música.
   - `PlaybackState`/`AppSettings`: **cardinalidad fija = 1** (singletons). No crecen.
-- **`[F-5]` Huella de carátulas:** Las carátulas **no se persisten** como archivos propios. Se leen *on-demand* desde los bytes embebidos del archivo de audio (`hasEmbeddedArtwork = true`), delegando el cacheo en memoria a la capa de imagen (p. ej. Coil/Glide con la `uri` del track). Huella en disco = **cero**, honrando [RNF-08]. La carátula de álbum se resuelve desde una pista representativa del álbum con `hasEmbeddedArtwork = true`.
+- **`[F-5]` Huella de carátulas:** Las carátulas **no se persisten** como archivos propios. Se leen *on-demand* desde los bytes embebidos del archivo de audio (`hasEmbeddedArtwork = true`), y se guardan solo en memoria (ADR-009). Cada imagen se identifica por la `uri` **y** `fileLastModifiedMs`, porque la `uri` no cambia cuando cambia el archivo. Huella en disco = **cero**, honrando [RNF-08]. La carátula de álbum es la de su primera pista visible con `hasEmbeddedArtwork = true`, en el orden en que se ven dentro de él: por número, después las que no tienen, por título y, si empatan, la que llegó antes a la biblioteca. Si esa imagen no se puede leer, no se prueba con otra. "Sin álbum" (`id = 1`) nunca tiene (US-040).
 - **Políticas de Depuración:**
   - **Purga por fidelidad (Invariante 2 / [RF-03]):** Cada escaneo elimina los `Track` en estado `MISSING` (archivos inexistentes), y en cascada sus vínculos en `PlaylistTrackCrossRef`, `QueueItem` y su `PlaybackProgress`. No se conservan entradas fantasma.
   - **Purga de dimensiones huérfanas:** Tras cada escaneo, tras cada edición de metadatos ([RF-04]), tras eliminar un archivo ([RF-06]) y tras eliminar una `SourceFolder`, se eliminan los `Artist`/`Album`/`Genre` que ya no son referenciados por ningún `Track` — **excepto los registros centinela `id = 1`**. Mantiene la huella mínima ([RNF-08]).

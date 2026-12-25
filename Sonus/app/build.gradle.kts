@@ -1,3 +1,5 @@
+import com.android.build.api.artifact.SingleArtifact
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -50,6 +52,7 @@ android {
 dependencies {
     implementation(project(":core:domain"))
     implementation(project(":core:data"))
+    implementation(project(":core:ui"))
     implementation(project(":feature:settings"))
     implementation(project(":feature:library"))
     implementation(project(":feature:player"))
@@ -91,18 +94,31 @@ dependencies {
     debugImplementation(libs.androidx.ui.test.manifest)
 }
 
-tasks.register("verifyNoInternetPermission") {
-    group = "verification"
-    description = "Falla el build si el manifiesto de :app declara android.permission.INTERNET (ADR-010)."
-    val manifest = layout.projectDirectory.file("src/main/AndroidManifest.xml").asFile
-    doLast {
-        val text = manifest.readText()
-        require(!text.contains("android.permission.INTERNET")) {
-            "Autarquía violada: el manifiesto declara android.permission.INTERNET (Invariante 1 / [RNF-06] / ADR-010)."
-        }
+// Over the merged manifest of each variant, which includes the permissions added by the libraries.
+val verifyNoInternetPermission =
+    tasks.register("verifyNoInternetPermission") {
+        group = "verification"
+        description = "Falla el build si el manifiesto final declara android.permission.INTERNET (ADR-010)."
+    }
+
+androidComponents {
+    onVariants { variant ->
+        val manifest = variant.artifacts.get(SingleArtifact.MERGED_MANIFEST)
+        val suffix = variant.name.replaceFirstChar { it.uppercase() }
+        val verifyVariant =
+            tasks.register("verifyNoInternetPermission$suffix") {
+                inputs.file(manifest)
+                doLast {
+                    require(!manifest.get().asFile.readText().contains("\"android.permission.INTERNET\"")) {
+                        "Autarquía violada: el manifiesto final declara android.permission.INTERNET " +
+                            "(Invariante 1 / [RNF-06] / ADR-010)."
+                    }
+                }
+            }
+        verifyNoInternetPermission.configure { dependsOn(verifyVariant) }
     }
 }
 
 tasks.named("check") {
-    dependsOn("verifyNoInternetPermission")
+    dependsOn(verifyNoInternetPermission)
 }

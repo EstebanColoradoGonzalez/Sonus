@@ -27,6 +27,7 @@ class BrowseCatalogUseCaseTest {
             durationMs = 1000,
             hasEmbeddedArtwork = false,
             availability = TrackAvailability.AVAILABLE,
+            fileLastModifiedMs = 1,
         )
 
     @Test

@@ -173,10 +173,12 @@ class CatalogBrowseDaoTest {
 
             // Assert — Opera belongs to Queen (Album.artistId=20), has embedded artwork via t1
             assertThat(withArtwork.map { it.id }).containsExactly(30L)
-            assertThat(withArtwork.first().hasArtwork).isTrue()
+            assertThat(withArtwork.first().artworkUri).isEqualTo("t1")
+            assertThat(withArtwork.first().artworkFileLastModifiedMs).isEqualTo(1L)
             assertThat(withArtwork.first().trackCount).isEqualTo(3)
             // Kind belongs to Miles; its only visible track (t3) has no artwork
-            assertThat(withoutArtwork.first().hasArtwork).isFalse()
+            assertThat(withoutArtwork.first().artworkUri).isNull()
+            assertThat(withoutArtwork.first().artworkFileLastModifiedMs).isNull()
         }
 
     @Test
@@ -191,6 +193,70 @@ class CatalogBrowseDaoTest {
             // Assert — t2 (#1), t1 (#2), t4 (no number → last); UNSUPPORTED stays visible
             assertThat(result.map { it.uri }).containsExactly("t2", "t1", "t4").inOrder()
             assertThat(result.last().availability).isEqualTo(TrackAvailability.UNSUPPORTED)
+        }
+
+    private suspend fun insertInOpera(
+        uri: String,
+        title: String?,
+        trackNumber: Int?,
+        availability: TrackAvailability = TrackAvailability.AVAILABLE,
+    ) = insertTrack(uri, title, 20, 30, 10, ContentType.MUSIC, availability, trackNumber, true)
+
+    private suspend fun artworkOfOpera(): String? =
+        dao.albums(artistId = null, contentType = null).first().first { it.id == 30L }.artworkUri
+
+    @Test
+    fun albumArtworkComesFromTheFirstVisibleTrackThatHasIt_inTheOrderOfTheAlbum() =
+        runTest {
+            // Arrange (US-040 RN-02) — t2 (#1) has none, so t1 (#2) gives it
+            seedCatalog()
+
+            // Act
+            val byNumber = artworkOfOpera()
+            insertInOpera("missing", "A", trackNumber = 1, availability = TrackAvailability.MISSING)
+            val withoutTheMissingOne = artworkOfOpera()
+            insertInOpera("first", "Z", trackNumber = 1)
+            val withALowerNumber = artworkOfOpera()
+
+            // Assert
+            assertThat(byNumber).isEqualTo("t1")
+            assertThat(withoutTheMissingOne).isEqualTo("t1")
+            assertThat(withALowerNumber).isEqualTo("first")
+        }
+
+    @Test
+    fun albumArtworkFollowsTheTitleAndThenTheArrival_whenTheNumbersDoNotDecide() =
+        runTest {
+            // Arrange (US-040 QA-10)
+            seedCatalog()
+            database.trackDao().deleteAll()
+            insertInOpera("mi", "Mi Primer Día", trackNumber = null)
+            insertInOpera("eterna", "eterna Soledad", trackNumber = null)
+            insertInOpera("same", "Eterna Soledad", trackNumber = null)
+
+            // Act
+            val artwork = artworkOfOpera()
+            val shown = dao.browseAlbumTracks(albumId = 30, availability = null, textFilter = null).first()
+
+            // Assert — the list of the album has the same order
+            assertThat(artwork).isEqualTo("eterna")
+            assertThat(shown.map { it.uri }).containsExactly("eterna", "same", "mi").inOrder()
+        }
+
+    @Test
+    fun tracksWithoutAlbumGiveItNoArtwork() =
+        runTest {
+            // Arrange (US-040 RN-03)
+            seedCatalog()
+            insertTrack("loose", null, 1, 1, 1, ContentType.MUSIC, TrackAvailability.AVAILABLE, null, true)
+
+            // Act
+            val album = dao.albums(artistId = null, contentType = null).first().first { it.id == 1L }
+            val tracks = dao.browseAlbumTracks(albumId = 1, availability = null, textFilter = null).first()
+
+            // Assert — the tracks do show their own
+            assertThat(album.artworkUri).isNull()
+            assertThat(tracks.filter { it.hasEmbeddedArtwork }.map { it.uri }).containsExactly("loose")
         }
 
     @Test
