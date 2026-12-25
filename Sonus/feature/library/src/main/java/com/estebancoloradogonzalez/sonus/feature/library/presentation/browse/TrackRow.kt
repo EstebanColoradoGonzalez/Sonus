@@ -61,19 +61,17 @@ internal fun TrackRow(
                         color = MaterialTheme.colorScheme.error,
                     )
                 }
-                if (options.isNotEmpty()) {
-                    TrackOptionsMenu(title, options, isBlocked)
-                }
+                TrackOptionsMenu(title, options, isBlocked)
             }
         },
     )
 }
 
 /**
- * What can be done with the track in the list of [node]: only one that can be played is queued, added or edited, and
- * any of a playlist can be taken out of it (US-035 RN-02).
+ * What can be done with the track in the list of [node]: only one that can be played is queued, added or edited, any of
+ * a playlist can be taken out of it (US-035 RN-02), and the file of any can be deleted (US-038 RN-02).
  */
-private fun TrackView.options(
+internal fun TrackView.options(
     node: LibraryNode,
     onCommand: (LibraryCommand) -> Unit,
     actions: TrackActions,
@@ -89,6 +87,7 @@ private fun TrackView.options(
         if (node is LibraryNode.PlaylistTracks) {
             add(TrackOption(R.string.library_remove_from_playlist) { actions.onRemoveFromPlaylist(id, node) })
         }
+        add(TrackOption(R.string.library_delete_file) { actions.onDeleteFile(this@options) })
     }
 
 private fun EnqueueMode.labelRes(): Int =

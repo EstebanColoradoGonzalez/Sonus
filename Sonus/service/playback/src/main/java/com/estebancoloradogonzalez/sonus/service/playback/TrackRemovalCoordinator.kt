@@ -16,6 +16,8 @@ import kotlinx.coroutines.sync.withLock
  * track that the pure `resolveSuccessor` policy says, so the [SkipEngine] never loses the track it is at nor chooses
  * another by itself. Without tracks left, the session is closed. Confined to the main thread, like the engine.
  *
+ * It also takes out every copy of a track whose file was deleted (US-038 RN-09), for [PlaybackTrackWithdrawal].
+ *
  * [queueLock] is shared with [TrackEnqueueCoordinator] and [TrackReorderCoordinator]: the queue changes once at a time.
  */
 class TrackRemovalCoordinator(
@@ -46,6 +48,7 @@ class TrackRemovalCoordinator(
                 else -> {
                     successor.destination?.let { leaveCurrent(index, it, successor.positionMs, saved) }
                     takeOut(index)
+                    skips.burst?.releaseRemovedCheck()
                     if (successor.destination is SkipResolution.PlayTrack) {
                         skips.launchEntry()
                     }
@@ -57,6 +60,72 @@ class TrackRemovalCoordinator(
             session.persistRemoved(removed, cut, successor.destination?.let { saved[it.index] }, successor.positionMs)
             OperationResult.Success(Unit)
         }
+
+    /** What is saved at each place of the loaded queue, `null` when its track left the library. */
+    suspend fun savedQueue(): List<ActivePlaybackItem?> = session.savedQueue()
+
+    /**
+     * Removes every copy of [trackId], which has just left the library, from a queue that was [saved] like that before.
+     * If it is the current track, another one takes over like in [remove], but never another copy, and its listening
+     * point is not saved (US-038 RN-09). Returns whether there was any. To be called holding [queueLock].
+     */
+    suspend fun removeCopies(
+        trackId: Long,
+        saved: List<ActivePlaybackItem?>,
+    ): Boolean {
+        val isLoaded = engine.itemCount > 0
+        val copies = loadedQueue.entries.orEmpty().indices.filter { isLoaded && loadedQueue.trackIdAt(it) == trackId }
+        if (copies.isNotEmpty()) {
+            leaveCopies(copies, awaitDeparture(copies, saved))
+        }
+        return copies.isNotEmpty()
+    }
+
+    private suspend fun leaveCopies(
+        copies: List<Int>,
+        departure: Departure,
+    ) {
+        val (current, left, successor) = departure
+        // Nothing suspends from here until everything has changed: it all refers to what is playing now.
+        val isLast = left.indices.none { it != current && left[it] != null }
+        when {
+            isLast && (current != null || skips.isNavigating || !skips.closure.isOpen) -> skips.closeSession()
+            else -> {
+                if (current != null && successor.destination != null) {
+                    leaveCurrent(current, successor.destination, successor.positionMs, left)
+                }
+                // From the last one, so the places of the others stay the same.
+                copies.asReversed().forEach(::takeOut)
+                skips.burst?.releaseRemovedCheck()
+                if (successor.destination is SkipResolution.PlayTrack) {
+                    skips.launchEntry()
+                }
+                if (isLast) {
+                    skips.onQueueEmptied()
+                }
+                if (current != null) {
+                    // The purge left the saved session at the next place, which may not be this one. The others save
+                    // themselves.
+                    skips.closure.stoppedAt?.let { session.persistStop(it.index, it.positionMs, cut = null) }
+                }
+            }
+        }
+    }
+
+    /** How the session leaves the [copies] of a track, read again if playback moved in or out of them meanwhile. */
+    private suspend fun awaitDeparture(
+        copies: List<Int>,
+        saved: List<ActivePlaybackItem?>,
+    ): Departure {
+        while (true) {
+            val current = skips.displayedPoint.index.takeIf { it in copies }
+            val left = saved.mapIndexed { index, item -> item.takeIf { index == current || index !in copies } }
+            val successor = current?.let { awaitSuccessor(it, left) } ?: Successor(isNeeded = false, null, 0L)
+            if (current == skips.displayedPoint.index.takeIf { it in copies }) {
+                return Departure(current, left, successor)
+            }
+        }
+    }
 
     /** What takes the place of the track at [index], read again if playback moved while reading where it starts. */
     private suspend fun awaitSuccessor(
@@ -104,7 +173,10 @@ class TrackRemovalCoordinator(
         }
     }
 
-    /** Removes the track at [index], which is no longer the current one. */
+    /**
+     * Removes the track at [index], which is no longer the current one. A burst that was checking it keeps waiting
+     * until it is released.
+     */
     private fun takeOut(index: Int) {
         if (engine.currentIndex == index) {
             // A burst is checking it in silence: the engine goes back to where the burst began.
@@ -116,7 +188,6 @@ class TrackRemovalCoordinator(
         skips.onRemoved(removal)
         seeks.onRemoved(removal)
         engine.remove(removal)
-        skips.burst?.releaseRemovedCheck()
     }
 
     /** [isNeeded] tells that the current track is the one removed; [destination] is `null` when it is the only one. */
@@ -124,6 +195,13 @@ class TrackRemovalCoordinator(
         val isNeeded: Boolean,
         val destination: SkipResolution.Settled?,
         val positionMs: Long,
+    )
+
+    /** The copy at [current] is the current track, if any is, and [left] is the queue without the other copies. */
+    private data class Departure(
+        val current: Int?,
+        val left: List<ActivePlaybackItem?>,
+        val successor: Successor,
     )
 
     private companion object {

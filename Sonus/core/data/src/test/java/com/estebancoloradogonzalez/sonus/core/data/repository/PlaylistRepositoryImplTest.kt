@@ -79,6 +79,32 @@ class PlaylistRepositoryImplTest {
         }
 
     @Test
+    fun `returns how many playlists have the track when they are counted`() =
+        runTest {
+            // Arrange (QA-02)
+            coEvery { dao.countByTrack(TRACK) } returns 2
+
+            // Act
+            val result = repository.countWithTrack(TRACK)
+
+            // Assert
+            assertThat(result).isEqualTo(OperationResult.Success(2))
+        }
+
+    @Test
+    fun `returns StorageIo when the playlists of a track cannot be counted`() =
+        runTest {
+            // Arrange
+            coEvery { dao.countByTrack(TRACK) } throws SQLiteException()
+
+            // Act
+            val result = repository.countWithTrack(TRACK)
+
+            // Assert
+            assertThat(result).isEqualTo(OperationResult.Failure(DomainError.StorageIo))
+        }
+
+    @Test
     fun `returns Success when the playlist is renamed`() =
         runTest {
             // Arrange (QA-01)

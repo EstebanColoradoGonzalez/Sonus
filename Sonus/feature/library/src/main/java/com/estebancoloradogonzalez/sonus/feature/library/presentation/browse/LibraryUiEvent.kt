@@ -23,7 +23,7 @@ sealed interface LibraryUiEvent {
     /** Nothing was added: there is no session (US-020 Scenario 9). */
     data object EnqueueWithoutSession : LibraryUiEvent
 
-    /** Nothing was added: the track is no longer in the library (US-020 Scenario 11, US-034 Scenario 7). */
+    /** The track is no longer in the library (US-020 Scenario 11, US-034 Scenario 7, US-038 Scenario 9). */
     data object TrackMissing : LibraryUiEvent
 
     /** The track is now the last one of the playlist (US-034 Scenario 1), which may be new (Scenario 3). */
@@ -44,8 +44,17 @@ sealed interface LibraryUiEvent {
     /** The track is now at [place] of the [total] of its playlist. Only the screen reader tells it (US-036). */
     data class TrackMoved(val place: Int, val total: Int) : LibraryUiEvent
 
+    /** Something was asked to be deleted from its list. */
+    sealed interface Deletion : LibraryUiEvent
+
     /** The playlist is no longer in the list (US-037 Scenario 1). */
-    data object PlaylistDeleted : LibraryUiEvent
+    data object PlaylistDeleted : Deletion
+
+    /** The file is no longer in the device, nor its track anywhere in Sonus (US-038 Scenario 1). */
+    data object FileDeleted : Deletion
+
+    /** The file is still there: what must be told before deleting it could not be read (US-038). */
+    data object FileNotDeleted : Deletion
 
     /** The list must show the [playlist], as soon as it has it as it was saved. */
     sealed interface PlaylistSaved : LibraryUiEvent {
@@ -74,9 +83,16 @@ internal fun LibraryUiEvent.message(context: Context): String? =
             context.getString(R.string.library_removed_from_playlist, playlistName)
         LibraryUiEvent.TrackNotRemoved -> context.getString(R.string.library_remove_from_playlist_error)
         LibraryUiEvent.PlaylistNotReordered -> context.getString(R.string.library_reorder_playlist_error)
-        LibraryUiEvent.PlaylistDeleted -> context.getString(R.string.library_playlist_deleted)
+        is LibraryUiEvent.Deletion -> context.getString(noticeRes())
         is LibraryUiEvent.TrackMoved -> context.getString(CoreUiR.string.drag_moved, place, total)
         is LibraryUiEvent.PlaylistSaved -> context.getString(noticeRes())
+    }
+
+private fun LibraryUiEvent.Deletion.noticeRes(): Int =
+    when (this) {
+        LibraryUiEvent.PlaylistDeleted -> R.string.library_playlist_deleted
+        LibraryUiEvent.FileDeleted -> R.string.library_file_deleted
+        LibraryUiEvent.FileNotDeleted -> R.string.delete_file_error
     }
 
 private fun LibraryUiEvent.PlaylistSaved.noticeRes(): Int =

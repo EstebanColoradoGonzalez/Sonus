@@ -107,6 +107,19 @@
     <string name="delete_playlist_confirm">Eliminar</string>
     <string name="delete_playlist_cancel">Cancelar</string>
     <string name="delete_playlist_error">No se pudo eliminar la playlist. Inténtalo de nuevo</string>
+    <string name="library_delete_file">Eliminar del dispositivo</string>
+    <string name="library_file_deleted">Archivo eliminado</string>
+    <string name="delete_file_title">Eliminar «%1$s»</string>
+    <string name="delete_file_no_playlists">El archivo se borrará de tu dispositivo. Esta acción no se puede deshacer.</string>
+    <string name="delete_file_one_playlist">El archivo se borrará de tu dispositivo y saldrá de 1 playlist. Esta acción no se puede deshacer.</string>
+    <string name="delete_file_playlists">El archivo se borrará de tu dispositivo y saldrá de %1$d playlists. Esta acción no se puede deshacer.</string>
+    <string name="delete_file_confirm">Eliminar</string>
+    <string name="delete_file_deleting">Eliminando…</string>
+    <string name="delete_file_cancel">Cancelar</string>
+    <string name="delete_file_error">No se pudo eliminar el archivo. Inténtalo de nuevo</string>
+    <string name="delete_file_error_busy">Espera a que termine el escaneo o el guardado para eliminar</string>
+    <string name="delete_file_error_permission">Sonus no tiene permiso para eliminar este archivo. Quita su carpeta fuente y vuelve a agregarla</string>
+    <string name="delete_file_error_library">El archivo se borró, pero no se pudo actualizar la biblioteca. Inténtalo de nuevo</string>
     <string name="library_edit_track">Editar información</string>
     <string name="edit_track_title">Editar información</string>
     <string name="edit_track_glyph_back" translatable="false">‹</string>

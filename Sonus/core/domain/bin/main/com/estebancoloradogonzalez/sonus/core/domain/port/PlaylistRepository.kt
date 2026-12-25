@@ -67,6 +67,9 @@ interface PlaylistRepository {
      */
     suspend fun delete(playlistId: PlaylistId): OperationResult<Unit>
 
+    /** How many playlists have the track (US-038 RN-13). */
+    suspend fun countWithTrack(trackId: TrackId): OperationResult<Int>
+
     /** How many playlists have a visible track of that source folder (US-034 Scenario 15). */
     suspend fun countWithTracksUnder(folderId: FolderId): Int
 }

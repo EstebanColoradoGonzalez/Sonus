@@ -179,6 +179,8 @@ private fun DomainError.messageRes(): Int =
         DomainError.StorageFull -> R.string.edit_track_error_storage_full
         DomainError.TagWriteFailed,
         DomainError.FileUnavailable,
+        DomainError.ConfirmationRequired,
+        DomainError.CatalogNotUpdated,
         DomainError.PermissionDenied,
         DomainError.DuplicateSourceFolder,
         is DomainError.EntityNotFound,

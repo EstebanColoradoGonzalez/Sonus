@@ -81,7 +81,7 @@ Las épicas siguen el orden cronológico de la relación del Oyente con su bibli
 - **[US-035]** Remover una pista de una playlist -> `./US-035-remover-pista-playlist/historia.md` | **Estado:** `Lista para Revisión`
 - **[US-036]** Reordenar las pistas de una playlist -> `./US-036-reordenar-playlist/historia.md` | **Estado:** `Lista para Revisión`
 - **[US-037]** Eliminar una playlist -> `./US-037-eliminar-playlist/historia.md` | **Estado:** `Lista para Revisión`
-- **[US-038]** Eliminar físicamente un archivo con confirmación explícita -> `./US-038_eliminar_archivo.md` | **Estado:** `Todo`
+- **[US-038]** Eliminar físicamente un archivo con confirmación explícita -> `./US-038-eliminar-archivo/historia.md` | **Estado:** `Lista para Revisión`
 
 ### [EPIC-07] Preferencias y Gobierno del Sistema
 

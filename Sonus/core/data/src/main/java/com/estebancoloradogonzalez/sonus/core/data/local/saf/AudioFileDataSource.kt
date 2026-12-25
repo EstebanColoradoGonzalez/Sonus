@@ -13,6 +13,9 @@ interface AudioFileDataSource {
 
     fun sizeOf(uri: String): Long
 
+    /** The name of the file with its extension, or `null` when the provider does not tell it. */
+    fun nameOf(uri: String): String?
+
     /** When the file was modified for the last time, as the scan will see it. */
     fun lastModifiedMs(uri: String): Long
 
@@ -33,4 +36,7 @@ interface AudioFileDataSource {
         uri: String,
         source: File,
     )
+
+    /** Deletes the file at [uri] for good. */
+    fun delete(uri: String)
 }

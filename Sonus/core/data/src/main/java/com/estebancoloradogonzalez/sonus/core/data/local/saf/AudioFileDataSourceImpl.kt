@@ -24,6 +24,14 @@ class AudioFileDataSourceImpl
 
         override fun sizeOf(uri: String): Long = open(uri, MODE_READ) { it.statSize }
 
+        override fun nameOf(uri: String): String? =
+            translatingFailures {
+                val columns = arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                context.contentResolver.query(Uri.parse(uri), columns, null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0) else null
+                }
+            }
+
         override fun lastModifiedMs(uri: String): Long =
             translatingFailures {
                 val columns = arrayOf(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
@@ -59,6 +67,13 @@ class AudioFileDataSourceImpl
                 }
             }
         }
+
+        override fun delete(uri: String) =
+            translatingFailures {
+                if (!DocumentsContract.deleteDocument(context.contentResolver, Uri.parse(uri))) {
+                    throw IOException("The provider does not delete the file")
+                }
+            }
 
         private fun <T> open(
             uri: String,

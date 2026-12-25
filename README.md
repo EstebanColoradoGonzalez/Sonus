@@ -2,7 +2,7 @@
 
 > Reproductor de audio **100 % local, soberano y sin red** (*air-gapped*) para Android. Sonus gobierna la relación entre una persona y su colección de audio almacenada en el dispositivo, manteniéndola en orden, con reproducción continua y bajo control absoluto del usuario.
 
-> **Estado:** en desarrollo. Hay 37 de 40 historias implementadas (US-001 a US-037), todas en `Lista para Revisión`: primera ejecución, gestión y escaneo de Carpetas Fuente, exploración del catálogo, y reproducción con cola, notificación en segundo plano y controles desde ella, la pantalla de bloqueo y los auriculares. Sonus baja el volumen o calla cuando otra aplicación necesita el audio, por ejemplo en una llamada, y se pausa al desconectar los auriculares, algo que aún no se ha probado con una desconexión real. Si una pista no se puede reproducir, pasa a la siguiente y avisa. Al volver a abrirla, recupera en pausa la última sesión, con su cola y su posición. También permite corregir las etiquetas y el tipo de cada pista, y crear, renombrar, llenar, reordenar, reproducir y eliminar playlists, y quitar pistas de ellas. La reproducción en segundo plano, la notificación, sus controles, esas interrupciones, los fallos de pista, la recuperación de la sesión y la edición se han probado en un emulador con Android 15; **aún no se han validado en un dispositivo**, donde falta comprobar el ahorro de batería de MIUI/HyperOS y que la sesión se recupere en menos de 2 segundos.
+> **Estado:** en desarrollo. Hay 38 de 40 historias implementadas (US-001 a US-038), todas en `Lista para Revisión`: primera ejecución, gestión y escaneo de Carpetas Fuente, exploración del catálogo, y reproducción con cola, notificación en segundo plano y controles desde ella, la pantalla de bloqueo y los auriculares. Sonus baja el volumen o calla cuando otra aplicación necesita el audio, por ejemplo en una llamada, y se pausa al desconectar los auriculares, algo que aún no se ha probado con una desconexión real. Si una pista no se puede reproducir, pasa a la siguiente y avisa. Al volver a abrirla, recupera en pausa la última sesión, con su cola y su posición. También permite corregir las etiquetas y el tipo de cada pista, y crear, renombrar, llenar, reordenar, reproducir y eliminar playlists, quitar pistas de ellas, y eliminar del dispositivo el archivo de una pista, con confirmación. La reproducción en segundo plano, la notificación, sus controles, esas interrupciones, los fallos de pista, la recuperación de la sesión, la edición y la eliminación de archivos se han probado en un emulador con Android 15; **aún no se han validado en un dispositivo**, donde falta comprobar el ahorro de batería de MIUI/HyperOS y que la sesión se recupere en menos de 2 segundos.
 
 ## Qué hace
 
@@ -27,7 +27,7 @@ Principios inquebrantables: **sin conexión a red ni telemetría**, **sin datos 
 | EPIC-03 Exploración | US-010 a US-012 | US-040 |
 | EPIC-04 Reproducción | US-013 a US-024 | — |
 | EPIC-05 Segundo plano y resiliencia | US-025 a US-030 | — |
-| EPIC-06 Curación de la biblioteca | US-031 a US-037 | US-038 |
+| EPIC-06 Curación de la biblioteca | US-031 a US-038 | — |
 | EPIC-07 Preferencias | — | US-039 |
 
 Algunas historias implementadas dejaron parte de su alcance para después. Por ejemplo, hoy solo se puede iniciar la reproducción desde la vista de álbum. El detalle está en el `dev-record.md` de cada historia.

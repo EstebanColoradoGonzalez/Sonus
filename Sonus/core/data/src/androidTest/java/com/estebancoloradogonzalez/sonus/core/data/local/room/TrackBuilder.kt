@@ -8,6 +8,8 @@ import com.estebancoloradogonzalez.sonus.core.domain.model.TrackAvailability
 class TrackBuilder {
     private var title: String = "A"
     private var artistId: Long = 1
+    private var albumId: Long = 1
+    private var genreId: Long = 1
     private var sourceFolderId: Long = 1
     private var contentType: ContentType = ContentType.MUSIC
     private var availability: TrackAvailability = TrackAvailability.AVAILABLE
@@ -16,6 +18,10 @@ class TrackBuilder {
     fun withTitle(title: String) = apply { this.title = title }
 
     fun withArtistId(artistId: Long) = apply { this.artistId = artistId }
+
+    fun withAlbumId(albumId: Long) = apply { this.albumId = albumId }
+
+    fun withGenreId(genreId: Long) = apply { this.genreId = genreId }
 
     fun withSourceFolderId(sourceFolderId: Long) = apply { this.sourceFolderId = sourceFolderId }
 
@@ -28,8 +34,8 @@ class TrackBuilder {
             uri = "content://doc/$title",
             title = title,
             artistId = artistId,
-            albumId = 1,
-            genreId = 1,
+            albumId = albumId,
+            genreId = genreId,
             sourceFolderId = sourceFolderId,
             contentType = contentType,
             trackNumber = null,

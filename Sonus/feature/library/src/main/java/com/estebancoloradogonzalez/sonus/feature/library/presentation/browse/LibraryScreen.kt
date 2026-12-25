@@ -32,7 +32,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.estebancoloradogonzalez.sonus.feature.library.R
-import com.estebancoloradogonzalez.sonus.feature.library.presentation.playlist.AddToPlaylistCommand
+import com.estebancoloradogonzalez.sonus.feature.library.presentation.delete.DeleteFileDialog
+import com.estebancoloradogonzalez.sonus.feature.library.presentation.delete.DeleteFileViewModel
 import com.estebancoloradogonzalez.sonus.feature.library.presentation.playlist.AddToPlaylistViewModel
 import com.estebancoloradogonzalez.sonus.feature.library.presentation.playlist.CreatePlaylistCommand
 import com.estebancoloradogonzalez.sonus.feature.library.presentation.playlist.CreatePlaylistViewModel
@@ -51,7 +52,8 @@ import com.estebancoloradogonzalez.sonus.feature.library.presentation.playlist.R
  * surfaces a non-blocking snackbar (Scenario 9). An album can also be played shuffled (US-019). Adding a
  * track to the queue stays here and shows a notice, which replaces the previous one (US-020). The playlists
  * have their own tab, where they are created (US-032), renamed (US-033), deleted (US-037) and opened, and any track
- * can be added to them (US-034), taken out of them (US-035) and moved within them (US-036). The system
+ * can be added to them (US-034), taken out of them (US-035) and moved within them (US-036). The file of any track
+ * can be deleted from the device (US-038). The system
  * back button navigates up the hierarchy before leaving. The list rows and their label helpers live in
  * `LibraryRows.kt`.
  */
@@ -69,6 +71,7 @@ fun LibraryScreen(
     val addToPlaylistViewModel: AddToPlaylistViewModel = hiltViewModel()
     val removeFromPlaylistViewModel: RemoveFromPlaylistViewModel = hiltViewModel()
     val reorderPlaylistViewModel: ReorderPlaylistViewModel = hiltViewModel()
+    val deleteFileViewModel: DeleteFileViewModel = hiltViewModel()
     val uiState by viewModel.uiState.collectAsState()
     var savedPlaylist by rememberSaveable(stateSaver = PLAYLIST_SAVER) { mutableStateOf(null) }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -81,6 +84,7 @@ fun LibraryScreen(
             addToPlaylistViewModel,
             removeFromPlaylistViewModel,
             reorderPlaylistViewModel,
+            deleteFileViewModel,
         )
 
     LibraryEventsEffect(events, snackbarHostState, onNavigateToPlayer, onPlaylistSaved = { savedPlaylist = it })
@@ -96,11 +100,7 @@ fun LibraryScreen(
         onCommand = viewModel::onCommand,
         onNavigateToSourceFolders = onNavigateToSourceFolders,
         trackActions =
-            TrackActions(
-                onAddToPlaylist = { addToPlaylistViewModel.onCommand(AddToPlaylistCommand.Open(it)) },
-                onEdit = onEditTrack,
-                onRemoveFromPlaylist = removeFromPlaylistViewModel::onRemove,
-            ),
+            trackActions(addToPlaylistViewModel, onEditTrack, removeFromPlaylistViewModel, deleteFileViewModel),
         reorder = rememberPlaylistReorder(reorderPlaylistViewModel, uiState.reorderablePlaylist),
         onNewPlaylist = { createPlaylistViewModel.onCommand(CreatePlaylistCommand.Open()) },
         playlistList = { content ->
@@ -114,6 +114,7 @@ fun LibraryScreen(
     )
 
     PlaylistDialogs(addToPlaylistViewModel, createPlaylistViewModel, renamePlaylistViewModel, deletePlaylistViewModel)
+    DeleteFileDialog(deleteFileViewModel)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

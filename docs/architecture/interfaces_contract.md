@@ -273,7 +273,7 @@ data class AddTracksToPlaylist(
 
 - **Estado / Efecto:** altas en `PlaylistTrackCrossRef` después de la última posición, en una sola transacción; `updatedAtMs` actualizado si se añadió alguna. No cambia la cola ni lo que suena.
 - **Evento emitido:** `OperationResult<Int>` (nº de pistas efectivamente añadidas; 0 si ya estaban) — `EntityNotFound` si la playlist o algún track no existe, o si el track está `MISSING`; `StorageIo` si no se puede guardar, sin añadir nada ni reintentar.
-- **Qué ve el Oyente (US-034):** añade las pistas de una en una, y solo desde las reproducibles: las `UNSUPPORTED` no tienen menú, salvo dentro de una playlist, donde solo sirve para quitarlas (`TRG-PLST-04`). Si la pista ya estaba, se le avisa. Si pasa a `UNSUPPORTED` con el diálogo abierto, se añade.
+- **Qué ve el Oyente (US-034):** añade las pistas de una en una, y solo desde las reproducibles: el menú de las `UNSUPPORTED` solo permite eliminar el archivo (`TRG-FILE-01`) y, dentro de una playlist, quitarlas (`TRG-PLST-04`). Si la pista ya estaba, se le avisa. Si pasa a `UNSUPPORTED` con el diálogo abierto, se añade.
 
 #### `TRG-PLST-04`: Remover Pista de Playlist
 
@@ -339,7 +339,9 @@ data class Delete(
 #### `TRG-FILE-01`: Eliminar Archivo Físico *(acción destructiva irreversible)*
 
 - **Tipo de Trigger (Entrada):** Comando C1 `LibraryCommand.DeleteFile`, **precedido obligatoriamente por confirmación explícita del Oyente** (Invariante 5). La confirmación es un prerrequisito del contrato, no un parámetro opcional.
-- **Descripción:** Elimina físicamente el archivo del dispositivo vía SAF y purga en cascada su `Track`, vínculos de playlist, `QueueItem` y `PlaybackProgress` ([RF-06], Invariante 2). Transición `AVAILABLE|UNSUPPORTED → (purgado)` (§5.2). Tras purgar, dispara limpieza de dimensiones huérfanas.
+- **Descripción:** Elimina físicamente el archivo del dispositivo vía SAF y purga en cascada su `Track`, vínculos de playlist, `QueueItem` y `PlaybackProgress` ([RF-06], Invariante 2). Transición `AVAILABLE|UNSUPPORTED|MISSING → (purgado)` (§5.2). La purga y la limpieza de dimensiones huérfanas van en una sola transacción.
+- **Orden:** primero se borra el archivo, después se purga el catálogo y al final cambia el motor. Si el archivo no se puede borrar, no cambia nada.
+- **Qué ve el Oyente (US-038):** la opción está en el menú de cualquier pista de la biblioteca, también `UNSUPPORTED` y `MISSING`. El diálogo dice el nombre del archivo y de cuántas playlists saldrá. Un fallo se dice en el diálogo, que sigue abierto; si la pista o el archivo ya no estaban, se cierra y se avisa.
 
 **Payload / Parámetros (Input):**
 
@@ -352,13 +354,18 @@ data class DeleteFile(
 
 **Respuesta / Salida (Output Esperado):**
 
-- **Estado / Efecto:** archivo borrado del sistema de archivos + purga en cascada; si la pista estaba en la cola activa, el motor salta a la siguiente ([RF-09]).
+- **Estado / Efecto:** archivo borrado del sistema de archivos + purga en cascada.
+- **En la cola activa:** salen todos los lugares de la pista. Si es la actual, pasa a serlo la que sigue con las reglas de `TRG-QUEUE-02`, conservando el estado de la sesión, pero nunca otro lugar de la misma pista, y su punto de escucha no se guarda. Si no es la actual, lo que suena no cambia. Si no queda ninguna, la sesión se cierra.
 - **Evento emitido:** `OperationResult<Unit>`.
 
 ```kotlin
 // Failure(DomainError.ConfirmationRequired) -> confirmed=false (guardia de Invariante 5).
 // Failure(DomainError.PermissionRevoked)    -> sin permiso SAF de borrado.
 // Failure(DomainError.FileUnavailable)      -> el archivo ya no existía (se purga el registro igualmente => coherencia Invariante 2).
+// Failure(DomainError.EntityNotFound)       -> la pista ya no está en el catálogo; no se borra ningún archivo.
+// Failure(DomainError.ScanInProgress)       -> hay un escaneo o una edición en curso.
+// Failure(DomainError.StorageIo)            -> el archivo no se pudo borrar; no cambia nada.
+// Failure(DomainError.CatalogNotUpdated)    -> el archivo se borró, pero la purga falló. Se completa al repetir la orden o con el próximo escaneo.
 ```
 
 ---
@@ -582,7 +589,7 @@ enum class EnqueueMode { PLAY_NEXT, APPEND }
   | `QUEUE_ENDED` | `STOPPED` en esa pista | `QUEUE_ENDED` |
 
 - **Cola terminada al quitar:** señala la pista reproducible más cercana antes de la quitada o, si no hay, la más cercana que quede, primero hacia atrás. Si se quitan las pistas encoladas después del final, `Next` vuelve a depender solo de `RepeatMode`.
-- **Cola vacía:** la sesión se cierra y queda en `IDLE`, sin controles del sistema. **Excepción:** si la pista actual se eliminó de la biblioteca y está en `PLAYING` o `PAUSED`, la sesión sigue hasta que termina o hasta `Next`, `Previous` o `Stop`, en cualquier `RepeatMode`. Encolar una pista antes anula ese cierre.
+- **Cola vacía:** la sesión se cierra y queda en `IDLE`, sin controles del sistema. **Excepción:** si la pista actual se eliminó de la biblioteca y está en `PLAYING` o `PAUSED`, la sesión sigue hasta que termina o hasta `Next`, `Previous` o `Stop`, en cualquier `RepeatMode`. Encolar una pista antes anula ese cierre. No rige si el Oyente eliminó el archivo (`TRG-FILE-01`).
 - **Ráfaga de saltos en curso:** al quitar otra pista, las pulsaciones se cuentan sobre la cola reducida. Al quitar la actual, se descartan y se actúa como en `PLAYING`, salvo que el Oyente haya pausado durante la ráfaga.
 
 **Payload / Parámetros (Input):**
@@ -1011,13 +1018,13 @@ enum class IoCauseCode { NOT_FOUND, ACCESS_DENIED, WRITE_FAILED, DECODE_FAILED, 
 | Código (App) | Sev. | Escenario de Fallo (Trigger origen) | Acción Sugerida (Consumidor) |
 | --- | --- | --- | --- |
 | `ERR_PERMISSION_DENIED` | ERROR | El SO no otorgó el permiso persistible sobre el `treeUri` al agregar carpeta (`TRG-LIB-01`). | Reabrir el selector SAF y explicar por qué el permiso es necesario; no reintentar en bucle. |
-| `ERR_PERMISSION_REVOKED` | WARNING | Permiso SAF revocado durante edición o borrado (`TRG-META-01`, `TRG-FILE-01`). En escaneo (`TRG-LIB-03`) se emite **envuelto** dentro de `ERR_SCAN_ABORTED`. | Conservar el último catálogo coherente; solicitar re-concesión desde configuración (§5.3). |
+| `ERR_PERMISSION_REVOKED` | WARNING | Permiso SAF revocado durante edición o borrado (`TRG-META-01`, `TRG-FILE-01`). En escaneo (`TRG-LIB-03`) se emite **envuelto** dentro de `ERR_SCAN_ABORTED`. | Conservar el último catálogo coherente; solicitar re-concesión desde configuración (§5.3). Al editar o eliminar, el mensaje pide quitar la carpeta fuente y volver a agregarla. |
 
 **Categoría B — Validación e Integridad de Entidades** *(Invariantes 2, 5)*
 
 | Código (App) | Sev. | Escenario de Fallo (Trigger origen) | Acción Sugerida (Consumidor) |
 | --- | --- | --- | --- |
-| `ERR_ENTITY_NOT_FOUND` | ERROR | El `id` referenciado (folder/playlist/track) no existe (`TRG-LIB-02`, `TRG-PLST-02/03/06`, `TRG-QUEUE-01/02`, `TRG-META-01`). | Refrescar la vista desde el flujo observable (C2); la entidad pudo ser purgada por un escaneo. |
+| `ERR_ENTITY_NOT_FOUND` | ERROR | El `id` referenciado (folder/playlist/track) no existe (`TRG-LIB-02`, `TRG-PLST-02/03/06`, `TRG-QUEUE-01/02`, `TRG-META-01`, `TRG-FILE-01`). | Refrescar la vista desde el flujo observable (C2); la entidad pudo ser purgada por un escaneo. |
 | `ERR_DUPLICATE_SOURCE_FOLDER` | WARNING | El `treeUri` ya estaba registrado como carpeta fuente (`TRG-LIB-01`). | Informar que la carpeta ya existe; no crear duplicado. |
 | `ERR_VALIDATION_BLANK_NAME` | ERROR | Nombre de playlist vacío tras `trim` (`TRG-PLST-01`, `TRG-PLST-02`). | Bloquear la confirmación hasta que el nombre no esté vacío. `details = Field("name", "not_blank")`. |
 | `ERR_REORDER_MISMATCH` | ERROR | La lista de reordenamiento no corresponde al contenido actual (`TRG-PLST-05`, `TRG-QUEUE-03`). | Descartar el reordenamiento y re-sincronizar desde el estado actual de la playlist o de la cola. Sin aviso, en los dos casos. |
@@ -1027,12 +1034,13 @@ enum class IoCauseCode { NOT_FOUND, ACCESS_DENIED, WRITE_FAILED, DECODE_FAILED, 
 
 | Código (App) | Sev. | Escenario de Fallo (Trigger origen) | Acción Sugerida (Consumidor) |
 | --- | --- | --- | --- |
-| `ERR_FILE_UNAVAILABLE` | WARNING | El archivo objetivo ya no existe en disco al editar o borrar (`TRG-META-01`, `TRG-FILE-01`). | El `Track` pasa a `MISSING` (§5.2); informar y ofrecer re-escaneo. El registro se purga por fidelidad (Invariante 2). |
+| `ERR_FILE_UNAVAILABLE` | WARNING | El archivo objetivo ya no existe en disco al editar o borrar (`TRG-META-01`, `TRG-FILE-01`). | El `Track` pasa a `MISSING` (§5.2); informar y ofrecer re-escaneo. El registro se purga por fidelidad (Invariante 2). Al eliminar, se purga en ese momento y solo se avisa. |
 | `ERR_TAG_WRITE_FAILED` | ERROR | Falló la escritura de las etiquetas o del catálogo (`TRG-META-01`, [Restricción 3]). | El archivo y el catálogo quedan como estaban; conservar lo escrito en el formulario para reintentar. |
 | `ERR_STORAGE_FULL` | ERROR | No hay espacio para las copias que protegen el archivo (`TRG-META-01`). | Informar; nada cambió. |
 | `ERR_TRACK_IN_USE` | WARNING | Se editan las etiquetas de la pista actual del reproductor (`TRG-META-01`). | Pedir que se cambie de pista o se detenga la reproducción. |
-| `ERR_SCAN_IN_PROGRESS` | WARNING | Se guarda una edición durante un escaneo (`TRG-META-01`). | Pedir que se espere a que termine. |
-| `ERR_STORAGE_IO` | ERROR | Fallo genérico de I/O local no clasificado (lectura SAF, transacción Room). | Reintentar una vez, salvo durante la reproducción (`TRG-ENV-04`) y al crear, renombrar, poblar, reordenar o eliminar una playlist, o quitarle una pista (`TRG-PLST-01` a `TRG-PLST-06`), donde se informa al primer fallo; si persiste, informar sin bloquear el resto de la app. `details = Io(UNKNOWN_LOCAL)`. |
+| `ERR_SCAN_IN_PROGRESS` | WARNING | Se guarda una edición durante un escaneo (`TRG-META-01`), o se elimina un archivo durante un escaneo o una edición (`TRG-FILE-01`). | Pedir que se espere a que termine. |
+| `ERR_STORAGE_IO` | ERROR | Fallo genérico de I/O local no clasificado (lectura SAF, transacción Room). | Reintentar una vez, salvo durante la reproducción (`TRG-ENV-04`) y al crear, renombrar, poblar, reordenar o eliminar una playlist, o quitarle una pista (`TRG-PLST-01` a `TRG-PLST-06`), o eliminar un archivo (`TRG-FILE-01`), donde se informa al primer fallo; si persiste, informar sin bloquear el resto de la app. `details = Io(UNKNOWN_LOCAL)`. |
+| `ERR_CATALOG_NOT_UPDATED` | ERROR | El archivo se borró, pero no se pudo purgar el catálogo (`TRG-FILE-01`). | Decirlo y permitir repetir la orden. La pista sigue en la biblioteca hasta entonces o hasta el próximo escaneo. |
 
 **Categoría D — Reproducción** *(Invariante 6 / [RF-07], [RF-08], [RF-09] — mayormente absorbidos por P2)*
 

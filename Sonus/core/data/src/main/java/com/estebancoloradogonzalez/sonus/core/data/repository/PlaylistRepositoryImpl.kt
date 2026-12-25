@@ -122,6 +122,9 @@ class PlaylistRepositoryImpl
                 }
             }
 
+        override suspend fun countWithTrack(trackId: TrackId): OperationResult<Int> =
+            inTransaction { OperationResult.Success(dao.countByTrack(trackId)) }
+
         override suspend fun countWithTracksUnder(folderId: FolderId): Int = dao.countBySourceFolder(folderId)
 
         /** The date only changes with the tracks. */

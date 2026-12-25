@@ -103,6 +103,24 @@ class PlaybackFileReservationTest {
         }
 
     @Test
+    fun `holds the file of the current track without touching it when it is to be deleted`() =
+        runTest {
+            // Arrange (US-038 RN-05)
+            val reservation = reservation()
+            val player = playerUnderTest(queue, index = 1)
+            reservation.reserveInterrupted(emptySet())
+            reservation.attach(player.files()) {}
+
+            // Act
+            reservation.reserveForDeletion("a")
+
+            // Assert
+            assertThat(reservation.isOpenable("a")).isFalse()
+            assertThat(player.engine.isPlaying).isTrue()
+            assertThat(player.engine.reloaded).isEmpty()
+        }
+
+    @Test
     fun `drops what was read ahead when it reserves`() =
         runTest {
             // Arrange

@@ -7,6 +7,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import com.estebancoloradogonzalez.sonus.core.domain.model.PlaylistView
+import com.estebancoloradogonzalez.sonus.feature.library.presentation.delete.DeleteFileViewModel
 import com.estebancoloradogonzalez.sonus.feature.library.presentation.playlist.AddToPlaylistCommand
 import com.estebancoloradogonzalez.sonus.feature.library.presentation.playlist.AddToPlaylistViewModel
 import com.estebancoloradogonzalez.sonus.feature.library.presentation.playlist.CreatePlaylistViewModel
@@ -19,9 +20,9 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onEach
 
-/** Events of the library and of what is done with its playlists, in a single flow. */
+/** Events of the library and of what is done with its playlists and files, in a single flow. */
 @Composable
-@Suppress("LongParameterList") // One for each thing that can be done with a playlist.
+@Suppress("LongParameterList") // One for each thing that can be done from the library.
 internal fun rememberLibraryEvents(
     library: LibraryViewModel,
     create: CreatePlaylistViewModel,
@@ -30,11 +31,21 @@ internal fun rememberLibraryEvents(
     add: AddToPlaylistViewModel,
     remove: RemoveFromPlaylistViewModel,
     reorder: ReorderPlaylistViewModel,
+    deleteFile: DeleteFileViewModel,
 ): Flow<LibraryUiEvent> =
-    remember(library, create, rename, delete, add, remove, reorder) {
+    remember(library, create, rename, delete, add, remove, reorder, deleteFile) {
         // A playlist created to add a track to it ends that too, so both dialogs close (US-034 Scenario 3).
         val created = create.events.onEach { add.onCommand(AddToPlaylistCommand.Close) }
-        merge(library.events, created, rename.events, delete.events, add.events, remove.events, reorder.events)
+        merge(
+            library.events,
+            created,
+            rename.events,
+            delete.events,
+            add.events,
+            remove.events,
+            reorder.events,
+            deleteFile.events,
+        )
     }
 
 /** Answers the [events] of the library and its dialogs. The latest one dismisses the notice still on screen. */

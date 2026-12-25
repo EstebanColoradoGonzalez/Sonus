@@ -110,6 +110,17 @@ class CatalogSynchronizer
                 true
             }
 
+        /**
+         * Takes [trackId], whose file was deleted, out of the library and of everything that refers to it (US-038
+         * RN-03). The saved session keeps its place in the queue.
+         */
+        suspend fun remove(trackId: Long) =
+            database.withTransaction {
+                sessionPointerKeeper.keepingPlace { trackDao.deleteById(trackId) }
+                purgeOrphanDimensions()
+                Unit
+            }
+
         private suspend fun purgeOrphanDimensions(): Int =
             albumDao.purgeOrphans() + genreDao.purgeOrphans() + artistDao.purgeOrphans()
 

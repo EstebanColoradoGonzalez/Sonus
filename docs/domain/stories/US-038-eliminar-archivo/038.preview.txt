@@ -1,0 +1,81 @@
+PROTOTIPO: propuesta pendiente de validación con diseño
+
+HU #038: Eliminar físicamente un archivo con confirmación explícita
+Plataforma: móvil
+
+1. MENÚ de "Intro": nueva opción al final
+
++------------------------------------------+
+|  ‹ Volver    Álbum: Ruta 40              |
+|  Intro           +-----------------------+
+|  Los Andes       | Reproducir a          |
+|                  |   continuación        |
+|  Camino          | Añadir al final de    |
+|  Los Andes       |   la cola             |
+|                  | Añadir a playlist     |
+|  Regreso         | Editar información    |
+|  Los Andes       | Eliminar del          |
+|                  |   dispositivo         |
+|                  +-----------------------+
++------------------------------------------+
+
+   Dentro de una playlist va después de "Quitar de la playlist".
+
+2. PISTA "NO REPRODUCIBLE": ahora tiene menú
+
++------------------------------------------+
+|  Demo 3              No reproducible [⋮] |
+|  Sin artista     +-----------------------+
+|                  | Eliminar del          |
+|                  |   dispositivo         |
+|                  +-----------------------+
++------------------------------------------+
+
+3. CONFIRMACIÓN
+
++------------------------------------------+
+|  Eliminar «Intro»                        |
+|  01 - Intro.mp3                          |
+|                                          |
+|  El archivo se borrará de tu dispositivo |
+|  y saldrá de 3 playlists. Esta acción no |
+|  se puede deshacer.                      |
+|                  [Cancelar]  [Eliminar]  |
++------------------------------------------+
+
+   Sin playlists:
+   El archivo se borrará de tu dispositivo. Esta acción no se puede deshacer.
+
+4. ELIMINANDO: nada responde
+
++------------------------------------------+
+|  Eliminar «Intro»                        |
+|  01 - Intro.mp3                          |
+|  …                                       |
+|               (Cancelar)  (Eliminando…)  |
++------------------------------------------+
+
+5. ELIMINADO
+
++------------------------------------------+
+|  ‹ Volver    Álbum: Ruta 40              |
+|  Camino                            [ ⋮ ] |
+|  Regreso                           [ ⋮ ] |
+|  +------------------------------------+  |
+|  | Archivo eliminado                  |  |
+|  +------------------------------------+  |
++------------------------------------------+
+
+6. NO SE PUDO ELIMINAR: el diálogo sigue abierto
+
++------------------------------------------+
+|  Eliminar «Intro»                        |
+|  01 - Intro.mp3                          |
+|                                          |
+|  El archivo se borrará de tu dispositivo |
+|  y saldrá de 3 playlists. Esta acción no |
+|  se puede deshacer.                      |
+|  ! No se pudo eliminar el archivo.       |
+|    Inténtalo de nuevo                    |
+|                  [Cancelar]  [Eliminar]  |
++------------------------------------------+

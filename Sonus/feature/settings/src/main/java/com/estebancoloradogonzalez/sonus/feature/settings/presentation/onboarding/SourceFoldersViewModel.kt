@@ -99,6 +99,8 @@ class SourceFoldersViewModel
                 DomainError.SettingsPersistenceFailed -> SourceFoldersEvent.NotifyPermissionDenied
                 DomainError.EmptyPlayableQueue -> SourceFoldersEvent.NotifyPermissionDenied
                 DomainError.FileUnavailable,
+                DomainError.ConfirmationRequired,
+                DomainError.CatalogNotUpdated,
                 DomainError.TagWriteFailed,
                 DomainError.StorageFull,
                 DomainError.TrackInUse,

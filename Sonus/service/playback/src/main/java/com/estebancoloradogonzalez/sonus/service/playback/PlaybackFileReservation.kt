@@ -13,9 +13,9 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Makes the engine wait for the files that are being written (US-031 RN-09). It outlives the [PlaybackService], which
- * takes part in it only while it runs. The current track is told on the thread of the engine, so it cannot change
- * between asking and reserving.
+ * Makes the engine wait for the files that are being written (US-031 RN-09) or deleted (US-038). It outlives
+ * the [PlaybackService], which takes part in it only while it runs. The current track is told on the thread of the
+ * engine, so it cannot change between asking and reserving.
  */
 @Singleton
 class PlaybackFileReservation
@@ -58,6 +58,9 @@ class PlaybackFileReservation
                 }
                 isFree
             }
+
+        override suspend fun reserveForDeletion(uri: String) =
+            withContext(dispatcherProvider.main) { reservedUris.update { it.orEmpty() + uri } }
 
         override suspend fun release(uri: String) =
             withContext(dispatcherProvider.main) {

@@ -49,6 +49,10 @@ interface TrackDao {
     @Query("DELETE FROM track")
     suspend fun deleteAll(): Int
 
+    /** Its places in the playlists and the queue, and its listening point, go with it by cascade (US-038 RN-03). */
+    @Query("DELETE FROM track WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
     @Query("SELECT COUNT(*) FROM track WHERE availability = :availability")
     suspend fun countByAvailability(availability: TrackAvailability): Int
 

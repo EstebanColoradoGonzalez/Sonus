@@ -135,5 +135,7 @@ class FakePlaylistRepository(
         return deleteResult
     }
 
+    override suspend fun countWithTrack(trackId: TrackId): OperationResult<Int> = OperationResult.Success(0)
+
     override suspend fun countWithTracksUnder(folderId: FolderId): Int = playlistsUnder[folderId] ?: 0
 }

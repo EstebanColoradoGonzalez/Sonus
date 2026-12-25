@@ -70,15 +70,26 @@ class FakeTrackFileReservation(
         return trackId != current
     }
 
+    override suspend fun reserveForDeletion(uri: String) {
+        steps += "reserveForDeletion"
+    }
+
     override suspend fun release(uri: String) {
         steps += "release"
     }
 }
 
-/** Files of one [format], or that fail with [formatError] when it is asked. */
+/**
+ * Files of one [format], or that fail with [formatError] when it is asked. Deleting one calls [onDelete], which may
+ * throw.
+ */
 class FakeAudioFileDataSource : AudioFileDataSource {
     var format: AudioFormat? = AudioFormat.MP3
     var formatError: Exception? = null
+    var onDelete: (String) -> Unit = {}
+
+    /** What tells the name of a file. */
+    var readName: (String) -> String? = { null }
 
     override fun formatOf(uri: String): AudioFormat? {
         formatError?.let { throw it }
@@ -86,6 +97,10 @@ class FakeAudioFileDataSource : AudioFileDataSource {
     }
 
     override fun sizeOf(uri: String): Long = 1_000L
+
+    override fun nameOf(uri: String): String? = readName(uri)
+
+    override fun delete(uri: String) = onDelete(uri)
 
     override fun lastModifiedMs(uri: String): Long = 99L
 

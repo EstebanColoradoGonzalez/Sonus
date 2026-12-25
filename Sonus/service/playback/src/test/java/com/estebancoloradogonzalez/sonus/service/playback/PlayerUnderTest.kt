@@ -219,12 +219,14 @@ fun TestScope.reopenedPlayer(
     queue: FakeActivePlaybackDao,
     repository: FakeSessionRepository,
     damaged: Set<Int> = emptySet(),
+    queueLock: Mutex = Mutex(),
 ): PlayerUnderTest {
     val engine = FakeSkipEngine(itemCount = 0)
     engine.isPlaying = false
     engine.isReady = false
     engine.damaged = damaged
-    val player = wiredPlayer(queue, engine, repository, CoroutineScope(UnconfinedTestDispatcher(testScheduler)))
+    val scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
+    val player = wiredPlayer(queue, engine, repository, scope, queueLock)
     player.follow()
     return player
 }
@@ -240,6 +242,7 @@ private fun TestScope.wiredPlayer(
     engine: FakeSkipEngine,
     repository: FakeSessionRepository,
     scope: CoroutineScope,
+    queueLock: Mutex = Mutex(),
 ): PlayerUnderTest {
     val loadedQueue = LoadedQueue(queue)
     val session = SessionPersistenceCoordinator(loadedQueue, repository)
@@ -252,7 +255,7 @@ private fun TestScope.wiredPlayer(
     val stops = TrackStopCoordinator(engine, skips, session, scope)
     val random = FakeRandom()
     queue.listeningPoints = repository.listeningPoints
-    val coordinators = coordinatorsOver(engine, skips, loadedQueue, session, scope, random)
+    val coordinators = coordinatorsOver(engine, skips, loadedQueue, session, scope, random, queueLock)
     val player = PlayerUnderTest(coordinators, stops, engine, repository, random, loadedQueue, availability)
     onOrderRejected = { player.rejectedCount++ }
     onNotice = { player.notices += it }
@@ -268,9 +271,9 @@ private fun TestScope.coordinatorsOver(
     session: SessionPersistenceCoordinator,
     scope: CoroutineScope,
     random: FakeRandom,
+    queueLock: Mutex,
 ): PlaybackCoordinators {
     val seeks = TrackSeekCoordinator(engine, skips, session, scope)
-    val queueLock = Mutex()
     val enqueues = TrackEnqueueCoordinator(engine, skips, loadedQueue, session, queueLock)
     val points = ListeningPointCoordinator(skips, loadedQueue, session, scope)
     val interruptions =

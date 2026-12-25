@@ -107,7 +107,19 @@ sealed class DomainError(
         override val details: ErrorDetails? = null
     }
 
-    /** The file of the track no longer exists, so the track becomes `MISSING` (`TRG-META-01`, US-031 Scenario 11). */
+    /** A file was asked to be deleted without the confirmation of the Listener (`TRG-FILE-01`, Invariant 5). */
+    data object ConfirmationRequired : DomainError(
+        code = "ERR_CONFIRMATION_REQUIRED",
+        severity = Severity.ERROR,
+        recoverable = true,
+    ) {
+        override val details: ErrorDetails? = null
+    }
+
+    /**
+     * The file of the track no longer exists. When editing, the track becomes `MISSING` (`TRG-META-01`, US-031 Scenario
+     * 11); when deleting, it has already left the library (`TRG-FILE-01`, US-038 Scenario 9).
+     */
     data object FileUnavailable : DomainError(
         code = "ERR_FILE_UNAVAILABLE",
         severity = Severity.WARNING,
@@ -168,6 +180,15 @@ sealed class DomainError(
         recoverable = true,
     ) {
         override val details: ErrorDetails = ErrorDetails.Io(IoCauseCode.UNKNOWN_LOCAL)
+    }
+
+    /** The file was deleted, but its track is still in the library (`TRG-FILE-01`, US-038 Scenario 11). */
+    data object CatalogNotUpdated : DomainError(
+        code = "ERR_CATALOG_NOT_UPDATED",
+        severity = Severity.ERROR,
+        recoverable = true,
+    ) {
+        override val details: ErrorDetails = ErrorDetails.Io(IoCauseCode.WRITE_FAILED)
     }
 
     /** The engine has no queue loaded, so there is nothing to add a track to (`TRG-QUEUE-01`, US-020 Scenario 9). */

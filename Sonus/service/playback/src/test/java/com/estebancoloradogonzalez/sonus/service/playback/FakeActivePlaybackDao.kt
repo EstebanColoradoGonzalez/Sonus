@@ -54,6 +54,12 @@ class FakeActivePlaybackDao(
 
     override fun observeActiveQueue(): Flow<List<ActivePlaybackItem>> = marks.map { activeQueue() }
 
+    /** The track leaves the library, and all its places leave the persisted queue with it. */
+    fun purgeTrack(trackId: Long) {
+        purged = purged + contentTypes.indices.filter { trackAt(it) == trackId }
+        purgedTracks = purgedTracks + trackId
+    }
+
     /** The catalog says from now on that [trackId] is [availability]. */
     fun mark(
         trackId: Long,

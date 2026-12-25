@@ -85,6 +85,10 @@ interface PlaylistDao {
     @Query("DELETE FROM playlist WHERE id = :id")
     suspend fun delete(id: Long): Int
 
+    /** Playlists that have the track (US-038 RN-13). */
+    @Query("SELECT COUNT(DISTINCT playlistId) FROM playlist_track WHERE trackId = :trackId")
+    suspend fun countByTrack(trackId: Long): Int
+
     /** Playlists with a visible track of the source folder (removal impact, US-034 Scenario 15). */
     @Query(
         "SELECT COUNT(DISTINCT pt.playlistId) FROM playlist_track pt " +

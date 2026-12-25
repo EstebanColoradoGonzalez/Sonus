@@ -26,7 +26,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
 import javax.inject.Inject
 import kotlin.random.Random
 
@@ -70,6 +69,9 @@ class PlaybackService : MediaSessionService() {
     lateinit var fileReservation: PlaybackFileReservation
 
     @Inject
+    lateinit var trackWithdrawal: PlaybackTrackWithdrawal
+
+    @Inject
     lateinit var random: Random
 
     @Inject
@@ -108,6 +110,7 @@ class PlaybackService : MediaSessionService() {
             SonusPlayer(persistingPlayer, loadedQueue, playbackStateDao, publisher, coordinators, rejectedOrderBus)
         this.sonusPlayer = sonusPlayer
         fileReservation.attach(QueueFileCoordinator(engine, skips, loadedQueue), publisher::publishLoaded)
+        trackWithdrawal.attach(coordinators.removals, publisher::publish)
         orders = PlaybackOrders(sonusPlayer, queueRequests, scope, ::stopSelf, ::keepAlive)
         this.skips = skips
         val policy = NotificationPolicy(skips)
@@ -131,7 +134,7 @@ class PlaybackService : MediaSessionService() {
         val points = ListeningPointCoordinator(skips, loadedQueue, session, scope)
         val interruptions =
             InterruptionCoordinator(engine, skips, session, points, scope, SystemClock::elapsedRealtime)
-        val queueLock = Mutex()
+        val queueLock = trackWithdrawal.queueLock
         val enqueues = TrackEnqueueCoordinator(engine, skips, loadedQueue, session, queueLock)
         return PlaybackCoordinators(
             skips = skips,
@@ -288,6 +291,7 @@ class PlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         fileReservation.detach()
+        trackWithdrawal.detach()
         mediaSession?.release()
         mediaSession = null
         sonusPlayer?.release()
