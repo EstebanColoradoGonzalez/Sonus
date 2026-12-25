@@ -74,7 +74,7 @@ sealed class DomainError(
 
     /**
      * Persisting a setting into the `AppSettings` singleton failed at the storage border
-     * (`TRG-CFG-02`, §3.2). WARNING and recoverable: the operation is idempotent and retriable, so
+     * (`TRG-CFG-01/02`, §3.2). WARNING and recoverable: the operation is idempotent and retriable, so
      * the caller degrades gracefully without aborting its flow (P3).
      */
     data object SettingsPersistenceFailed : DomainError(

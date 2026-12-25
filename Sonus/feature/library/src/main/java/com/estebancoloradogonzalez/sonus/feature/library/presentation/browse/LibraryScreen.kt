@@ -59,7 +59,7 @@ import com.estebancoloradogonzalez.sonus.feature.library.presentation.playlist.R
  */
 @Composable
 fun LibraryScreen(
-    onNavigateToSourceFolders: () -> Unit,
+    onNavigateToSettings: () -> Unit,
     onNavigateToPlayer: () -> Unit,
     onEditTrack: (Long) -> Unit,
     modifier: Modifier = Modifier,
@@ -98,7 +98,7 @@ fun LibraryScreen(
         snackbarHostState = snackbarHostState,
         modifier = modifier,
         onCommand = viewModel::onCommand,
-        onNavigateToSourceFolders = onNavigateToSourceFolders,
+        onNavigateToSettings = onNavigateToSettings,
         trackActions =
             trackActions(addToPlaylistViewModel, onEditTrack, removeFromPlaylistViewModel, deleteFileViewModel),
         reorder = rememberPlaylistReorder(reorderPlaylistViewModel, uiState.reorderablePlaylist),
@@ -124,7 +124,7 @@ private fun LibraryScaffold(
     uiState: LibraryUiState,
     snackbarHostState: SnackbarHostState,
     onCommand: (LibraryCommand) -> Unit,
-    onNavigateToSourceFolders: () -> Unit,
+    onNavigateToSettings: () -> Unit,
     trackActions: TrackActions,
     reorder: PlaylistReorder,
     onNewPlaylist: () -> Unit,
@@ -138,8 +138,8 @@ private fun LibraryScaffold(
             TopAppBar(
                 title = { Text(text = stringResource(R.string.library_title)) },
                 actions = {
-                    TextButton(onClick = onNavigateToSourceFolders) {
-                        Text(text = stringResource(R.string.library_manage_folders))
+                    TextButton(onClick = onNavigateToSettings) {
+                        Text(text = stringResource(R.string.library_settings))
                     }
                 },
             )

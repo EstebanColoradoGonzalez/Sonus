@@ -18,6 +18,13 @@
     <string name="source_folders_duplicate_notice">Esa carpeta ya estaba agregada.</string>
     <string name="source_folders_permission_denied_notice">Se necesita acceso a la carpeta para descubrir tu audio.</string>
     <string name="source_folders_selection_cancelled_notice">No se agregó ninguna carpeta.</string>
+    <string name="settings_title">Configuración</string>
+    <string name="settings_back">Volver</string>
+    <string name="settings_theme">Tema</string>
+    <string name="settings_theme_system">Según el sistema</string>
+    <string name="settings_theme_light">Claro</string>
+    <string name="settings_theme_dark">Oscuro</string>
+    <string name="settings_theme_not_saved">No se pudo guardar el tema. Inténtalo de nuevo</string>
     <string name="settings_source_folders_title">Carpetas Fuente</string>
     <string name="settings_source_folders_body">Estas son las carpetas donde Sonus busca tu audio. Agrega otra para ampliar tu biblioteca; las carpetas y las pistas que ya tienes se conservan intactas.</string>
     <string name="settings_source_folders_empty">Aún no has agregado carpetas. Pulsa \"Agregar carpeta\" para elegir dónde buscar tu audio.</string>

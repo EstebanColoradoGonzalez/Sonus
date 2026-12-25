@@ -3,9 +3,11 @@ package com.estebancoloradogonzalez.sonus.navigation
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.estebancoloradogonzalez.sonus.core.domain.command.SettingsCommand
+import com.estebancoloradogonzalez.sonus.core.domain.model.ThemePreference
 import com.estebancoloradogonzalez.sonus.core.domain.result.OperationResult
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.CompleteOnboardingUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.IsOnboardingCompletedUseCase
+import com.estebancoloradogonzalez.sonus.core.domain.usecase.ObserveThemeUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.RestoreSessionUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.channels.Channel
@@ -22,7 +24,7 @@ import javax.inject.Inject
  * destination by reading `AppSettings.onboardingCompleted` (Escenario 3/5) and exposes
  * [completeOnboarding] to close the flow on the SCAN → LIBRARY transition (`TRG-CFG-02`,
  * Escenario 1/4). Also holds the touches on the playback notification until the graph can attend them
- * (US-025), and asks for the saved session each time the app is shown (US-030).
+ * (US-025), asks for the saved session each time the app is shown (US-030), and tells the chosen theme (US-039).
  * Holds no business rule nor I/O; delegates to the use cases.
  */
 @HiltViewModel
@@ -32,9 +34,15 @@ class SonusAppViewModel
         private val isOnboardingCompleted: IsOnboardingCompletedUseCase,
         private val completeOnboardingUseCase: CompleteOnboardingUseCase,
         private val restoreSession: RestoreSessionUseCase,
+        observeTheme: ObserveThemeUseCase,
     ) : ViewModel() {
         private val _startDestination = MutableStateFlow<StartDestinationUiState>(StartDestinationUiState.Loading)
         val startDestination: StateFlow<StartDestinationUiState> = _startDestination.asStateFlow()
+
+        private val _theme = MutableStateFlow<ThemePreference?>(null)
+
+        /** The chosen theme, or null until it is known: nothing must be drawn before (US-039 RN-06). */
+        val theme: StateFlow<ThemePreference?> = _theme.asStateFlow()
 
         private val _playerRequests = Channel<Unit>(Channel.CONFLATED)
 
@@ -47,6 +55,7 @@ class SonusAppViewModel
         val lostSessions: Flow<Unit> = _lostSessions.receiveAsFlow()
 
         init {
+            viewModelScope.launch { observeTheme().collect { _theme.value = it } }
             viewModelScope.launch {
                 _startDestination.value =
                     if (isOnboardingCompleted()) {

@@ -3,18 +3,22 @@ package com.estebancoloradogonzalez.sonus.navigation
 import app.cash.turbine.test
 import com.estebancoloradogonzalez.sonus.core.domain.command.SettingsCommand
 import com.estebancoloradogonzalez.sonus.core.domain.error.DomainError
+import com.estebancoloradogonzalez.sonus.core.domain.model.ThemePreference
 import com.estebancoloradogonzalez.sonus.core.domain.result.OperationResult
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.CompleteOnboardingUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.IsOnboardingCompletedUseCase
+import com.estebancoloradogonzalez.sonus.core.domain.usecase.ObserveThemeUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.RestoreSessionUseCase
 import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -30,10 +34,13 @@ class SonusAppViewModelTest {
     private val isOnboardingCompleted = mockk<IsOnboardingCompletedUseCase>()
     private val completeOnboarding = mockk<CompleteOnboardingUseCase>()
     private val restoreSession = mockk<RestoreSessionUseCase>()
+    private val observeTheme = mockk<ObserveThemeUseCase>()
+    private val themes = MutableSharedFlow<ThemePreference>()
 
     @BeforeEach
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
+        every { observeTheme() } returns themes
     }
 
     @AfterEach
@@ -41,7 +48,7 @@ class SonusAppViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private fun viewModel() = SonusAppViewModel(isOnboardingCompleted, completeOnboarding, restoreSession)
+    private fun viewModel() = SonusAppViewModel(isOnboardingCompleted, completeOnboarding, restoreSession, observeTheme)
 
     private fun viewModelWith(restoration: OperationResult<Unit>): SonusAppViewModel {
         coEvery { isOnboardingCompleted() } returns true
@@ -73,6 +80,35 @@ class SonusAppViewModelTest {
 
             // Assert
             assertThat(vm.startDestination.value).isEqualTo(StartDestinationUiState.Library)
+        }
+
+    @Test
+    fun `tells no theme when it is still being read`() =
+        runTest {
+            // Arrange (US-039 RN-06): the start destination is already known
+
+            // Act
+            val vm = viewModelWith(OperationResult.Success(Unit))
+
+            // Assert
+            assertThat(vm.startDestination.value).isEqualTo(StartDestinationUiState.Library)
+            assertThat(vm.theme.value).isNull()
+        }
+
+    @Test
+    fun `tells the new theme when the chosen one changes`() =
+        runTest {
+            // Arrange (US-039 Scenario 1)
+            val vm = viewModelWith(OperationResult.Success(Unit))
+
+            // Act
+            themes.emit(ThemePreference.SYSTEM)
+            val initial = vm.theme.value
+            themes.emit(ThemePreference.DARK)
+            val changed = vm.theme.value
+
+            // Assert
+            assertThat(listOf(initial, changed)).containsExactly(ThemePreference.SYSTEM, ThemePreference.DARK).inOrder()
         }
 
     @Test

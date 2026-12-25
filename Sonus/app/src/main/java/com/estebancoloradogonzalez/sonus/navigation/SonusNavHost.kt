@@ -37,6 +37,7 @@ import com.estebancoloradogonzalez.sonus.feature.player.presentation.QueueScreen
 import com.estebancoloradogonzalez.sonus.feature.player.presentation.toMiniPlayerUiState
 import com.estebancoloradogonzalez.sonus.feature.settings.presentation.onboarding.NotificationPermissionScreen
 import com.estebancoloradogonzalez.sonus.feature.settings.presentation.onboarding.SourceFoldersScreen
+import com.estebancoloradogonzalez.sonus.feature.settings.presentation.settings.SettingsScreen
 import com.estebancoloradogonzalez.sonus.feature.settings.presentation.settings.SettingsSourceFoldersScreen
 import kotlinx.coroutines.launch
 
@@ -56,7 +57,7 @@ private const val TRANSITION_MS = 250
  * (US-010).
  *
  * The graph is wrapped in a [Box] so the global scan-progress overlay (US-009) can be presented on
- * top of the main-app destinations (`LIBRARY`/`SETTINGS_SOURCE_FOLDERS`), blocking navigation while a
+ * top of the main-app destinations (`SonusRoute.isMain`), blocking navigation while a
  * post-onboarding scan runs; it is gated out of the onboarding routes so it never doubles up with the
  * foundational scan route (US-003).
  *
@@ -108,6 +109,7 @@ fun SonusNavHost(
                 onOnboardingCompleted = viewModel::completeOnboarding,
                 mainScreen = mainScreen,
             )
+            settingsDestinations(navController, mainScreen)
             sessionDestinations(navController, notices)
             editDestination(navController, onNotice = { scope.launch { notices.showLatest(it) } })
         }
@@ -156,7 +158,7 @@ private fun PlayerRequests(
 /**
  * Declares the Single-Activity destinations (ADR-005). Extracted from [SonusNavHost] so each function
  * stays small: onboarding → source folders → foundational scan → library; the library reaches the
- * settings folders and, on tap-to-play, the [sessionDestinations]. [mainScreen] wraps
+ * [settingsDestinations] and, on tap-to-play, the [sessionDestinations]. [mainScreen] wraps
  * the destinations that show the mini-player (US-023): inside each one, so its list keeps its size, and with it its
  * position, while the full player opens.
  */
@@ -201,15 +203,37 @@ private fun NavGraphBuilder.sonusDestinations(
     composable(SonusRoute.LIBRARY) {
         mainScreen {
             LibraryScreen(
-                onNavigateToSourceFolders = { navController.navigate(SonusRoute.SETTINGS_SOURCE_FOLDERS) },
+                onNavigateToSettings = { navController.navigate(SonusRoute.SETTINGS) { launchSingleTop = true } },
                 onNavigateToPlayer = navController::openPlayer,
                 onEditTrack = navController::openEditor,
             )
         }
     }
+}
+
+/**
+ * The settings (US-039) and the source folders they open (US-005). Each one closes only itself, so a repeated touch on
+ * its way back does not close the screen under it.
+ */
+private fun NavGraphBuilder.settingsDestinations(
+    navController: NavHostController,
+    mainScreen: @Composable (@Composable () -> Unit) -> Unit,
+) {
+    composable(SonusRoute.SETTINGS) {
+        mainScreen {
+            SettingsScreen(
+                onNavigateBack = { navController.popBackStack(SonusRoute.SETTINGS, inclusive = true) },
+                onNavigateToSourceFolders = {
+                    navController.navigate(SonusRoute.SETTINGS_SOURCE_FOLDERS) { launchSingleTop = true }
+                },
+            )
+        }
+    }
     composable(SonusRoute.SETTINGS_SOURCE_FOLDERS) {
         mainScreen {
-            SettingsSourceFoldersScreen(onNavigateBack = { navController.popBackStack() })
+            SettingsSourceFoldersScreen(
+                onNavigateBack = { navController.popBackStack(SonusRoute.SETTINGS_SOURCE_FOLDERS, inclusive = true) },
+            )
         }
     }
 }

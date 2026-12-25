@@ -1,0 +1,60 @@
+PROTOTIPO: propuesta pendiente de validación con diseño
+
+HU #039: Fijar la preferencia de tema visual
+Plataforma: móvil
+
+1. BIBLIOTECA: "Configuración" reemplaza a "Carpetas fuente"
+
++------------------------------------------+
+|  Mi Biblioteca           [Configuración] |
+|  Géneros | Artistas | Álbumes | …        |
+|  …                                       |
++------------------------------------------+
+
+2. CONFIGURACIÓN, en tema claro
+
++------------------------------------------+
+|  Volver   Configuración                  |
+|                                          |
+|  Tema                                    |
+|  (•) Según el sistema                    |
+|  ( ) Claro                               |
+|  ( ) Oscuro                              |
+|                                          |
+|  Carpetas Fuente                       › |
+|                                          |
++------------------------------------------+
+|  Camino · Los Andes            [||] [>>] |
++------------------------------------------+
+
+3. DESPUÉS DE TOCAR "OSCURO": cambia toda la pantalla, sin aviso
+
++------------------------------------------+
+|##########################################|
+|# Volver   Configuración                 #|
+|#                                        #|
+|# Tema                                   #|
+|# ( ) Según el sistema                   #|
+|# ( ) Claro                              #|
+|# (•) Oscuro                             #|
+|#                                        #|
+|# Carpetas Fuente                      › #|
+|##########################################|
++------------------------------------------+
+
+4. NO SE PUDO GUARDAR: sigue el tema anterior
+
++------------------------------------------+
+|  Volver   Configuración                  |
+|                                          |
+|  Tema                                    |
+|  ( ) Según el sistema                    |
+|  (•) Claro                               |
+|  ( ) Oscuro                              |
+|                                          |
+|  Carpetas Fuente                       › |
+|  +------------------------------------+  |
+|  | No se pudo guardar el tema.        |  |
+|  | Inténtalo de nuevo                 |  |
+|  +------------------------------------+  |
++------------------------------------------+

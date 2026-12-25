@@ -85,7 +85,7 @@ Las épicas siguen el orden cronológico de la relación del Oyente con su bibli
 
 ### [EPIC-07] Preferencias y Gobierno del Sistema
 
-- **[US-039]** Fijar la preferencia de tema visual (SYSTEM / LIGHT / DARK) -> `./US-039_preferencia_tema.md` | **Estado:** `Todo`
+- **[US-039]** Fijar la preferencia de tema visual (SYSTEM / LIGHT / DARK) -> `./US-039-preferencia-tema/historia.md` | **Estado:** `Lista para Revisión`
 
 ### [EPIC-08] Estabilización
 

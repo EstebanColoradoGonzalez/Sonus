@@ -246,7 +246,7 @@ graph TB
     - `SessionRepository`: lectura/escritura del estado durable de sesión (`PlaybackState`/`QueueItem`/`PlaybackProgress`) — evita que C-02 toque DAOs directamente ([RF-14]/[RNF-05]).
     - `FileSystemGateway`: abstracción SAF (leer/escribir/borrar bytes, listar árbol) ([RF-06], Invariante 2). `FileSystemGatewayImpl` (C-03) borra el archivo y después purga la pista mediante `TrackWithdrawal`.
     - `TrackWithdrawal`: purga la pista de un archivo eliminado y la saca del motor en un solo turno (`TRG-FILE-01`). Lo implementa C-02.
-    - `SettingsRepository`: preferencias y onboarding (contrato §2.6).
+    - `SettingsRepository`: preferencias y onboarding (contrato §2.6). `observeTheme()` emite un fallo de lectura como valor y sigue observando (US-039).
 - **Módulo / Componente:** `Casos de Uso (Interactors)`
   - **Responsabilidad (SRP):** Orquestar una regla de negocio cada uno, aplicando invariantes y guardias. Relación 1:1 con los triggers del contrato §2.
   - **Interfaces Expuestas:** `operator fun invoke(command): OperationResult<T>` (o `Flow` para consultas).
@@ -309,16 +309,16 @@ graph TB
     - `RemoveFromPlaylistViewModel`: quita una pista de la playlist abierta (US-035). No tiene diálogo ni estado, solo avisos.
     - `ReorderPlaylistViewModel`: mueve las pistas de la playlist abierta (US-036). Guarda el movimiento en curso (`PlaylistDragState`), que la lista muestra hasta que llega lo guardado, y lo cancela si cambian las pistas.
     - `PlayerViewModel`: observa `NowPlayingState` y despacha comandos de transporte (mini-reproductor + pantalla completa) sobre `ObserveNowPlayingUseCase` + `PlaybackController`. Cada superficie tiene su instancia y ambas observan el mismo estado; `toMiniPlayerUiState` lo proyecta para la barra (US-023).
-    - `MetadataEditorViewModel`, `SettingsViewModel`, `OnboardingViewModel`: uno por flujo funcional.
+    - `MetadataEditorViewModel`, `SettingsViewModel`, `OnboardingViewModel`: uno por flujo funcional. `SettingsViewModel` es el de "Configuración", que fija el tema y da acceso a "Carpetas Fuente" (US-039).
     - `UiState` (por pantalla) y `UiEvent`: `data class`/`sealed interface` inmutables; los eventos efímeros (errores, "pista omitida") viajan por `SharedFlow`/`Channel` para no re-emitirse en recomposición (contrato §1.2).
 - **Módulo / Componente:** `Navegación y Superficie Compose`
   - **Responsabilidad (SRP):** Alojar los destinos dentro de la única `Activity` y renderizar el estado; emular las transiciones fluidas tipo streaming del SDD §2.1.
   - **Interfaces Expuestas:** `NavHost` con rutas tipadas; funciones `@Composable` que reciben `UiState` y elevan eventos (*state hoisting*).
   - **Dependencias Internas:** `ViewModels` (vía `hiltViewModel()`).
   - **Estructuras Atómicas Clave (Clases/Tipos):**
-    - `MainActivity`: única `Activity` anfitriona; host del `NavHost` y del `ThemePreference` efectivo.
+    - `MainActivity`: única `Activity` anfitriona; host del `NavHost` y del `ThemePreference` efectivo. No dibuja nada hasta que `SonusAppViewModel` conoce el tema, y ajusta a él los iconos de las barras del sistema (US-039).
     - `SonusNavHost` + `Screen` (rutas): biblioteca, reproducción completa, editor de metadatos, configuración, onboarding. La lista de playlists no tiene ruta propia: es una pestaña de la biblioteca (US-032).
-    - `MiniPlayerBar` (persistente): visible siempre que hay sesión, también detenida o con la cola terminada, en la biblioteca y en "Carpetas fuente". No se muestra en la primera configuración, en la reproducción completa ni en "Cola", y se oculta con el teclado abierto. Vive en `:feature:player`; `:app` la coloca con `MiniPlayerScaffold` dentro de cada destino, y el aviso de escaneo la cubre (US-023).
+    - `MiniPlayerBar` (persistente): visible siempre que hay sesión, también detenida o con la cola terminada, en la biblioteca, en "Configuración" y en "Carpetas Fuente". No se muestra en la primera configuración, en la reproducción completa ni en "Cola", y se oculta con el teclado abierto. Vive en `:feature:player`; `:app` la coloca con `MiniPlayerScaffold` dentro de cada destino, y el aviso de escaneo la cubre (US-023).
     - Arrastre de listas, en `:core:ui`: `ListDrag` (qué se mueve y a dónde), `ListDragState` (dónde está el dedo), `DragHandle` ("≡") y `moveActions` ("Subir" y "Bajar"). Lo usan la cola (US-022) y las playlists (US-036). El módulo solo depende de Compose, y cada `ViewModel` implementa `DragActions`.
     - `ArtworkImage` (Coil, caché solo en memoria, [F-5]).
 
@@ -408,7 +408,7 @@ graph TB
 | **[RF-12]** Navegación taxonómica multicapa | `TRG-NAV-01` | `LibraryViewModel` → `BrowseCatalogUseCase` → `CatalogRepositoryImpl` → `TrackDao` (índices) | C-01 / Datos / C-03 |
 | **[RF-13]** Control persistente en 2º plano | `TRG-OBS-01`, `TRG-ENV-03` | `PlaybackService` + `MediaSessionCallback` + `TransportControlsPlayer` + `PlaybackNotificationManager` + `LibraryMetadataPlayer` | C-02 |
 | **[RF-14]** Persistencia del estado de sesión | `TRG-ENV-05` | `SessionPersistenceCoordinator` + `RestoreSessionUseCase` + `SessionRestoreCoordinator` → `SessionRepository` | C-02 / Dominio / C-03 |
-| **Configuración y Onboarding** *(soporta Apalancamiento 5, SDD §4.1; sin RF asociado)* | `TRG-CFG-01/02` | `SetThemeUseCase` · `CompleteOnboardingUseCase` → `SettingsRepository` → `SettingsDao`; `SettingsViewModel`/`OnboardingViewModel` | C-01 / C-03 |
+| **Configuración y Onboarding** *(soporta Apalancamiento 5, SDD §4.1; sin RF asociado)* | `TRG-CFG-01/02` | `SetThemeUseCase` · `ObserveThemeUseCase` · `CompleteOnboardingUseCase` → `SettingsRepository` → `SettingsDao`; `SettingsViewModel`/`OnboardingViewModel` | C-01 / C-03 |
 
 ### 4.2. Requerimientos No Funcionales → Componentes / Estrategias
 

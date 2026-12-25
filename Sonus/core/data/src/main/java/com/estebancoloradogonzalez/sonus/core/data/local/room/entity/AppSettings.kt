@@ -7,8 +7,8 @@ import com.estebancoloradogonzalez.sonus.core.domain.model.ThemePreference
 /**
  * Room `@Entity` of the system configuration (domain_and_state_model §2). A **singleton**: a single
  * row `id = 1`, seeded in the Big Bang (§6.1) with `onboardingCompleted = false` and
- * `themePreference = SYSTEM`. US-004 only mutates `onboardingCompleted`; `themePreference` is held
- * for US-039 (`TRG-CFG-01`) and serialised by stable name via `RoomTypeConverters`.
+ * `themePreference = SYSTEM`. `themePreference` is chosen in the settings (US-039, `TRG-CFG-01`) and
+ * serialised by stable name via `RoomTypeConverters`.
  */
 @Entity(tableName = "app_settings")
 data class AppSettings(

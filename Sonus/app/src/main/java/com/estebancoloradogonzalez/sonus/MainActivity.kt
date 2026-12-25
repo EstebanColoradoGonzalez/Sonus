@@ -3,14 +3,18 @@ package com.estebancoloradogonzalez.sonus
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -19,6 +23,7 @@ import com.estebancoloradogonzalez.sonus.navigation.SonusAppViewModel
 import com.estebancoloradogonzalez.sonus.navigation.SonusNavHost
 import com.estebancoloradogonzalez.sonus.navigation.StartDestinationUiState
 import com.estebancoloradogonzalez.sonus.ui.theme.SonusTheme
+import com.estebancoloradogonzalez.sonus.ui.theme.isDark
 import dagger.hilt.android.AndroidEntryPoint
 
 /** Single hosting Activity for the app (ADR-005); holds the [SonusNavHost] and the Hilt entry point. */
@@ -34,10 +39,24 @@ class MainActivity : ComponentActivity() {
         }
         enableEdgeToEdge()
         setContent {
-            SonusTheme {
-                Surface(modifier = Modifier.fillMaxSize()) {
-                    SonusApp()
-                }
+            // Nothing is drawn until the chosen theme is known, not even the empty background (US-039 RN-06).
+            val theme by appViewModel.theme.collectAsState()
+            theme?.let { ThemedApp(isDark = it.isDark(isSystemInDarkTheme())) }
+        }
+    }
+
+    /** The whole app, and the icons of the system bars over it, in the visible theme (US-039 RN-02, RN-03). */
+    @Composable
+    private fun ThemedApp(isDark: Boolean) {
+        LaunchedEffect(isDark) {
+            enableEdgeToEdge(
+                statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { isDark },
+                navigationBarStyle = SystemBarStyle.auto(LIGHT_SCRIM, DARK_SCRIM) { isDark },
+            )
+        }
+        SonusTheme(darkTheme = isDark) {
+            Surface(modifier = Modifier.fillMaxSize()) {
+                SonusApp()
             }
         }
     }
@@ -63,6 +82,10 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         private const val EXTRA_OPEN_PLAYER = "com.estebancoloradogonzalez.sonus.extra.OPEN_PLAYER"
+
+        /** The defaults of [enableEdgeToEdge], only seen where the system does not protect the contrast itself. */
+        private val LIGHT_SCRIM = Color.argb(0xe6, 0xFF, 0xFF, 0xFF)
+        private val DARK_SCRIM = Color.argb(0x80, 0x1b, 0x1b, 0x1b)
 
         /**
          * Opens the full player in the activity that is already open, if any (US-025 RN-05). Otherwise equal to the

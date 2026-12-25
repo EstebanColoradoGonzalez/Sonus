@@ -948,8 +948,10 @@ data class SetTheme(
 
 **Respuesta / Salida (Output Esperado):**
 
-- **Estado / Efecto:** `AppSettings.themePreference` persistido; el tema efectivo se propaga vía C2.
-- **Evento emitido:** ninguno (*fire-and-forget*).
+- **Estado / Efecto:** `AppSettings.themePreference` persistido; el tema efectivo se propaga vía C2, siempre desde lo guardado. Fijar el que ya está guardado no escribe nada.
+- **Errores:** `ERR_SETTINGS_PERSISTENCE_FAILED` si no se puede guardar. El tema no cambia y se informa al primer fallo, sin reintentar.
+- **Si no se puede leer el tema guardado:** se aplica `SYSTEM` sin aviso y sin cambiar lo guardado. En ese caso, fijar cualquier tema lo guarda, también `SYSTEM` (US-039).
+- **Evento emitido:** ninguno.
 
 #### `TRG-CFG-02`: Completar Flujo de Primera Ejecución (Onboarding)
 
@@ -1041,6 +1043,7 @@ enum class IoCauseCode { NOT_FOUND, ACCESS_DENIED, WRITE_FAILED, DECODE_FAILED, 
 | `ERR_SCAN_IN_PROGRESS` | WARNING | Se guarda una edición durante un escaneo (`TRG-META-01`), o se elimina un archivo durante un escaneo o una edición (`TRG-FILE-01`). | Pedir que se espere a que termine. |
 | `ERR_STORAGE_IO` | ERROR | Fallo genérico de I/O local no clasificado (lectura SAF, transacción Room). | Reintentar una vez, salvo durante la reproducción (`TRG-ENV-04`) y al crear, renombrar, poblar, reordenar o eliminar una playlist, o quitarle una pista (`TRG-PLST-01` a `TRG-PLST-06`), o eliminar un archivo (`TRG-FILE-01`), donde se informa al primer fallo; si persiste, informar sin bloquear el resto de la app. `details = Io(UNKNOWN_LOCAL)`. |
 | `ERR_CATALOG_NOT_UPDATED` | ERROR | El archivo se borró, pero no se pudo purgar el catálogo (`TRG-FILE-01`). | Decirlo y permitir repetir la orden. La pista sigue en la biblioteca hasta entonces o hasta el próximo escaneo. |
+| `ERR_SETTINGS_PERSISTENCE_FAILED` | WARNING | No se pudo leer o guardar la configuración (`TRG-CFG-01`, `TRG-CFG-02`). | Al fijar el tema, informar al primer fallo y conservar el anterior. Al completar la primera ejecución, continuar sin aviso; el siguiente arranque vuelve a mostrarla. |
 
 **Categoría D — Reproducción** *(Invariante 6 / [RF-07], [RF-08], [RF-09] — mayormente absorbidos por P2)*
 

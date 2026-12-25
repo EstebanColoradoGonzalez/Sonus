@@ -5,7 +5,13 @@ import org.junit.jupiter.api.Test
 
 class PlayerRequestOutcomeTest {
     private val sessionRoutes =
-        listOf(SonusRoute.LIBRARY, SonusRoute.SETTINGS_SOURCE_FOLDERS, SonusRoute.PLAYER, SonusRoute.QUEUE)
+        listOf(
+            SonusRoute.LIBRARY,
+            SonusRoute.SETTINGS,
+            SonusRoute.SETTINGS_SOURCE_FOLDERS,
+            SonusRoute.PLAYER,
+            SonusRoute.QUEUE,
+        )
 
     private fun resolveAll(
         routes: List<String>,
@@ -24,6 +30,7 @@ class PlayerRequestOutcomeTest {
         // Assert
         assertThat(outcomes)
             .containsExactly(
+                PlayerRequestOutcome.OPEN_PLAYER,
                 PlayerRequestOutcome.OPEN_PLAYER,
                 PlayerRequestOutcome.OPEN_PLAYER,
                 PlayerRequestOutcome.STAY,
@@ -46,7 +53,7 @@ class PlayerRequestOutcomeTest {
     @Test
     fun `stays on the main screens when the scan overlay covers them`() {
         // Arrange
-        val routes = listOf(SonusRoute.LIBRARY, SonusRoute.SETTINGS_SOURCE_FOLDERS)
+        val routes = listOf(SonusRoute.LIBRARY, SonusRoute.SETTINGS, SonusRoute.SETTINGS_SOURCE_FOLDERS)
 
         // Act
         val outcomes = resolveAll(routes, isScanOverlayVisible = true)
