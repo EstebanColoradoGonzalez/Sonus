@@ -123,4 +123,17 @@ class TagEditJournalImplTest {
         // Assert
         assertThat(id3.readMetadata(edit.uri, mimeType = "").hasEmbeddedArtwork).isTrue()
     }
+
+    @Test
+    fun finishesATypeThatLeftTheFileHalfway() {
+        // Arrange (US-046 Scenario 10)
+        journal().prepare(edit, emptyMap(), writtenType = ContentType.PODCAST)
+        file.writeBytes(original.copyOf(100))
+
+        // Act
+        journal().apply(edit)
+
+        // Assert
+        assertThat(id3.readMetadata(edit.uri, mimeType = "").contentType).isEqualTo(ContentType.PODCAST)
+    }
 }

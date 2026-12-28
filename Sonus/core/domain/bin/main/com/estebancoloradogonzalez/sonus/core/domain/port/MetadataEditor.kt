@@ -24,6 +24,13 @@ interface MetadataEditor {
     suspend fun editWithinTurn(command: MetadataCommand.EditTags): OperationResult<Unit>
 
     /**
+     * Brings the file of [trackId] up to date with the type that the library has, if it was pending (US-046 RN-05).
+     * Writes nothing when it already says it (RN-06). Fails like [edit], and then it is still pending. To be called
+     * within [LibraryWriteLock].
+     */
+    suspend fun writePendingType(trackId: TrackId): OperationResult<Unit>
+
+    /**
      * Whether the format of the file at [uri] admits changes (US-031 RN-14). One that cannot be read is taken for
      * editable: why it cannot is told when saving.
      */

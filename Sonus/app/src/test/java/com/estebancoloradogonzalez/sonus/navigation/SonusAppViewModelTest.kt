@@ -11,6 +11,7 @@ import com.estebancoloradogonzalez.sonus.core.domain.usecase.IsOnboardingComplet
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.ObserveThemeUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.RestoreSessionUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.UpdateLibraryWhileVisibleUseCase
+import com.estebancoloradogonzalez.sonus.core.domain.usecase.WritePendingTypesWhileVisibleUseCase
 import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -39,6 +40,7 @@ class SonusAppViewModelTest {
     private val restoreSession = mockk<RestoreSessionUseCase>()
     private val discardArtworkDraft = mockk<DiscardArtworkDraftUseCase>()
     private val updateLibraryWhileVisible = mockk<UpdateLibraryWhileVisibleUseCase>(relaxed = true)
+    private val writePendingTypes = mockk<WritePendingTypesWhileVisibleUseCase>(relaxed = true)
     private val observeTheme = mockk<ObserveThemeUseCase>()
     private val themes = MutableSharedFlow<ThemePreference>()
 
@@ -60,6 +62,7 @@ class SonusAppViewModelTest {
             restoreSession,
             discardArtworkDraft,
             updateLibraryWhileVisible,
+            writePendingTypes,
             observeTheme,
         )
 
@@ -236,6 +239,23 @@ class SonusAppViewModelTest {
             verifyOrder {
                 updateLibraryWhileVisible(isVisible = true)
                 updateLibraryWhileVisible(isVisible = false)
+            }
+        }
+
+    @Test
+    fun `has the pending types written when the app is shown`() =
+        runTest {
+            // Arrange (US-046 RN-05)
+            val vm = viewModelWith(OperationResult.Success(Unit))
+
+            // Act
+            vm.onVisible()
+            vm.onHidden()
+
+            // Assert
+            verifyOrder {
+                writePendingTypes(isVisible = true)
+                writePendingTypes(isVisible = false)
             }
         }
 }

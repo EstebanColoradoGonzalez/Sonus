@@ -1,6 +1,7 @@
 package com.estebancoloradogonzalez.sonus.core.data.edit
 
 import com.estebancoloradogonzalez.sonus.core.domain.model.ArtworkChange
+import com.estebancoloradogonzalez.sonus.core.domain.model.ContentType
 import com.estebancoloradogonzalez.sonus.core.domain.model.TagField
 
 /**
@@ -12,13 +13,14 @@ interface TagEditJournal {
     fun pending(): List<PendingTagEdit>
 
     /**
-     * Prepares the copies with [changes] and [artwork] applied, checks that the edited one is as good as the original,
-     * and registers [edit]. The file is not touched yet, but from now on the edit is pending.
+     * Prepares the copies with [changes], [artwork] and the type [writtenType] applied, checks that the edited one is
+     * as good as the original, and registers [edit]. The file is not touched yet, but from now on the edit is pending.
      */
     fun prepare(
         edit: PendingTagEdit,
         changes: Map<TagField, String?>,
         artwork: ArtworkChange? = null,
+        writtenType: ContentType? = null,
     )
 
     /** Writes the edited copy over the file. */

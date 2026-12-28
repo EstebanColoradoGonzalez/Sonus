@@ -24,8 +24,6 @@ private const val ID_BYTES = 4
 private const val INT_BYTES = 4
 private const val FRAME_FORMAT_OFFSET = 9
 private const val MAX_TEXT_BYTES = 64 * 1024
-private const val BITS_PER_BYTE = 8
-private const val BYTE_MASK = 0xFF
 private const val ASCII_END = 128
 private const val ENCODING_UTF_16 = 1
 private const val ENCODING_UTF_16_BE = 2
@@ -55,12 +53,6 @@ private fun ByteArray.isReadable(): Boolean {
     return hasTextAt(0, "ID3") && (version == VERSION_4 || version == VERSION_3 && !isUnsynchronised)
 }
 
-/** Its size counts itself only in the last version. */
-private fun InputStream.skipExtendedHeader(version: Int) {
-    val size = readUpTo(INT_BYTES).takeIf { it.size == INT_BYTES } ?: return
-    skipFully(if (version == VERSION_4) size.synchsafeIntAt(0) - INT_BYTES.toLong() else size.intAt(0).toLong())
-}
-
 private fun InputStream.readTexts(
     version: Int,
     tagBytes: Int,
@@ -87,7 +79,7 @@ private fun InputStream.readTexts(
 }
 
 private fun ByteArray.frameSize(version: Int): Int =
-    if (version == VERSION_4) synchsafeIntAt(ID_BYTES) else intAt(ID_BYTES)
+    if (version == VERSION_4) synchsafeIntAt(ID_BYTES) else bigEndianAt(ID_BYTES, INT_BYTES)
 
 /** The first value, because the text may have several or end with a zero. */
 private fun ByteArray.decodeText(): String? {
@@ -105,8 +97,3 @@ private fun Int.charset(): Charset? =
     }
 
 internal fun String.isAscii(): Boolean = all { it.code < ASCII_END }
-
-private fun ByteArray.intAt(offset: Int): Int =
-    (offset until offset + INT_BYTES).fold(0) { value, index ->
-        value shl BITS_PER_BYTE or (this[index].toInt() and BYTE_MASK)
-    }

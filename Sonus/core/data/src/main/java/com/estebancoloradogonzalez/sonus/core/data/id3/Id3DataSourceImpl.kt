@@ -12,8 +12,8 @@ import javax.inject.Inject
 /**
  * Reads embedded metadata with the platform [MediaMetadataRetriever] (ADR-010: no third-party
  * library to audit, fully local, air-gapped). Absent tags stay `null` (Invariant 4); an undecodable
- * file yields [TrackAvailability.UNSUPPORTED] instead of aborting the scan (AC4). `contentType` is
- * left [ContentType.UNKNOWN] — it is never inferred from the file.
+ * file yields [TrackAvailability.UNSUPPORTED] instead of aborting the scan (AC4). `contentType` is only
+ * the one that Sonus wrote in the file (US-046): the platform does not tell it, and it is never inferred.
  */
 class Id3DataSourceImpl
     @Inject
@@ -42,7 +42,7 @@ class Id3DataSourceImpl
                             artistName = retriever.tag(MediaMetadataRetriever.METADATA_KEY_ARTIST),
                             albumName = retriever.tag(MediaMetadataRetriever.METADATA_KEY_ALBUM),
                             genreName = retriever.tag(MediaMetadataRetriever.METADATA_KEY_GENRE),
-                            contentType = ContentType.UNKNOWN,
+                            contentType = sonusType(uri),
                             trackNumber =
                                 retriever
                                     .tag(MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER)
@@ -103,6 +103,15 @@ class Id3DataSourceImpl
             } catch (error: IOException) {
                 // What the platform read is still good.
                 emptyMap()
+            }
+
+        @Suppress("SwallowedException")
+        private fun sonusType(uri: String): ContentType =
+            try {
+                context.contentResolver.openInputStream(Uri.parse(uri))?.use(::readSonusType) ?: ContentType.UNKNOWN
+            } catch (error: IOException) {
+                // The rest of what was read is still good.
+                ContentType.UNKNOWN
             }
 
         private fun MediaMetadataRetriever.tag(key: Int): String? = extractMetadata(key)?.takeIf { it.isNotBlank() }

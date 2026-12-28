@@ -1,6 +1,7 @@
 package com.estebancoloradogonzalez.sonus.core.data.local.room
 
 import androidx.room.withTransaction
+import com.estebancoloradogonzalez.sonus.core.data.edit.PendingTypeStore
 import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.AlbumDao
 import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.ArtistDao
 import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.GenreDao
@@ -43,6 +44,7 @@ class CatalogSynchronizer
         private val playbackProgressDao: PlaybackProgressDao,
         private val timeProvider: TimeProvider,
         private val sessionPointerKeeper: SessionPointerKeeper,
+        private val pendingTypes: PendingTypeStore,
     ) {
         /**
          * `uri → fileLastModifiedMs` of the tracks that can be played, driving the `INCREMENTAL` diff (AC1). The ones
@@ -80,7 +82,7 @@ class CatalogSynchronizer
                         trackDao.insert(track.resolve(dateAddedMs))
                         added++
                     } else {
-                        trackDao.update(existing.updatedWith(track))
+                        save(existing, existing.updatedWith(track))
                     }
                 }
                 val purged = purgeMissing(wholeFolders)
@@ -109,8 +111,8 @@ class CatalogSynchronizer
 
         /**
          * Applies an edit of the Listener to [trackId] (US-031): what its file says after writing it, when it [was
-         * read][edited] again, and its new [contentType], if it changes. A listening point only belongs to a `PODCAST`,
-         * so none outlives a change of type. Returns `false`, changing nothing, when the track left the library.
+         * read][edited] again, and its new [contentType], if it changes. Returns `false`, changing nothing, when the
+         * track left the library.
          */
         suspend fun applyEdit(
             trackId: Long,
@@ -120,13 +122,21 @@ class CatalogSynchronizer
             database.withTransaction {
                 val track = trackDao.findById(trackId) ?: return@withTransaction false
                 val updated = edited?.let { track.updatedWith(it) } ?: track
-                trackDao.update(updated.copy(contentType = contentType ?: track.contentType))
-                if (contentType != null && contentType != track.contentType) {
-                    playbackProgressDao.delete(trackId)
-                }
+                save(track, updated.copy(contentType = contentType ?: updated.contentType))
                 purgeOrphanDimensions()
                 true
             }
+
+        /** A listening point only belongs to a `PODCAST`, so none outlives a change of type. */
+        private suspend fun save(
+            before: Track,
+            after: Track,
+        ) {
+            trackDao.update(after)
+            if (after.contentType != before.contentType) {
+                playbackProgressDao.delete(before.id)
+            }
+        }
 
         /**
          * Takes [trackId], whose file was deleted, out of the library and of everything that refers to it (US-038
@@ -144,12 +154,15 @@ class CatalogSynchronizer
 
         /**
          * This track after reading its file again (US-029 RN-09). A file that cannot be read says nothing about its
-         * metadata, so it keeps the ones it had. It is always the same track: it keeps the type that the Listener gave
-         * it and the date it was added (US-031 RN-11).
+         * metadata, so it keeps the ones it had. It is always the same track: it keeps the date it was added and the
+         * type that the Listener gave it (US-031 RN-11). Only when it is undefined it takes the one of the file, unless
+         * that is what the Listener chose and it is not written yet (US-046 RN-04).
          */
         private suspend fun Track.updatedWith(scanned: ScannedTrack): Track =
             if (scanned.availability == TrackAvailability.AVAILABLE) {
-                scanned.resolve(dateAddedMs).copy(id = id, contentType = contentType)
+                val isUndecided = contentType == ContentType.UNKNOWN && id !in pendingTypes.trackIds()
+                val type = if (isUndecided) scanned.contentType else contentType
+                scanned.resolve(dateAddedMs).copy(id = id, contentType = type)
             } else {
                 copy(availability = scanned.availability, fileLastModifiedMs = scanned.fileLastModifiedMs)
             }

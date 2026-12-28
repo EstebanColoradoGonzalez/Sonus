@@ -8,6 +8,7 @@ import com.estebancoloradogonzalez.sonus.core.domain.model.AlbumTrackNumber
 import com.estebancoloradogonzalez.sonus.core.domain.model.ContentType
 import com.estebancoloradogonzalez.sonus.core.domain.model.EditableTrack
 import com.estebancoloradogonzalez.sonus.core.domain.model.TagField
+import com.estebancoloradogonzalez.sonus.core.domain.model.TypeFileState
 import com.estebancoloradogonzalez.sonus.core.domain.result.OperationResult
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.EditTrackTagsUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.LoadEditableTrackUseCase
@@ -40,6 +41,7 @@ import org.junit.jupiter.api.Test
 class EditTrackViewModelAlbumTest {
     private val load = mockk<LoadEditableTrackUseCase>()
     private val edit = mockk<EditTrackTagsUseCase>()
+    private val observeTypeFileState = typeFileStateOf(TypeFileState.UP_TO_DATE)
     private val observeNumbering = mockk<ObserveAlbumNumberingUseCase>()
     private val artwork = noArtworkUseCases()
     private val wall = AlbumKey(name = "The Wall", artistName = "Pink Floyd")
@@ -109,6 +111,7 @@ class EditTrackViewModelAlbumTest {
             edit,
             observeNumbering,
             artwork,
+            observeTypeFileState,
         )
 
     private fun EditTrackViewModel.type(

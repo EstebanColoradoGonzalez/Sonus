@@ -11,6 +11,7 @@ import com.estebancoloradogonzalez.sonus.core.domain.usecase.IsOnboardingComplet
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.ObserveThemeUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.RestoreSessionUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.UpdateLibraryWhileVisibleUseCase
+import com.estebancoloradogonzalez.sonus.core.domain.usecase.WritePendingTypesWhileVisibleUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -22,15 +23,15 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
- * App-level coordinator of the first-run gating (US-004). On creation it resolves the start
- * destination by reading `AppSettings.onboardingCompleted` (Escenario 3/5) and exposes
- * [completeOnboarding] to close the flow on the SCAN → LIBRARY transition (`TRG-CFG-02`,
- * Escenario 1/4). Also holds the touches on the playback notification until the graph can attend them
- * (US-025), asks for the saved session each time the app is shown (US-030), tells the chosen theme (US-039), and keeps
- * the library up to date while the app is on screen (US-044).
- * Holds no business rule nor I/O; delegates to the use cases.
+ * App-level coordinator of the first-run gating (US-004). On creation it resolves the start destination by reading
+ * `AppSettings.onboardingCompleted` (Scenario 3/5) and exposes [completeOnboarding] to close the flow on the SCAN →
+ * LIBRARY transition (`TRG-CFG-02`, Scenario 1/4). Also holds the touches on the playback notification until the graph
+ * can attend them (US-025), asks for the saved session each time the app is shown (US-030), tells the chosen theme
+ * (US-039), keeps the library up to date while the app is on screen (US-044), and has the pending types written when it
+ * is shown (US-046). Holds no business rule nor I/O; delegates to the use cases.
  */
 @HiltViewModel
+@Suppress("LongParameterList") // One use case for each thing that depends on the app being shown.
 class SonusAppViewModel
     @Inject
     constructor(
@@ -39,6 +40,7 @@ class SonusAppViewModel
         private val restoreSession: RestoreSessionUseCase,
         private val discardArtworkDraft: DiscardArtworkDraftUseCase,
         private val updateLibraryWhileVisible: UpdateLibraryWhileVisibleUseCase,
+        private val writePendingTypesWhileVisible: WritePendingTypesWhileVisibleUseCase,
         observeTheme: ObserveThemeUseCase,
     ) : ViewModel() {
         private val _startDestination = MutableStateFlow<StartDestinationUiState>(StartDestinationUiState.Loading)
@@ -82,6 +84,7 @@ class SonusAppViewModel
 
         /** The app is shown again: the saved session is restored unless one is loaded (US-030 RN-05). */
         fun onVisible() {
+            writePendingTypesWhileVisible(isVisible = true)
             updateLibraryWhileVisible(isVisible = true)
             viewModelScope.launch {
                 if (!hasSession()) {
@@ -91,7 +94,10 @@ class SonusAppViewModel
         }
 
         /** The app is no longer on screen. */
-        fun onHidden() = updateLibraryWhileVisible(isVisible = false)
+        fun onHidden() {
+            writePendingTypesWhileVisible(isVisible = false)
+            updateLibraryWhileVisible(isVisible = false)
+        }
 
         /** Whether there is a session, waiting for the one that is being restored. */
         suspend fun hasSession(): Boolean =

@@ -1,11 +1,10 @@
 package com.estebancoloradogonzalez.sonus.core.data.repository
 
-import android.database.sqlite.SQLiteException
 import com.estebancoloradogonzalez.sonus.core.data.edit.PendingTagEdit
+import com.estebancoloradogonzalez.sonus.core.data.edit.PendingTypeManager
 import com.estebancoloradogonzalez.sonus.core.data.edit.TagEditTransaction
-import com.estebancoloradogonzalez.sonus.core.data.edit.toDomainError
+import com.estebancoloradogonzalez.sonus.core.data.edit.returningEditFailures
 import com.estebancoloradogonzalez.sonus.core.data.id3.Id3DataSource
-import com.estebancoloradogonzalez.sonus.core.data.local.room.CatalogSynchronizer
 import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.ActivePlaybackDao
 import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.SourceFolderDao
 import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.TrackDao
@@ -15,6 +14,7 @@ import com.estebancoloradogonzalez.sonus.core.data.local.saf.SafDataSource
 import com.estebancoloradogonzalez.sonus.core.domain.command.MetadataCommand
 import com.estebancoloradogonzalez.sonus.core.domain.error.DomainError
 import com.estebancoloradogonzalez.sonus.core.domain.model.ArtworkSource
+import com.estebancoloradogonzalez.sonus.core.domain.model.ContentType
 import com.estebancoloradogonzalez.sonus.core.domain.model.EditableTrack
 import com.estebancoloradogonzalez.sonus.core.domain.model.TagField
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackAvailability
@@ -43,8 +43,8 @@ class MetadataEditorImpl
         private val trackDao: TrackDao,
         private val activePlaybackDao: ActivePlaybackDao,
         private val sourceFolderDao: SourceFolderDao,
-        private val catalogSynchronizer: CatalogSynchronizer,
         private val transaction: TagEditTransaction,
+        private val pendingTypes: PendingTypeManager,
         private val audioFiles: AudioFileDataSource,
         private val id3DataSource: Id3DataSource,
         private val safDataSource: SafDataSource,
@@ -57,7 +57,7 @@ class MetadataEditorImpl
         private var isEngineInformed = false
 
         override suspend fun load(trackId: TrackId): OperationResult<EditableTrack> =
-            withContext(dispatcherProvider.io) { returningFailures { loadFrom(trackId) } }
+            withContext(dispatcherProvider.io) { returningEditFailures { loadFrom(trackId) } }
 
         private suspend fun loadFrom(trackId: TrackId): OperationResult<EditableTrack> {
             val track = findTrack(trackId) ?: return notFound(trackId)
@@ -115,7 +115,7 @@ class MetadataEditorImpl
         /** The system may cancel whoever asked for it, but a file must never be left halfway. */
         override suspend fun edit(command: MetadataCommand.EditTags): OperationResult<Unit> =
             withContext(NonCancellable + dispatcherProvider.io) {
-                returningFailures {
+                returningEditFailures {
                     if (findTrack(command.trackId) == null) {
                         notFound(command.trackId)
                     } else {
@@ -128,22 +128,53 @@ class MetadataEditorImpl
             }
 
         override suspend fun editWithinTurn(command: MetadataCommand.EditTags): OperationResult<Unit> =
-            withContext(NonCancellable + dispatcherProvider.io) { returningFailures { editWhileLocked(command) } }
+            withContext(NonCancellable + dispatcherProvider.io) { returningEditFailures { editWhileLocked(command) } }
 
         private suspend fun editWhileLocked(command: MetadataCommand.EditTags): OperationResult<Unit> {
             val track = findTrack(command.trackId) ?: return notFound(command.trackId)
-            return when {
-                command.tagChanges.isEmpty() && command.artwork == null -> {
-                    catalogSynchronizer.applyEdit(track.id, edited = null, command.contentType)
-                    OperationResult.Success(Unit)
-                }
-                !reservation.reserve(track.id, track.uri) -> OperationResult.Failure(DomainError.TrackInUse)
-                else ->
-                    try {
-                        editFile(track, command)
-                    } finally {
-                        reservation.release(track.uri)
+            return editReserved(track, command)
+        }
+
+        override suspend fun writePendingType(trackId: TrackId): OperationResult<Unit> =
+            withContext(NonCancellable + dispatcherProvider.io) {
+                returningEditFailures {
+                    recoverInterrupted()
+                    val track = trackDao.findById(trackId)
+                    val type = track?.let(pendingTypes::pendingTypeOf)
+                    when {
+                        track == null || type == null -> OperationResult.Success(Unit)
+                        // Also while it plays: nothing is written (US-046 RN-06).
+                        type == typeInFile(track.uri) -> {
+                            pendingTypes.settle(trackId, type)
+                            OperationResult.Success(Unit)
+                        }
+                        else -> editReserved(track, MetadataCommand.EditTags(trackId, emptyMap(), contentType = null))
                     }
+                }
+            }
+
+        /** `null` when it cannot be read. Why is found out when writing it. */
+        @Suppress("SwallowedException")
+        private fun typeInFile(uri: String): ContentType? =
+            try {
+                audioFiles.contentTypeOf(uri)
+            } catch (error: IOException) {
+                null
+            } catch (error: SecurityException) {
+                null
+            }
+
+        private suspend fun editReserved(
+            track: Track,
+            command: MetadataCommand.EditTags,
+        ): OperationResult<Unit> {
+            if (!reservation.reserve(track.id, track.uri)) {
+                return OperationResult.Failure(DomainError.TrackInUse)
+            }
+            return try {
+                editFile(track, command)
+            } finally {
+                reservation.release(track.uri)
             }
         }
 
@@ -164,23 +195,14 @@ class MetadataEditorImpl
                     OperationResult.Failure(DomainError.TagWriteFailed)
                 else -> {
                     val edit = PendingTagEdit(track.id, track.uri, command.contentType)
-                    transaction.run(edit, command.tagChanges, command.artwork, track.sourceFolderId)
+                    // A type that was waiting to be written goes with anything else (US-046 RN-05).
+                    val type = command.contentType ?: pendingTypes.pendingTypeOf(track)
+                    transaction.run(edit, command.tagChanges, command.artwork, type, track.sourceFolderId)
+                    type?.let { pendingTypes.settle(track.id, it) }
                     OperationResult.Success(Unit)
                 }
             }
         }
-
-        @Suppress("SwallowedException") // Translated to a value at this border (principle P1).
-        private inline fun <T> returningFailures(operation: () -> OperationResult<T>): OperationResult<T> =
-            try {
-                operation()
-            } catch (error: SecurityException) {
-                OperationResult.Failure(DomainError.PermissionRevoked)
-            } catch (error: IOException) {
-                OperationResult.Failure(error.toDomainError())
-            } catch (error: SQLiteException) {
-                OperationResult.Failure(DomainError.TagWriteFailed)
-            }
 
         override suspend fun recoverInterrupted() =
             withContext(NonCancellable + dispatcherProvider.io) {
@@ -205,7 +227,7 @@ class MetadataEditorImpl
         private suspend fun recover(edit: PendingTagEdit) {
             var isTrackGone = false
             val result =
-                returningFailures {
+                returningEditFailures {
                     val track = trackDao.findById(edit.trackId)
                     isTrackGone = track == null
                     // The file must be whole even if its track left the library.

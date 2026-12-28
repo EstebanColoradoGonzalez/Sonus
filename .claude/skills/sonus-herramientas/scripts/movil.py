@@ -231,6 +231,11 @@ def find(text, exact=True):
     return None
 
 
+def shows(text, exact=True):
+    """Whether [text] is on the screen now. Not `if find(...)`: Python takes a node without children for false."""
+    return find(text, exact) is not None
+
+
 def see(text, exact=True, limit=6.0):
     """Waits for [text]."""
     node = wait(lambda: (found := find(text, exact)) is not None and [found], limit)

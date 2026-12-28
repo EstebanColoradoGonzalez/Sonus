@@ -95,7 +95,7 @@ Las épicas siguen el orden cronológico de la relación del Oyente con su bibli
 - **[US-043]** Cambiar la carátula de una pista o de un álbum -> `./US-043-cambiar-caratula/historia.md` | **Estado:** `Lista para Revisión`
 - **[US-044]** Mantener la biblioteca al día sin escanear a mano -> `./US-044-biblioteca-al-dia/historia.md` | **Estado:** `Lista para Revisión`
 - **[US-045]** Escuchar seguido todo un género o un artista -> `./US-045-generos-artistas-sin-niveles/historia.md` | **Estado:** `Lista para Revisión`
-- **[US-046]** Conservar el tipo de cada pista en su archivo -> `./US-046-tipo-en-el-archivo/historia.md` | **Estado:** `Borrador (PO)`
+- **[US-046]** Conservar el tipo de cada pista en su archivo -> `./US-046-tipo-en-el-archivo/historia.md` | **Estado:** `Lista para Revisión`
 
 ## 3. Restricciones Transversales (RNF Implícitos)
 

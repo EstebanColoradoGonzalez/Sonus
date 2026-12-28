@@ -2,10 +2,12 @@ package com.estebancoloradogonzalez.sonus.core.data.repository
 
 import android.database.sqlite.SQLiteException
 import com.estebancoloradogonzalez.sonus.core.data.edit.PendingTagEdit
+import com.estebancoloradogonzalez.sonus.core.data.edit.PendingTypeManager
 import com.estebancoloradogonzalez.sonus.core.data.edit.StorageFullException
 import com.estebancoloradogonzalez.sonus.core.data.edit.TagEditTransaction
 import com.estebancoloradogonzalez.sonus.core.data.fake.FakeAudioFileDataSource
 import com.estebancoloradogonzalez.sonus.core.data.fake.FakeId3DataSource
+import com.estebancoloradogonzalez.sonus.core.data.fake.FakePendingTypeStore
 import com.estebancoloradogonzalez.sonus.core.data.fake.FakeSafDataSource
 import com.estebancoloradogonzalez.sonus.core.data.fake.FakeTagEditJournal
 import com.estebancoloradogonzalez.sonus.core.data.fake.FakeTrackFileReservation
@@ -48,6 +50,7 @@ class MetadataEditorImplTest {
     private val journal = FakeTagEditJournal(steps)
     private val reservation = FakeTrackFileReservation(steps)
     private val audioFiles = FakeAudioFileDataSource()
+    private val pendingTypes = FakePendingTypeStore()
     private val lock = LibraryWriteLock()
     private val trackDao = mockk<TrackDao>(relaxUnitFun = true)
     private val activePlaybackDao = mockk<ActivePlaybackDao>()
@@ -131,8 +134,8 @@ class MetadataEditorImplTest {
             trackDao = trackDao,
             activePlaybackDao = activePlaybackDao,
             sourceFolderDao = sourceFolderDao,
-            catalogSynchronizer = synchronizer,
             transaction = TagEditTransaction(journal, audioFiles, id3, synchronizer),
+            pendingTypes = PendingTypeManager(pendingTypes, trackDao, synchronizer),
             audioFiles = audioFiles,
             id3DataSource = id3,
             safDataSource = FakeSafDataSource(missingUris = if (isMissing) setOf(URI) else emptySet()),
@@ -271,21 +274,6 @@ class MetadataEditorImplTest {
                         null,
                     )
                 }
-            }
-
-        @Test
-        fun `does not touch the file when only the type changes, even of the current track`() =
-            runTest {
-                // Arrange
-                reservation.current = TRACK_ID
-
-                // Act
-                val result = editor().edit(typeEdit)
-
-                // Assert
-                assertThat(result).isEqualTo(OperationResult.Success(Unit))
-                assertThat(steps).containsExactly("reserveInterrupted 0", "catalog").inOrder()
-                coVerify { synchronizer.applyEdit(TRACK_ID, null, ContentType.PODCAST) }
             }
     }
 
@@ -479,6 +467,7 @@ class MetadataEditorImplTest {
                 // Assert
                 assertThat(result).isEqualTo(OperationResult.Success(Unit))
                 assertThat(journal.preparedArtwork).isEqualTo(image)
+                assertThat(journal.writtenType).isEqualTo(ContentType.PODCAST)
                 coVerify { synchronizer.applyEdit(TRACK_ID, any(), ContentType.PODCAST) }
             }
 
@@ -509,6 +498,7 @@ class MetadataEditorImplTest {
                 assertThat(result).isEqualTo(failure(DomainError.TagWriteFailed))
                 assertThat(steps).contains("undo")
                 assertThat(steps).doesNotContain("catalog")
+                assertThat(pendingTypes.trackIds()).isEmpty()
             }
 
         @Test
@@ -616,6 +606,148 @@ class MetadataEditorImplTest {
 
                 // Assert
                 assertThat(journal.registered).isEmpty()
+            }
+    }
+
+    /** The type that is in the library but not in the file (US-046). The one of the library is always `MUSIC`. */
+    @Nested
+    inner class WritingPendingTypes {
+        @BeforeEach
+        fun setUp() {
+            pendingTypes.add(TRACK_ID)
+        }
+
+        @Test
+        fun `writes the type of the library without changing it there when the file says another`() =
+            runTest {
+                // Arrange (Scenario 1)
+                val editor = editor()
+
+                // Act
+                val result = editor.writePendingType(TRACK_ID)
+
+                // Assert
+                assertThat(result).isEqualTo(OperationResult.Success(Unit))
+                assertThat(journal.writtenType).isEqualTo(ContentType.MUSIC)
+                assertThat(pendingTypes.trackIds()).isEmpty()
+                coVerify { synchronizer.applyEdit(TRACK_ID, any(), null) }
+            }
+
+        @Test
+        fun `forgets it without writing when the file already says it, even if it is playing`() =
+            runTest {
+                // Arrange (RN-06)
+                reservation.current = TRACK_ID
+                audioFiles.contentType = ContentType.MUSIC
+
+                // Act
+                val result = editor().writePendingType(TRACK_ID)
+
+                // Assert
+                assertThat(result).isEqualTo(OperationResult.Success(Unit))
+                assertThat(steps).containsExactly("reserveInterrupted 0")
+                assertThat(pendingTypes.trackIds()).isEmpty()
+            }
+
+        @Test
+        fun `keeps it pending when the track is the current one`() =
+            runTest {
+                // Arrange (Scenario 5)
+                reservation.current = TRACK_ID
+
+                // Act
+                val result = editor().writePendingType(TRACK_ID)
+
+                // Assert
+                assertThat(result).isEqualTo(failure(DomainError.TrackInUse))
+                assertThat(steps).doesNotContain("prepare")
+                assertThat(pendingTypes.trackIds()).containsExactly(TRACK_ID)
+            }
+
+        @Test
+        fun `keeps it pending and the file as it was when it cannot be written`() =
+            runTest {
+                // Arrange (Scenario 6)
+                journal.applyError = IOException()
+
+                // Act
+                val result = editor().writePendingType(TRACK_ID)
+
+                // Assert
+                assertThat(result).isEqualTo(failure(DomainError.TagWriteFailed))
+                assertThat(steps).containsAtLeast("apply", "undo", "close", "release").inOrder()
+                assertThat(pendingTypes.trackIds()).containsExactly(TRACK_ID)
+            }
+
+        @Test
+        fun `keeps it pending when there is no permission to write`() =
+            runTest {
+                // Arrange (Scenario 7)
+                coEvery { permissions.hasWritePermission("tree") } returns false
+
+                // Act
+                val result = editor().writePendingType(TRACK_ID)
+
+                // Assert
+                assertThat(result).isEqualTo(failure(DomainError.PermissionRevoked))
+                assertThat(pendingTypes.trackIds()).containsExactly(TRACK_ID)
+            }
+
+        @Test
+        fun `keeps it pending when the type changes again while it is written`() =
+            runTest {
+                // Arrange (RN-06)
+                coEvery { synchronizer.applyEdit(any(), any(), any()) } answers {
+                    coEvery { trackDao.findById(TRACK_ID) } returns track().copy(contentType = ContentType.PODCAST)
+                    true
+                }
+
+                // Act
+                editor().writePendingType(TRACK_ID)
+
+                // Assert
+                assertThat(pendingTypes.trackIds()).containsExactly(TRACK_ID)
+            }
+
+        @Test
+        fun `does not touch the file when its type is not pending`() =
+            runTest {
+                // Arrange (RN-12)
+                pendingTypes.remove(TRACK_ID)
+
+                // Act
+                val result = editor().writePendingType(TRACK_ID)
+
+                // Assert
+                assertThat(result).isEqualTo(OperationResult.Success(Unit))
+                assertThat(steps).containsExactly("reserveInterrupted 0")
+            }
+
+        @Test
+        fun `goes too when anything else is saved`() =
+            runTest {
+                // Arrange (RN-05)
+                val editor = editor()
+
+                // Act
+                editor.edit(titleEdit)
+
+                // Assert
+                assertThat(journal.writtenType).isEqualTo(ContentType.MUSIC)
+                assertThat(pendingTypes.trackIds()).isEmpty()
+            }
+
+        @Test
+        fun `is still pending when the rest cannot be saved`() =
+            runTest {
+                // Arrange (RN-05)
+                journal.applyError = IOException()
+
+                // Act
+                editor().edit(titleEdit)
+
+                // Assert
+                assertThat(pendingTypes.trackIds()).containsExactly(TRACK_ID)
             }
     }
 

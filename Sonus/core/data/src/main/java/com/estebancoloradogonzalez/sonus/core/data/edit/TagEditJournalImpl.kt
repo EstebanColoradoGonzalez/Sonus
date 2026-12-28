@@ -43,6 +43,7 @@ class TagEditJournalImpl
             edit: PendingTagEdit,
             changes: Map<TagField, String?>,
             artwork: ArtworkChange?,
+            writtenType: ContentType?,
         ) {
             val folder = folderOf(edit)
             folder.deleteRecursively()
@@ -59,8 +60,8 @@ class TagEditJournalImpl
             // The library decides how to write by the extension.
             val draft = File(folder, "$DRAFT.${format.name.lowercase()}")
             original.copyTo(draft)
-            tagWriter.write(draft, format, changes, artwork)
-            requireGoodCopy(original, draft, artwork)
+            tagWriter.write(draft, format, changes, artwork, writtenType)
+            requireGoodCopy(original, draft, artwork, writtenType)
             sync(draft)
             if (!draft.renameTo(File(folder, EDITED))) {
                 throw IOException("The edited copy cannot be kept")
@@ -88,19 +89,23 @@ class TagEditJournalImpl
 
         /**
          * A file that the platform can no longer read, or that lasts something else, must not replace the original. Nor
-         * may one where the platform does not see the change of [artwork] (US-043 RN-07).
+         * may one where the platform does not see the change of [artwork] (US-043 RN-07), or that does not say
+         * [writtenType] (US-046).
          */
         private fun requireGoodCopy(
             original: File,
             edited: File,
             artwork: ArtworkChange?,
+            writtenType: ContentType?,
         ) {
             val before = id3DataSource.readMetadata(Uri.fromFile(original).toString(), mimeType = "")
             val after = id3DataSource.readMetadata(Uri.fromFile(edited).toString(), mimeType = "")
             val isReadable = after.availability == TrackAvailability.AVAILABLE
             val isSameAudio = abs(after.durationMs - before.durationMs) <= DURATION_TOLERANCE_MS
             val isArtworkChanged = artwork == null || after.hasEmbeddedArtwork == (artwork is ArtworkChange.Replace)
-            if (!isReadable || !isSameAudio || !isArtworkChanged) {
+            val isTypeWritten = writtenType == null || after.contentType == writtenType
+            val isGood = isReadable && isSameAudio && isArtworkChanged && isTypeWritten
+            if (!isGood) {
                 throw IOException("The edited copy is not as good as the original")
             }
         }

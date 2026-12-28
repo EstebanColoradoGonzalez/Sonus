@@ -7,17 +7,21 @@ import com.estebancoloradogonzalez.sonus.core.domain.error.DomainError
 import com.estebancoloradogonzalez.sonus.core.domain.model.ContentType
 import com.estebancoloradogonzalez.sonus.core.domain.model.EditableTrack
 import com.estebancoloradogonzalez.sonus.core.domain.model.TagField
+import com.estebancoloradogonzalez.sonus.core.domain.model.TypeFileState
 import com.estebancoloradogonzalez.sonus.core.domain.result.OperationResult
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.EditTrackTagsUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.LoadEditableTrackUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.ObserveAlbumNumberingUseCase
+import com.estebancoloradogonzalez.sonus.core.domain.usecase.ObserveTypeFileStateUseCase
 import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -30,6 +34,9 @@ import org.junit.jupiter.api.Test
 class EditTrackViewModelTest {
     private val load = mockk<LoadEditableTrackUseCase>()
     private val edit = mockk<EditTrackTagsUseCase>()
+    private val typeFileStates = MutableStateFlow(TypeFileState.UP_TO_DATE)
+    private val observeTypeFileState =
+        mockk<ObserveTypeFileStateUseCase>().also { useCase -> every { useCase(5L) } returns typeFileStates }
     private val observeNumbering = mockk<ObserveAlbumNumberingUseCase>()
     private val artwork = noArtworkUseCases()
     private val track =
@@ -59,6 +66,7 @@ class EditTrackViewModelTest {
             edit,
             observeNumbering,
             artwork,
+            observeTypeFileState,
         )
 
     private fun EditTrackViewModel.type(
@@ -247,4 +255,19 @@ class EditTrackViewModelTest {
             viewModel.events.test { assertThat(awaitItem()).isEqualTo(EditTrackUiEvent.Close) }
             coVerify(exactly = 0) { edit(any()) }
         }
+
+    @Test
+    fun `stops telling that the type is not in the file when it is written with the form open`() {
+        // Arrange (US-046 Scenario 7)
+        typeFileStates.value = TypeFileState.PENDING
+        val viewModel = viewModel()
+        val before = viewModel.uiState.value.typeFileState
+
+        // Act
+        typeFileStates.value = TypeFileState.UP_TO_DATE
+
+        // Assert
+        assertThat(before).isEqualTo(TypeFileState.PENDING)
+        assertThat(viewModel.uiState.value.typeFileState).isEqualTo(TypeFileState.UP_TO_DATE)
+    }
 }

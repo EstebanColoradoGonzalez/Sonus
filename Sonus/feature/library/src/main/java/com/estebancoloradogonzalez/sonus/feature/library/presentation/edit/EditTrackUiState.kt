@@ -7,6 +7,7 @@ import com.estebancoloradogonzalez.sonus.core.domain.model.AlbumTrackNumber
 import com.estebancoloradogonzalez.sonus.core.domain.model.ArtworkChange
 import com.estebancoloradogonzalez.sonus.core.domain.model.EditableTrack
 import com.estebancoloradogonzalez.sonus.core.domain.model.TagField
+import com.estebancoloradogonzalez.sonus.core.domain.model.TypeFileState
 import com.estebancoloradogonzalez.sonus.core.domain.model.albumKey
 import com.estebancoloradogonzalez.sonus.core.domain.model.isValid
 import com.estebancoloradogonzalez.sonus.core.domain.model.normalize
@@ -17,6 +18,8 @@ import com.estebancoloradogonzalez.sonus.core.domain.model.tagChanges
  * is being read, and [edited] what the form shows. [error] is why it could not be saved.
  *
  * [numbering] is the last one that arrived (US-042), which may still be the one of the album written before.
+ *
+ * [typeFileState] tells whether the type of the library is already in the file (US-046).
  *
  * [artworkChange] is what saving would do with the artwork, or `null` when it stays as it is (US-043).
  */
@@ -31,6 +34,7 @@ data class EditTrackUiState(
     val areAllAlbumTracksShown: Boolean = false,
     val artworkChange: ArtworkChange? = null,
     val isPreparingArtwork: Boolean = false,
+    val typeFileState: TypeFileState = TypeFileState.UP_TO_DATE,
 ) {
     /** Only the tags that would be written, with `null` for the ones to remove. */
     val tagChanges: Map<TagField, String?>

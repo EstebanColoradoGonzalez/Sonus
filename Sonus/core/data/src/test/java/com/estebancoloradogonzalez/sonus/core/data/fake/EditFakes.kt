@@ -1,14 +1,20 @@
 package com.estebancoloradogonzalez.sonus.core.data.fake
 
 import com.estebancoloradogonzalez.sonus.core.data.edit.PendingTagEdit
+import com.estebancoloradogonzalez.sonus.core.data.edit.PendingTypeStore
 import com.estebancoloradogonzalez.sonus.core.data.edit.TagEditJournal
 import com.estebancoloradogonzalez.sonus.core.data.id3.AudioFormat
 import com.estebancoloradogonzalez.sonus.core.data.local.saf.AudioFileDataSource
 import com.estebancoloradogonzalez.sonus.core.domain.model.ArtworkChange
+import com.estebancoloradogonzalez.sonus.core.domain.model.ContentType
 import com.estebancoloradogonzalez.sonus.core.domain.model.TagField
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackId
 import com.estebancoloradogonzalez.sonus.core.domain.port.TrackFileReservation
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import java.io.File
+import java.io.IOException
 
 /** In-memory [TagEditJournal] that writes down each step in [steps]. The errors, when set, are thrown by their step. */
 class FakeTagEditJournal(
@@ -17,6 +23,8 @@ class FakeTagEditJournal(
     var registered: Map<Long, PendingTagEdit> = emptyMap()
         private set
     var preparedArtwork: ArtworkChange? = null
+        private set
+    var writtenType: ContentType? = null
         private set
     var prepareError: Exception? = null
     var applyError: Exception? = null
@@ -33,9 +41,11 @@ class FakeTagEditJournal(
         edit: PendingTagEdit,
         changes: Map<TagField, String?>,
         artwork: ArtworkChange?,
+        writtenType: ContentType?,
     ) {
         steps += "prepare"
         preparedArtwork = artwork
+        this.writtenType = writtenType
         prepareError?.let { throw it }
         registered += edit.trackId to edit
     }
@@ -55,6 +65,21 @@ class FakeTagEditJournal(
         steps += "close"
         registered -= edit.trackId
     }
+}
+
+/** In-memory [PendingTypeStore] that starts with [initial]. */
+class FakePendingTypeStore(
+    vararg initial: Long,
+) : PendingTypeStore {
+    private val ids = MutableStateFlow(initial.toSet())
+
+    override fun trackIds(): Set<Long> = ids.value
+
+    override fun observe(): Flow<Set<Long>> = ids
+
+    override fun add(trackId: Long) = ids.update { it + trackId }
+
+    override fun remove(trackId: Long) = ids.update { it - trackId }
 }
 
 /** [TrackFileReservation] of an engine that plays [current]. Writes down each step in [steps]. */
@@ -91,6 +116,9 @@ class FakeTrackFileReservation(
 class FakeAudioFileDataSource : AudioFileDataSource {
     var format: AudioFormat? = AudioFormat.MP3
     var formatError: Exception? = null
+
+    /** The type that the file says, or `null` when it cannot be read. */
+    var contentType: ContentType? = ContentType.UNKNOWN
     var onDelete: (String) -> Unit = {}
 
     /** What tells the name of a file. */
@@ -100,6 +128,8 @@ class FakeAudioFileDataSource : AudioFileDataSource {
         formatError?.let { throw it }
         return format
     }
+
+    override fun contentTypeOf(uri: String): ContentType = contentType ?: throw IOException()
 
     override fun sizeOf(uri: String): Long = 1_000L
 

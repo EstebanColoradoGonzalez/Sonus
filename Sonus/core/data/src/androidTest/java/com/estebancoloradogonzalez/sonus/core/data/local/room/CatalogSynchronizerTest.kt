@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.estebancoloradogonzalez.sonus.core.data.edit.PendingTypeStoreImpl
 import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.Album
 import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.Artist
 import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.Genre
@@ -34,6 +35,7 @@ class CatalogSynchronizerTest {
     private lateinit var synchronizer: CatalogSynchronizer
     private var sourceFolderId: Long = 0
     private val timeProvider = SettableTimeProvider()
+    private val pendingTypes = PendingTypeStoreImpl(ApplicationProvider.getApplicationContext())
 
     @Before
     fun setUp() =
@@ -63,12 +65,14 @@ class CatalogSynchronizerTest {
                             database.playbackStateDao(),
                             database.playbackProgressDao(),
                         ),
+                    pendingTypes = pendingTypes,
                 )
         }
 
     @After
     fun tearDown() {
         database.close()
+        pendingTypes.trackIds().forEach(pendingTypes::remove)
     }
 
     private fun scannedTrack(
@@ -78,13 +82,14 @@ class CatalogSynchronizerTest {
         genreName: String?,
         availability: TrackAvailability = TrackAvailability.AVAILABLE,
         fileLastModifiedMs: Long = 1L,
+        contentType: ContentType = ContentType.UNKNOWN,
     ) = ScannedTrack(
         uri = uri,
         title = null,
         artistName = artistName,
         albumName = albumName,
         genreName = genreName,
-        contentType = ContentType.UNKNOWN,
+        contentType = contentType,
         trackNumber = null,
         releaseYear = null,
         durationMs = 1_000L,
@@ -96,6 +101,42 @@ class CatalogSynchronizerTest {
 
     /** The folder could be read whole, and those are its files. */
     private fun found(vararg uris: String) = listOf(FolderContent(sourceFolderId, uris.toSet()))
+
+    /** A track of the library with the type [known], whose file now says [inFile]. */
+    private suspend fun typeAfterReading(
+        known: ContentType,
+        inFile: ContentType,
+        isPending: Boolean = false,
+    ): ContentType? {
+        val track = scannedTrack("content://doc/$known$inFile$isPending", null, null, null, contentType = known)
+        synchronizer.sync(listOf(track), emptyList())
+        val id = checkNotNull(database.trackDao().findByUri(track.uri)).id
+        if (isPending) {
+            pendingTypes.add(id)
+        }
+        synchronizer.sync(listOf(track.copy(contentType = inFile, fileLastModifiedMs = 2L)), emptyList())
+        return database.trackDao().findById(id)?.contentType
+    }
+
+    @Test
+    fun takesTheTypeOfTheFileOnlyWhenTheTrackHasNone() =
+        runTest {
+            // Arrange (US-046 RN-04)
+            val music = ContentType.MUSIC
+            val podcast = ContentType.PODCAST
+            val unknown = ContentType.UNKNOWN
+
+            // Act
+            val undecided = typeAfterReading(known = unknown, inFile = podcast)
+            val chosen = typeAfterReading(known = unknown, inFile = podcast, isPending = true)
+            val other = typeAfterReading(known = music, inFile = podcast)
+            val removed = typeAfterReading(known = music, inFile = unknown)
+
+            // Assert
+            assertThat(listOf(undecided, chosen, other, removed))
+                .containsExactly(podcast, unknown, music, music)
+                .inOrder()
+        }
 
     @Test
     fun resolvesAbsentMetadataToSentinel() =

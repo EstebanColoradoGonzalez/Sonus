@@ -7,6 +7,7 @@ import androidx.room.RoomDatabase
 import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.estebancoloradogonzalez.sonus.core.data.edit.PendingTypeStoreImpl
 import com.estebancoloradogonzalez.sonus.core.data.local.room.CatalogSynchronizer
 import com.estebancoloradogonzalez.sonus.core.data.local.room.FolderContent
 import com.estebancoloradogonzalez.sonus.core.data.local.room.SessionPointerKeeper
@@ -91,6 +92,7 @@ class TrackDeletionTest {
                 playbackProgressDao = database.playbackProgressDao(),
                 timeProvider = FixedTimeProvider,
                 sessionPointerKeeper = keeper,
+                pendingTypes = PendingTypeStoreImpl(ApplicationProvider.getApplicationContext()),
             )
         playlists = PlaylistRepositoryImpl(database, database.playlistDao(), database.trackDao())
         session =

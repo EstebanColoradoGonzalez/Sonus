@@ -271,7 +271,8 @@ graph TB
   - **Estructuras Atómicas Clave (Clases/Tipos):**
     - `CatalogRepositoryImpl`: traduce `BrowseQuery` a consultas Room paginadas (`PagingSource` → `Flow<PagingData<TrackView>>`) y proyecta `TrackView` ([RNF-01]).
     - `ArtworkPreparerImpl`: convierte la imagen elegida en la que se guarda (US-043): derecha, sin datos de la foto y dentro de los límites. Usa `ImageDecoder`, y `BitmapFactory` con `ExifInterface` en Android 8. `ArtworkDraftRepositoryImpl` guarda la del formulario sin guardar.
-    - `MetadataEditorImpl`: **único orquestador** de edición ID3. Comprueba en orden que la pista se pueda guardar (`TRG-META-01`), reserva el archivo ante el motor y recupera las ediciones interrumpidas.
+    - `MetadataEditorImpl`: **único orquestador** de edición ID3. Comprueba en orden que la pista se pueda guardar (`TRG-META-01`), reserva el archivo ante el motor y recupera las ediciones interrumpidas. También escribe los tipos pendientes, solos o con cualquier otra edición de la pista.
+    - `TrackTypeRepositoryImpl`: cambia el tipo en el Catálogo y dice si falta escribirlo. `PendingTypeManager` y `PendingTypeStore` recuerdan los pendientes (modelo `[F-14]`).
     - `TagEditTransaction`: cambia el archivo y el Catálogo juntos, o ninguno. `TagEditJournal` guarda en almacenamiento privado el original, la copia editada y un registro de lo que se estaba haciendo (ADR-004).
     - `SessionRepositoryImpl`: persiste y rehidrata el estado de sesión sobre los DAOs (`PlaybackStateDao`/`QueueDao`/`PlaybackProgressDao`).
     - `ErrorMapper`: convierte excepciones SAF/Room/Media3 en `DomainError` tipados (borde de dominio, P1).
@@ -289,7 +290,7 @@ graph TB
   - **Responsabilidad (SRP):** Aislar cada tecnología externa tras una fachada delgada.
   - **Estructuras Atómicas Clave (Clases/Tipos):**
     - `SafDataSource`: envuelve `DocumentFile`/`ContentResolver`; recorrido recursivo, `takePersistableUriPermission`, lectura/escritura/borrado de bytes (C5).
-    - `Id3DataSource`: lectura de etiquetas con `MediaMetadataRetriever`, completada en MP3 con el propio lector `readId3Texts`: Android adivina el alfabeto de los textos con tildes aunque la etiqueta lo indique, y no lee el año de ID3v2.4.
+    - `Id3DataSource`: lectura de etiquetas con `MediaMetadataRetriever`, completada en MP3 con el propio lector `readId3Texts`: Android adivina el alfabeto de los textos con tildes aunque la etiqueta lo indique, y no lee el año de ID3v2.4. El tipo lo lee `readSonusType`, propio, en los cuatro formatos: salta el audio sin leerlo ni copiarlo (ADR-004).
     - `TagWriterDataSource`: escritura de etiquetas con librería local sin red (ADR-004). `detectAudioFormat` reconoce por el contenido los formatos que la admiten ([Restricción 3]).
     - `AudioFileDataSource`: copia un archivo a almacenamiento privado y lo sobrescribe conservando su URI, que es la identidad de la pista.
     - `Media3PlayerDataSource`: puente hacia el `PlaybackService` (C-02) vía `MediaController`; expone `NowPlayingState`.
@@ -400,7 +401,7 @@ graph TB
 | **[RF-01]** Config. Carpetas Fuente | `TRG-LIB-01/02` | `AddSourceFolderUseCase` · `RemoveSourceFolderUseCase` → `SourceFolderRepository` → `SafDataSource` | C-04 / Datos |
 | **[RF-02]** Escaneo + extracción ID3 | `TRG-LIB-03` | `LibraryScanWorker` → `SafDataSource` + `Id3DataSource` | C-04 |
 | **[RF-03]** Sincronización determinista del Catálogo | `TRG-LIB-03/04` | `CatalogSynchronizer` (diff, altas, revisión de pistas marcadas, purga por fidelidad + huérfanos) | C-04 / C-03 |
-| **[RF-04]** Edición directa de metadatos | `TRG-META-01` | `EditTrackTagsUseCase` → `MetadataEditor` → `MetadataEditorImpl` → `TagWriterDataSource`. Ayuda del número: `ObserveAlbumNumberingUseCase` → `CatalogBrowseRepository` → `CatalogBrowseDao` | Dominio / Datos / C-04 |
+| **[RF-04]** Edición directa de metadatos | `TRG-META-01` | `EditTrackTagsUseCase` → `MetadataEditor` → `MetadataEditorImpl` → `TagWriterDataSource`. Solo el tipo: `TypeWriteCoordinator` → `TrackTypeRepository`, y después `MetadataEditor`. Ayuda del número: `ObserveAlbumNumberingUseCase` → `CatalogBrowseRepository` → `CatalogBrowseDao` | Dominio / Datos / C-04 |
 | **[RF-04]** Carátula de un álbum | `TRG-META-02` | `ChangeAlbumArtworkUseCase` → `AlbumArtworkCoordinator` → `MetadataEditor`; `ArtworkPreparer` prepara la imagen y `AlbumArtworkWorker` mantiene el proceso | Dominio / Datos / C-04 |
 | **[RF-05]** Gestión de Playlists | `TRG-PLST-01…06`, `TRG-NAV-02` | `Create/Rename/Reorder/DeletePlaylistUseCase`, `AddTracksToPlaylistUseCase`, `RemoveTrackFromPlaylistUseCase`, `ListPlaylistsUseCase` → `PlaylistRepository` → `PlaylistDao` | Dominio / C-03 |
 | **[RF-06]** Eliminación física con confirmación | `TRG-FILE-01` | `DeleteFileUseCase` (guardia Invariante 5) → `FileSystemGateway`/`AudioFileDataSource` + purga en cascada (Room) + `PlaybackTrackWithdrawal` | Dominio / C-04 / C-03 / C-02 |
@@ -495,6 +496,7 @@ graph TB
 - **Decisión:** Adoptar una librería JVM de *tagging* local (JAudioTagger o un *fork* para Android), encapsulada tras `TagWriterDataSource`. Puente SAF↔`File`: copiar a almacenamiento privado vía SAF, editar la copia y reescribir los bytes sobre el content-URI original.
 - **Librería elegida (US-031):** JAudioTagger 3.0.1, solo para escribir; se sigue leyendo con `MediaMetadataRetriever`. La prueba de concepto escribió MP3, M4A, FLAC y Ogg Vorbis en Android sin alterar el audio, la carátula ni las demás etiquetas. Los textos de MP3 se escriben en UTF-16 (ID3v2.3) o UTF-8 (ID3v2.4), que declaran su alfabeto, y Sonus los lee por sí mismo cuando tienen tildes.
 - **Carátula (US-043):** la misma librería la escribe en los cuatro formatos. En Android no admite imágenes en FLAC ni Ogg con sus clases propias, así que Sonus le entrega una (`AndroidArtwork`) con el tamaño ya medido. Se borran todas las que había. Al quitarla, MP3, M4A y FLAC pueden conservar su tamaño: el hueco queda en blanco.
+- **Tipo de contenido (US-046):** no hay una etiqueta común a los cuatro formatos que distinga música de podcast, así que se usa una propia, `SONUS_TYPE`: marco `TXXX` en MP3, `----:com.apple.iTunes` en M4A y comentario Vorbis en FLAC y Ogg. La escribe la misma librería. La lee Sonus, porque `MediaMetadataRetriever` no ofrece etiquetas propias y la librería exigiría copiar cada archivo durante el escaneo.
 - **Atomicidad:** sobrescribir por SAF no es atómico. Antes de tocar el archivo se guardan el original, la copia editada ya comprobada y un registro, todos sincronizados con el disco. Si falla la escritura o el Catálogo, se repone el original. Si el sistema cierra la app, al abrirla se termina o se deshace la edición. Requiere espacio libre para dos copias.
 - **Consecuencias:**
   - **(+)** Cumple la escritura de ID3 manteniéndose 100% local; el resto del sistema solo ve el puerto `MetadataEditor`.
@@ -521,7 +523,7 @@ graph TB
   - **(+)** Desacopla el escaneo del ciclo de vida de la UI.
   - **(−)** WorkManager añade latencia de planificación; el escaneo manual inmediato usa `setExpedited`.
   - **(−)** Bajo políticas agresivas (MIUI/HyperOS) el trabajo diferido puede posponerse.
-- **Revisión (US-044):** el escaneo inicial y el manual siguen aquí, con `KEEP`. La **actualización automática** corre dentro del proceso (`LibraryUpdateCoordinator`), porque la espera de WorkManager puede superar los 10 s y solo trabaja cuando Sonus está en uso. Si Sonus se oculta con una en curso, `LibraryUpdateWorker` la acompaña para que el sistema no congele la aplicación. `KEEP` no pierde cambios: el coordinador recoge después de cada escaneo lo que cambió mientras tanto.
+- **Revisión (US-044):** el escaneo inicial y el manual siguen aquí, con `KEEP`. La **actualización automática** corre dentro del proceso (`LibraryUpdateCoordinator`), porque la espera de WorkManager puede superar los 10 s y solo trabaja cuando Sonus está en uso. Si Sonus se oculta con una en curso, `LibraryUpdateWorker` la acompaña para que el sistema no congele la aplicación. `TypeWriteWorker` hace lo mismo mientras se escribe el tipo de una pista en su archivo (US-046). `KEEP` no pierde cambios: el coordinador recoge después de cada escaneo lo que cambió mientras tanto.
 
 ### ADR-007: Foreground Service `mediaPlayback` como estrategia de supervivencia (defensa en profundidad)
 

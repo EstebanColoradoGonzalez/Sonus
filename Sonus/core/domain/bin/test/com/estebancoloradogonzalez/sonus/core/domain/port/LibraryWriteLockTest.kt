@@ -8,6 +8,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
@@ -130,5 +131,74 @@ class LibraryWriteLockTest {
 
             // Assert
             assertThat(hasGoneOn).isFalse()
+        }
+
+    @Test
+    fun `lets the Listener change a type when another one is being written`() =
+        runTest {
+            // Arrange (US-046 RN-08)
+            val lock = LibraryWriteLock()
+            val writing = launch { lock.afterOrders<Unit> { awaitCancellation() } }
+            runCurrent()
+
+            // Act
+            val result = lock.ifNoOrder { "changed" }
+            writing.cancelAndJoin()
+
+            // Assert
+            assertThat(result).isEqualTo("changed")
+        }
+
+    @Test
+    fun `does not let the Listener change a type when an order is working`() =
+        runTest {
+            // Arrange (US-046 RN-08)
+            val lock = LibraryWriteLock()
+
+            // Act
+            val result = lock.whenFree { listOf(lock.ifNoOrder { "changed" }) }
+
+            // Assert
+            assertThat(result).containsExactly(null)
+        }
+
+    @Test
+    fun `runs the order after the file in progress and before the next one when types are being written`() =
+        runTest {
+            // Arrange (US-046 RN-08)
+            val lock = LibraryWriteLock()
+            val steps = mutableListOf<String>()
+            val firstFile = CompletableDeferred<Unit>()
+            launch {
+                lock.afterOrders { firstFile.await().also { steps += "first" } }
+                lock.afterOrders { steps += "second" }
+            }
+            runCurrent()
+
+            // Act
+            val order = async { lock.ifFree { steps.add("order") } }
+            runCurrent()
+            firstFile.complete(Unit)
+            advanceUntilIdle()
+
+            // Assert
+            assertThat(order.await()).isTrue()
+            assertThat(steps).containsExactly("first", "order", "second").inOrder()
+        }
+
+    @Test
+    fun `interrupts the automatic update when a type must be written`() =
+        runTest {
+            // Arrange (US-046 RN-05)
+            val lock = LibraryWriteLock()
+            val update = async { lock.yielding<Unit> { awaitCancellation() } }
+            runCurrent()
+
+            // Act
+            val result = lock.afterOrders { "written" }
+
+            // Assert
+            assertThat(result).isEqualTo("written")
+            assertThat(update.await()).isNull()
         }
 }

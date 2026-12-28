@@ -6,6 +6,7 @@ import com.estebancoloradogonzalez.sonus.core.data.local.saf.AudioFileDataSource
 import com.estebancoloradogonzalez.sonus.core.data.local.saf.DiscoveredFile
 import com.estebancoloradogonzalez.sonus.core.data.mapper.toScannedTrack
 import com.estebancoloradogonzalez.sonus.core.domain.model.ArtworkChange
+import com.estebancoloradogonzalez.sonus.core.domain.model.ContentType
 import com.estebancoloradogonzalez.sonus.core.domain.model.TagField
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackAvailability
 import java.io.IOException
@@ -26,16 +27,17 @@ class TagEditTransaction
         fun pending(): List<PendingTagEdit> = journal.pending()
 
         /**
-         * Writes [changes] and [artwork] in the file of [edit], found in the folder [sourceFolderId], and updates the
-         * catalog.
+         * Writes [changes], [artwork] and the type [writtenType] in the file of [edit], found in the folder
+         * [sourceFolderId], and updates the catalog.
          */
         suspend fun run(
             edit: PendingTagEdit,
             changes: Map<TagField, String?>,
             artwork: ArtworkChange?,
+            writtenType: ContentType?,
             sourceFolderId: Long,
         ) {
-            closingIfItFails(edit) { journal.prepare(edit, changes, artwork) }
+            closingIfItFails(edit) { journal.prepare(edit, changes, artwork, writtenType) }
             undoingIfItFails(edit) { finish(edit, sourceFolderId) }
             journal.close(edit)
         }

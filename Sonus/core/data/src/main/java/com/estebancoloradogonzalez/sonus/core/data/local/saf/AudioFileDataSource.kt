@@ -1,6 +1,7 @@
 package com.estebancoloradogonzalez.sonus.core.data.local.saf
 
 import com.estebancoloradogonzalez.sonus.core.data.id3.AudioFormat
+import com.estebancoloradogonzalez.sonus.core.domain.model.ContentType
 import java.io.File
 
 /**
@@ -10,6 +11,9 @@ import java.io.File
 interface AudioFileDataSource {
     /** The format of the file at [uri] by its content, or `null` when its tags cannot be written (US-031 RN-14). */
     fun formatOf(uri: String): AudioFormat?
+
+    /** The type kept in the file at [uri], or `UNKNOWN` when it says none (US-046). */
+    fun contentTypeOf(uri: String): ContentType
 
     fun sizeOf(uri: String): Long
 

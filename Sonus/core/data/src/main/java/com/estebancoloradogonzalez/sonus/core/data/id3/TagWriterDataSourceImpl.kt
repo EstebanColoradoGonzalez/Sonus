@@ -1,6 +1,7 @@
 package com.estebancoloradogonzalez.sonus.core.data.id3
 
 import com.estebancoloradogonzalez.sonus.core.domain.model.ArtworkChange
+import com.estebancoloradogonzalez.sonus.core.domain.model.ContentType
 import com.estebancoloradogonzalez.sonus.core.domain.model.PreparedArtwork
 import com.estebancoloradogonzalez.sonus.core.domain.model.TagField
 import org.jaudiotagger.audio.AudioFile
@@ -28,7 +29,7 @@ import java.util.logging.Level
 import java.util.logging.Logger
 import javax.inject.Inject
 
-/** [TagWriterDataSource] over JAudioTagger. The library is only known here. */
+/** [TagWriterDataSource] over JAudioTagger. The library is only known here and in [changeSonusType]. */
 class TagWriterDataSourceImpl
     @Inject
     constructor() : TagWriterDataSource {
@@ -51,14 +52,15 @@ class TagWriterDataSourceImpl
             format: AudioFormat,
             changes: Map<TagField, String?>,
             artwork: ArtworkChange?,
+            contentType: ContentType?,
         ) {
             try {
                 val audio = AudioFileIO.readAs(file, format.name.lowercase())
                 audio.tagsToWrite().forEach { tag -> changes.forEach { (field, value) -> tag.change(field, value) } }
-                if (artwork != null) {
-                    // The first version of ID3 has no place for an image.
-                    audio.tagsToWrite().filter { it !is ID3v1Tag }.forEach { it.change(artwork) }
-                }
+                // The first version of ID3 has no place for an image nor for a tag of our own.
+                val mainTags = audio.tagsToWrite().filter { it !is ID3v1Tag }
+                artwork?.let { change -> mainTags.forEach { it.change(change) } }
+                contentType?.let { type -> mainTags.forEach { it.changeSonusType(type) } }
                 audio.commit()
             } catch (error: CannotReadException) {
                 throw IOException(error)

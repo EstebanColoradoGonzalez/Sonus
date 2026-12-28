@@ -23,6 +23,11 @@ class FakeMetadataEditor(
     /** Files whose format does not admit changes. */
     var notEditableUris: Set<String> = emptySet()
 
+    /** The tracks whose type was asked to be written, in order, and what writing each one does and answers. */
+    var typeWrites: List<TrackId> = emptyList()
+        private set
+    var onWritePendingType: suspend (TrackId) -> OperationResult<Unit> = { OperationResult.Success(Unit) }
+
     override suspend fun load(trackId: TrackId): OperationResult<EditableTrack> =
         track?.let { OperationResult.Success(it) }
             ?: OperationResult.Failure(DomainError.EntityNotFound("track", trackId))
@@ -35,6 +40,11 @@ class FakeMetadataEditor(
     override suspend fun editWithinTurn(command: MetadataCommand.EditTags): OperationResult<Unit> {
         edits += command
         return onEditWithinTurn(command)
+    }
+
+    override suspend fun writePendingType(trackId: TrackId): OperationResult<Unit> {
+        typeWrites += trackId
+        return onWritePendingType(trackId)
     }
 
     override suspend fun isEditable(uri: String): Boolean = uri !in notEditableUris

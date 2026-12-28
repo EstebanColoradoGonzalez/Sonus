@@ -16,6 +16,7 @@ import com.estebancoloradogonzalez.sonus.core.domain.result.OperationResult
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.EditTrackTagsUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.LoadEditableTrackUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.ObserveAlbumNumberingUseCase
+import com.estebancoloradogonzalez.sonus.core.domain.usecase.ObserveTypeFileStateUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
@@ -51,6 +52,7 @@ class EditTrackViewModel
         private val editTrackTags: EditTrackTagsUseCase,
         private val observeAlbumNumbering: ObserveAlbumNumberingUseCase,
         private val artwork: EditTrackArtworkUseCases,
+        private val observeTypeFileState: ObserveTypeFileStateUseCase,
     ) : ViewModel() {
         private val trackId: TrackId = checkNotNull(savedStateHandle[ARG_TRACK_ID])
 
@@ -81,6 +83,9 @@ class EditTrackViewModel
                     }
                     is OperationResult.Failure -> closeWith(EditTrackUiEvent.TrackMissing)
                 }
+            }
+            viewModelScope.launch {
+                observeTypeFileState(trackId).collect { state -> _uiState.update { it.copy(typeFileState = state) } }
             }
             viewModelScope.launch {
                 uiState

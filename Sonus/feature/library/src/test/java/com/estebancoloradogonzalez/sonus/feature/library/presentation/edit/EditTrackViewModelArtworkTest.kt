@@ -7,6 +7,7 @@ import com.estebancoloradogonzalez.sonus.core.domain.model.ArtworkChange
 import com.estebancoloradogonzalez.sonus.core.domain.model.ContentType
 import com.estebancoloradogonzalez.sonus.core.domain.model.PreparedArtwork
 import com.estebancoloradogonzalez.sonus.core.domain.model.TagField
+import com.estebancoloradogonzalez.sonus.core.domain.model.TypeFileState
 import com.estebancoloradogonzalez.sonus.core.domain.result.OperationResult
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.DiscardArtworkDraftUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.EditTrackTagsUseCase
@@ -65,7 +66,15 @@ class EditTrackViewModelArtworkTest {
     }
 
     /** A second one with the same state is the one that the system creates after closing the app. */
-    private fun viewModel() = EditTrackViewModel(savedState, load, edit, mockk<ObserveAlbumNumberingUseCase>(), artwork)
+    private fun viewModel() =
+        EditTrackViewModel(
+            savedState,
+            load,
+            edit,
+            mockk<ObserveAlbumNumberingUseCase>(),
+            artwork,
+            typeFileStateOf(TypeFileState.UP_TO_DATE),
+        )
 
     private fun EditTrackViewModel.choose() = onCommand(EditTrackCommand.ChooseArtwork(IMAGE_URI))
 

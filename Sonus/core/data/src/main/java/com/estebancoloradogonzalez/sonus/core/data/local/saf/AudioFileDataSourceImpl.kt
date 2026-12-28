@@ -6,6 +6,8 @@ import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
 import com.estebancoloradogonzalez.sonus.core.data.id3.AudioFormat
 import com.estebancoloradogonzalez.sonus.core.data.id3.detectAudioFormat
+import com.estebancoloradogonzalez.sonus.core.data.id3.readSonusType
+import com.estebancoloradogonzalez.sonus.core.domain.model.ContentType
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.io.FileInputStream
@@ -14,6 +16,7 @@ import java.io.IOException
 import javax.inject.Inject
 
 /** [AudioFileDataSource] over the `ContentResolver`. */
+@Suppress("TooManyFunctions") // One per thing that can be done with a file.
 class AudioFileDataSourceImpl
     @Inject
     constructor(
@@ -21,6 +24,9 @@ class AudioFileDataSourceImpl
     ) : AudioFileDataSource {
         override fun formatOf(uri: String): AudioFormat? =
             open(uri, MODE_READ) { FileInputStream(it.fileDescriptor).use(::detectAudioFormat) }
+
+        override fun contentTypeOf(uri: String): ContentType =
+            open(uri, MODE_READ) { FileInputStream(it.fileDescriptor).use(::readSonusType) }
 
         override fun sizeOf(uri: String): Long = open(uri, MODE_READ) { it.statSize }
 

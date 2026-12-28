@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import com.estebancoloradogonzalez.sonus.core.domain.error.DomainError
 import com.estebancoloradogonzalez.sonus.core.domain.model.ContentType
 import com.estebancoloradogonzalez.sonus.core.domain.model.TagField
+import com.estebancoloradogonzalez.sonus.core.domain.model.TypeFileState
 import com.estebancoloradogonzalez.sonus.feature.library.R
 
 private val TEXT_FIELDS = listOf(TagField.TITLE, TagField.ARTIST, TagField.ALBUM, TagField.GENRE)
@@ -145,6 +146,9 @@ private fun TypeSelector(
                 Text(text = stringResource(type.labelRes()))
             }
         }
+        uiState.typeFileState.messageRes()?.let {
+            Text(text = stringResource(it), style = MaterialTheme.typography.bodySmall)
+        }
     }
 }
 
@@ -185,6 +189,15 @@ private fun ContentType.labelRes(): Int =
         ContentType.MUSIC -> R.string.edit_track_type_music
         ContentType.PODCAST -> R.string.edit_track_type_podcast
         ContentType.UNKNOWN -> R.string.edit_track_type_unknown
+    }
+
+/** Why the type is not in the file yet, if it is not (US-046). */
+@StringRes
+private fun TypeFileState.messageRes(): Int? =
+    when (this) {
+        TypeFileState.UP_TO_DATE -> null
+        TypeFileState.PENDING -> R.string.edit_track_type_pending
+        TypeFileState.NO_PERMISSION -> R.string.edit_track_error_permission
     }
 
 @StringRes

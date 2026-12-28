@@ -2,7 +2,7 @@
 story_number: 046
 title: "Conservar el tipo de cada pista en su archivo"
 slug: "tipo-en-el-archivo"
-estado: "Borrador (PO)"
+estado: "Lista para Revisión"
 autor: "Esteban Colorado González"
 fecha_creacion: "2026-12-28"
 historia_origen: "US-045"
@@ -13,5 +13,5 @@ historia_origen: "US-045"
 | Fase | Estado | Fecha |
 |------|--------|-------|
 | Creación HU | ✅ Completada | 2026-12-28 |
-| Refinamiento Técnico | ⏳ Pendiente | |
-| Desarrollo | ⏳ Pendiente | |
+| Refinamiento Técnico | ✅ Completada | 2026-12-28 |
+| Desarrollo | ✅ Completada | 2026-12-28 |
