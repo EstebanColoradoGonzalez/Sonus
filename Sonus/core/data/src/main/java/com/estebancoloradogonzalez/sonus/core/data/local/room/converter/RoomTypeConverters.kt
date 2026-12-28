@@ -19,13 +19,13 @@ class RoomTypeConverters {
     fun contentTypeToName(value: ContentType): String = value.name
 
     @TypeConverter
-    fun nameToContentType(value: String): ContentType = ContentType.valueOf(value)
+    fun nameToContentType(value: String): ContentType = CONTENT_TYPES.getValue(value)
 
     @TypeConverter
     fun availabilityToName(value: TrackAvailability): String = value.name
 
     @TypeConverter
-    fun nameToAvailability(value: String): TrackAvailability = TrackAvailability.valueOf(value)
+    fun nameToAvailability(value: String): TrackAvailability = AVAILABILITIES.getValue(value)
 
     @TypeConverter
     fun themePreferenceToName(value: ThemePreference): String = value.name
@@ -50,4 +50,10 @@ class RoomTypeConverters {
 
     @TypeConverter
     fun nameToResumeStatus(value: String): ResumeStatus = ResumeStatus.valueOf(value)
+
+    /** Read once per track, thousands of times in a row: `valueOf` is slow for that (US-041 RN-12). */
+    private companion object {
+        val CONTENT_TYPES = ContentType.entries.associateBy { it.name }
+        val AVAILABILITIES = TrackAvailability.entries.associateBy { it.name }
+    }
 }

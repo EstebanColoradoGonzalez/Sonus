@@ -2,21 +2,24 @@ package com.estebancoloradogonzalez.sonus.core.data.local.room.dao
 
 import androidx.room.Dao
 import androidx.room.Query
+import com.estebancoloradogonzalez.sonus.core.domain.model.ContentType
 import com.estebancoloradogonzalez.sonus.core.domain.model.ResolvedTrack
+import com.estebancoloradogonzalez.sonus.core.domain.model.TrackSort
 
 /**
  * Read-only DAO that resolves the tracks of a playback context in its base sequential order
  * (`TRG-PLAY-01`). Projects directly onto the domain [ResolvedTrack] read-model. Returns every track
  * except `MISSING` (Invariant 2) — including `UNSUPPORTED`, so the queue is complete and the engine
  * skips the unplayable ones when reached ([RF-09]). US-013 Slice A resolves the Album context,
- * and US-034 the one of a playlist.
+ * US-034 the one of a playlist and US-041 the ones of the library.
  */
 @Dao
 interface QueueSourceDao {
+    /** The same tracks as [CatalogBrowseDao.browseAlbumTracks], in the same order. */
     @Query(
         "SELECT t.id AS trackId, t.availability AS availability, t.contentType AS contentType " +
             "FROM track t " +
-            "WHERE t.albumId = :albumId AND t.availability != 'MISSING' " +
+            "WHERE t.albumId = :albumId AND t.availability != 'MISSING' AND t.contentType != 'UNKNOWN' " +
             "ORDER BY t.trackNumber IS NULL, t.trackNumber ASC, t.title COLLATE NOCASE, t.id",
     )
     suspend fun albumTracks(albumId: Long): List<ResolvedTrack>
@@ -29,4 +32,19 @@ interface QueueSourceDao {
             "ORDER BY pt.position",
     )
     suspend fun playlistTracks(playlistId: Long): List<ResolvedTrack>
+
+    /** All tracks of [contentType], or of any without it, in the order of [CatalogBrowseDao.browseTracks]. */
+    @Query(
+        "SELECT t.id AS trackId, t.availability AS availability, t.contentType AS contentType " +
+            "FROM track t " +
+            "JOIN artist ar ON ar.id = t.artistId " +
+            "JOIN album al ON al.id = t.albumId " +
+            "WHERE t.availability != 'MISSING' " +
+            "AND (:contentType IS NULL OR t.contentType = :contentType) " +
+            TRACK_ORDER,
+    )
+    suspend fun libraryTracks(
+        contentType: ContentType?,
+        sort: TrackSort,
+    ): List<ResolvedTrack>
 }

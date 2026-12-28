@@ -1,0 +1,42 @@
+PROTOTIPO: propuesta pendiente de validación con diseño
+
+HU #044: Mantener la biblioteca al día sin escanear a mano
+Plataforma: móvil
+
+1. LLEGA UNA CANCIÓN: aparece sola, sin avisos
+
+   Antes                                 Unos segundos después
++--------------------------------+    +--------------------------------+
+| Todo | Música | Podcasts | …   |    | Todo | Música | Podcasts | …   |
+| ====                           |    | ====                           |
+| [▒▒] Ashes on The Fire      ⋮  |    | [▒▒] Ashes on The Fire      ⋮  |
+| [▒▒] Comfortably Numb       ⋮  |    | [▒▒] Canción nueva          ⋮  |
+| [▒▒] Eternia                ⋮  |    | [▒▒] Comfortably Numb       ⋮  |
++--------------------------------+    +--------------------------------+
+
+2. AL AGREGAR UNA CARPETA             3. BIBLIOTECA AÚN VACÍA
+
++--------------------------------+    +--------------------------------+
+| ‹  Carpetas Fuente             |    | Todo | Música | Podcasts | …   |
+|  Music                  Quitar |    | ====                           |
+|  Descargas              Quitar |    |                                |
+|                                |    |    Actualizando tu             |
+|  Actualizando tu biblioteca…   |    |    biblioteca…                 |
+|                                |    |                                |
+|  [ Agregar carpeta ]           |    |                                |
+|  [ Re-escanear biblioteca ]    |    |                                |
++--------------------------------+    +--------------------------------+
+
+4. ESCANEO MANUAL: una carpeta no respondió
+
++--------------------------------+
+|  Escaneo completado            |
+|  3 pistas añadidas             |
+|  0 pistas purgadas             |
+|  0 archivos no soportados      |
+|  1 dimensiones huérfanas       |
+|  eliminadas                    |
+|  No se pudo leer «Tarjeta SD». |
+|  Sus pistas se conservan.      |
+|        [ Ver biblioteca ]      |
++--------------------------------+

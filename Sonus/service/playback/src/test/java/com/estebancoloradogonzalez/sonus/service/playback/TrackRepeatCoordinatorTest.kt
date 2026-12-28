@@ -2,6 +2,7 @@ package com.estebancoloradogonzalez.sonus.service.playback
 
 import com.estebancoloradogonzalez.sonus.core.domain.model.ContentType.MUSIC
 import com.estebancoloradogonzalez.sonus.core.domain.model.ContentType.PODCAST
+import com.estebancoloradogonzalez.sonus.core.domain.model.QueueOrder
 import com.estebancoloradogonzalez.sonus.core.domain.model.RepeatMode
 import com.estebancoloradogonzalez.sonus.core.domain.model.SkipDirection.NEXT
 import com.estebancoloradogonzalez.sonus.core.domain.model.SkipDirection.PREVIOUS
@@ -108,17 +109,47 @@ class TrackRepeatCoordinatorTest {
             }
 
         @Test
-        fun `keeps the live mode when another queue is loaded with an outdated one`() =
+        fun `turns off and leaves shuffle alone when a new queue is played`() =
             runTest {
-                // Arrange
-                val player = playerUnderTest(albumQueue, index = 0)
-                player.repeats.changeTo(RepeatMode.ALL)
+                // Arrange (US-041 Scenario 9, RN-11)
+                val order = QueueOrder(listOf(2, 0, 1, 4, 3))
+                val players =
+                    listOf(RepeatMode.ALL, RepeatMode.ONE).map {
+                        playerUnderTest(albumQueue, index = 0).repeating(it).shuffled(order)
+                    }
 
                 // Act
-                player.skips.onSessionLoaded(startIndex = 0, savedRepeatMode = RepeatMode.OFF)
+                players.forEach { it.skips.onSessionLoaded(startIndex = 0, savedRepeatMode = RepeatMode.OFF) }
 
                 // Assert
-                assertThat(player.engine.repeatMode).isEqualTo(RepeatMode.ALL)
+                assertThat(players.map { it.engine.repeatMode }.distinct()).containsExactly(RepeatMode.OFF)
+                assertThat(players.map { it.engine.shuffledOrder }.distinct()).containsExactly(order)
+            }
+
+        @Test
+        fun `keeps the mode when the same session goes on`() =
+            runTest {
+                // Arrange (US-041 Scenario 11)
+                val player = playerUnderTest(albumQueue, index = 1)
+                player.repeats.changeTo(RepeatMode.ALL)
+                val modes = mutableListOf<RepeatMode?>()
+
+                // Act
+                listOf(
+                    { player.pause() },
+                    { player.resume() },
+                    { player.skips.skip(NEXT) },
+                    { player.skips.skip(PREVIOUS) },
+                    { player.finishTrack() },
+                ).forEach { order ->
+                    order()
+                    advanceUntilIdle()
+                    modes += player.engine.repeatMode
+                    modes += player.repository.repeatMode
+                }
+
+                // Assert
+                assertThat(modes.distinct()).containsExactly(RepeatMode.ALL)
             }
     }
 

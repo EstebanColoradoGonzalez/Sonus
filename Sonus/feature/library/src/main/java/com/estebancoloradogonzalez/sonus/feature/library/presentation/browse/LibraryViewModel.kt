@@ -5,7 +5,6 @@ import androidx.lifecycle.viewModelScope
 import com.estebancoloradogonzalez.sonus.core.domain.command.PlayerCommand
 import com.estebancoloradogonzalez.sonus.core.domain.error.DomainError
 import com.estebancoloradogonzalez.sonus.core.domain.model.BrowseQuery
-import com.estebancoloradogonzalez.sonus.core.domain.model.ContentType
 import com.estebancoloradogonzalez.sonus.core.domain.model.PlaybackSource
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackSort
 import com.estebancoloradogonzalez.sonus.core.domain.result.OperationResult
@@ -53,7 +52,7 @@ class LibraryViewModel
         private val queue: QueueUseCases,
         observeCatalogEmpty: ObserveCatalogEmptyUseCase,
     ) : ViewModel() {
-        private val backStack = MutableStateFlow<List<LibraryNode>>(listOf(LibraryNode.Root(BrowseDimension.GENRES)))
+        private val backStack = MutableStateFlow<List<LibraryNode>>(listOf(LibraryNode.Root(BrowseDimension.INITIAL)))
 
         private val _events = Channel<LibraryUiEvent>(Channel.BUFFERED)
         val events: Flow<LibraryUiEvent> = _events.receiveAsFlow()
@@ -71,10 +70,11 @@ class LibraryViewModel
                 .map { it.trim().ifBlank { null } }
                 .distinctUntilChanged()
 
-        private val contentFlow: Flow<LibraryContent> =
+        /** What is shown, with the level it belongs to. */
+        private val contentFlow: Flow<Pair<LibraryNode, LibraryContent>> =
             combine(backStack, debouncedFilter, activeSort) { stack, filter, sort ->
                 Triple(stack.last(), filter, sort)
-            }.flatMapLatest { (node, filter, sort) -> contentFor(node, filter, sort) }
+            }.flatMapLatest { (node, filter, sort) -> contentFor(node, filter, sort).map { node to it } }
 
         val uiState: StateFlow<LibraryUiState> =
             combine(
@@ -83,7 +83,7 @@ class LibraryViewModel
                 activeSort,
                 contentFlow,
                 observeCatalogEmpty(),
-            ) { stack, input, sort, content, catalogEmpty ->
+            ) { stack, input, sort, (contentNode, content), catalogEmpty ->
                 LibraryUiState(
                     backStack = stack,
                     content = content,
@@ -91,6 +91,7 @@ class LibraryViewModel
                     isLoading = false,
                     textFilter = input,
                     activeSort = sort,
+                    contentNode = contentNode,
                 )
             }.stateIn(
                 scope = viewModelScope,
@@ -172,7 +173,7 @@ class LibraryViewModel
             when {
                 filter == null -> contentFor(node, sort)
                 node is LibraryNode.PlaylistTracks -> browseCatalog.playlistContent(node, filter, sort)
-                else -> browseCatalog(node.toBrowseQuery(filter, sort)).map { LibraryContent.Tracks(it) }
+                else -> browseCatalog.trackContent(node, filter, sort)
             }
 
         private fun contentFor(
@@ -180,27 +181,27 @@ class LibraryViewModel
             sort: TrackSort,
         ): Flow<LibraryContent> =
             when (node) {
-                is LibraryNode.Root -> rootContent(node.dimension, sort)
+                is LibraryNode.Root -> rootContent(node, sort)
                 is LibraryNode.GenreArtists ->
                     dimensions.listArtists(genreId = node.genreId).map { LibraryContent.Artists(it) }
                 is LibraryNode.ArtistAlbums ->
                     dimensions.listAlbums(artistId = node.artistId).map { LibraryContent.Albums(it) }
                 is LibraryNode.AlbumTracks ->
-                    browseCatalog(BrowseQuery(albumId = node.albumId)).map { LibraryContent.Tracks(it) }
+                    browseCatalog(BrowseQuery(albumId = node.albumId))
+                        .map { LibraryContent.Tracks(it, node.playbackSource) }
                 is LibraryNode.PlaylistTracks -> browseCatalog.playlistContent(node, filter = null, sort)
             }
 
         private fun rootContent(
-            dimension: BrowseDimension,
+            node: LibraryNode.Root,
             sort: TrackSort,
         ): Flow<LibraryContent> =
-            when (dimension) {
-                BrowseDimension.MUSIC ->
-                    browseCatalog(BrowseQuery(contentType = ContentType.MUSIC, sort = sort))
-                        .map { LibraryContent.Tracks(it) }
-                BrowseDimension.PODCASTS ->
-                    browseCatalog(BrowseQuery(contentType = ContentType.PODCAST, sort = sort))
-                        .map { LibraryContent.Tracks(it) }
+            when (node.dimension) {
+                BrowseDimension.ALL,
+                BrowseDimension.MUSIC,
+                BrowseDimension.PODCASTS,
+                BrowseDimension.UNDEFINED,
+                -> browseCatalog.trackContent(node, filter = null, sort)
                 BrowseDimension.GENRES -> dimensions.listGenres().map { LibraryContent.Genres(it) }
                 BrowseDimension.ARTISTS -> dimensions.listArtists().map { LibraryContent.Artists(it) }
                 BrowseDimension.ALBUMS -> dimensions.listAlbums().map { LibraryContent.Albums(it) }

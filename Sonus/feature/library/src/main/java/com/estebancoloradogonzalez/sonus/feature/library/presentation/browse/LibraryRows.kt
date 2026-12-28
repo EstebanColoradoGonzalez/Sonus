@@ -111,10 +111,10 @@ private fun TrackSort.labelRes(): Int =
 
 /**
  * Renders the current navigation level as a virtualized list (US-010). Called from `LibraryScreen`.
- * When browsing inside an album or a playlist ([node]), tapping a track starts playback from
- * that context (US-013 Scenario 1, US-034 Scenario 10); in the flat/search track lists rows are not playable in
- * Slice A. Every list of tracks lets add them to the queue (US-020 Scenario 4) or to a playlist (US-034 Scenario 1)
- * and correct them (US-031 RN-01). The one of a playlist is [PlaylistTrackList].
+ * Tapping a track inside an album (US-013 Scenario 1) or a tab of tracks (US-041 Scenario 5) plays all of it from that
+ * one; the tracks found from the other levels do not answer. Every list of tracks lets add them to the queue
+ * (US-020 Scenario 4) or to a playlist (US-034 Scenario 1) and correct them (US-031
+ * RN-01). The one of a playlist is [PlaylistTrackList].
  */
 @Composable
 internal fun ContentList(
@@ -146,7 +146,7 @@ internal fun ContentList(
             -> Unit
             is LibraryContent.Tracks ->
                 items(content.items, key = { it.id }) { track ->
-                    TrackRow(track, node, onCommand, trackActions)
+                    TrackRow(track, node, content.source, onCommand, trackActions)
                     HorizontalDivider()
                 }
         }

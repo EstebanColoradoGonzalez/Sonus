@@ -21,6 +21,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -47,8 +48,8 @@ import com.estebancoloradogonzalez.sonus.feature.library.presentation.playlist.R
  * Library navigation screen (US-010, `TRG-NAV-01`). Presents the taxonomic dimensions as tabs
  * (Escenario 1), drills Genre → Artist → Album → Tracks (Escenario 4/5/6), renders sentinel groups
  * with localized labels (Escenario 8), flags `UNSUPPORTED` tracks as non-playable (Escenario 9) and
- * shows informative empty states without errors (Escenario 10/11). Inside an album, tapping a track
- * starts playback and navigates to the full player (US-013 Escenario 1); an empty playable context
+ * shows informative empty states without errors (Scenario 10/11). Inside an album or a tab of tracks, tapping one
+ * starts playback and navigates to the full player (US-013 Scenario 1, US-041); an empty playable context
  * surfaces a non-blocking snackbar (Scenario 9). An album can also be played shuffled (US-019). Adding a
  * track to the queue stays here and shows a notice, which replaces the previous one (US-020). The playlists
  * have their own tab, where they are created (US-032), renamed (US-033), deleted (US-037) and opened, and any track
@@ -239,12 +240,15 @@ private fun LibraryBody(
         content is LibraryContent.PlaylistTracks ->
             PlaylistTrackList(content, uiState.currentNode, reorder, onCommand, trackActions)
         else ->
-            ContentList(
-                content = content,
-                onCommand = onCommand,
-                trackActions = trackActions,
-                node = uiState.currentNode,
-            )
+            // Each level starts at its top, once its own content is there (US-041).
+            key(uiState.contentNode) {
+                ContentList(
+                    content = content,
+                    onCommand = onCommand,
+                    trackActions = trackActions,
+                    node = uiState.currentNode,
+                )
+            }
     }
 }
 
@@ -260,13 +264,6 @@ private fun LoadingBody() {
 
 @Composable
 private fun EmptyBody(uiState: LibraryUiState) {
-    val message =
-        when {
-            uiState.isSearchActive -> stringResource(R.string.library_search_empty)
-            uiState.isCatalogEmpty && uiState.selectedDimension != BrowseDimension.PLAYLISTS ->
-                stringResource(R.string.library_empty_catalog)
-            else -> stringResource(uiState.content.emptyMessageRes())
-        }
     Box(
         modifier =
             Modifier
@@ -275,7 +272,7 @@ private fun EmptyBody(uiState: LibraryUiState) {
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            text = message,
+            text = stringResource(uiState.emptyMessageRes()),
             style = MaterialTheme.typography.bodyMedium,
             textAlign = TextAlign.Center,
         )
@@ -294,20 +291,12 @@ private fun LibraryNode.breadcrumbTitle(): String =
 
 private fun BrowseDimension.labelRes(): Int =
     when (this) {
+        BrowseDimension.ALL -> R.string.library_tab_all
         BrowseDimension.MUSIC -> R.string.library_tab_music
         BrowseDimension.PODCASTS -> R.string.library_tab_podcasts
+        BrowseDimension.UNDEFINED -> R.string.library_tab_undefined
         BrowseDimension.GENRES -> R.string.library_tab_genres
         BrowseDimension.ARTISTS -> R.string.library_tab_artists
         BrowseDimension.ALBUMS -> R.string.library_tab_albums
         BrowseDimension.PLAYLISTS -> R.string.library_tab_playlists
-    }
-
-private fun LibraryContent.emptyMessageRes(): Int =
-    when (this) {
-        is LibraryContent.Genres -> R.string.library_empty_genres
-        is LibraryContent.Artists -> R.string.library_empty_artists
-        is LibraryContent.Albums -> R.string.library_empty_albums
-        is LibraryContent.Playlists -> R.string.library_empty_playlists
-        is LibraryContent.Tracks -> R.string.library_empty_tracks
-        is LibraryContent.PlaylistTracks -> R.string.library_empty_playlist
     }

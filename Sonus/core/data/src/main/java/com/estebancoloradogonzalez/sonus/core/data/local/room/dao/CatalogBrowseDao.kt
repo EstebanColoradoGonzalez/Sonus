@@ -20,7 +20,8 @@ import kotlinx.coroutines.flow.Flow
  * Invariants enforced in SQL: `MISSING` tracks are always excluded (Invariant 2); counts consider
  * only visible tracks; the `id = 1` sentinel rows are sorted last (their blank name is localized in
  * presentation, Invariant 4); album listing keys on `Album.artistId` (`[F-7]`). Absent metadata is
- * never inferred — nullable columns are projected as-is.
+ * never inferred — nullable columns are projected as-is. Genres, artists, albums and the tracks of an album leave out
+ * the `UNKNOWN` ones, also from the counts and the artwork (US-041 RN-04); the other lists, only when asked to.
  */
 @Dao
 interface CatalogBrowseDao {
@@ -40,28 +41,12 @@ interface CatalogBrowseDao {
             "AND (:contentType IS NULL OR t.contentType = :contentType) " +
             "AND (:genreId IS NULL OR t.genreId = :genreId) " +
             "AND (:artistId IS NULL OR t.artistId = :artistId) " +
+            "AND (:isDefinedOnly = 0 OR t.contentType != 'UNKNOWN') " +
             "AND (:availability IS NULL OR t.availability = :availability) " +
             "AND (:textFilter IS NULL OR t.title LIKE '%' || :textFilter || '%' " +
             "OR ar.name LIKE '%' || :textFilter || '%' " +
             "OR al.name LIKE '%' || :textFilter || '%') " +
-            // US-012: absent field placed last (ASC) / first (TITLE_DESC), then the criterion column
-            // with its own direction; unmatched CASE branches yield NULL and act as a no-op. A stable
-            // title/id tail keeps ties deterministic.
-            "ORDER BY " +
-            "CASE :sort " +
-            "WHEN 'TITLE_ASC' THEN t.title IS NULL " +
-            "WHEN 'TITLE_DESC' THEN t.title IS NOT NULL " +
-            "WHEN 'ALBUM_ASC' THEN t.albumId = 1 " +
-            "WHEN 'ARTIST_ASC' THEN t.artistId = 1 " +
-            "WHEN 'TRACK_NUMBER_ASC' THEN t.trackNumber IS NULL " +
-            "ELSE 0 END, " +
-            "CASE WHEN :sort = 'TITLE_ASC' THEN t.title END COLLATE NOCASE ASC, " +
-            "CASE WHEN :sort = 'ALBUM_ASC' THEN al.name END COLLATE NOCASE ASC, " +
-            "CASE WHEN :sort = 'ARTIST_ASC' THEN ar.name END COLLATE NOCASE ASC, " +
-            "CASE WHEN :sort = 'TRACK_NUMBER_ASC' THEN t.trackNumber END ASC, " +
-            "CASE WHEN :sort = 'DATE_ADDED_DESC' THEN t.dateAddedMs END DESC, " +
-            "CASE WHEN :sort = 'TITLE_DESC' THEN t.title END COLLATE NOCASE DESC, " +
-            "t.title COLLATE NOCASE, t.id",
+            TRACK_ORDER,
     )
     @Suppress("LongParameterList")
     fun browseTracks(
@@ -71,6 +56,7 @@ interface CatalogBrowseDao {
         availability: TrackAvailability?,
         textFilter: String?,
         sort: TrackSort,
+        isDefinedOnly: Boolean,
     ): Flow<List<TrackView>>
 
     @Query(
@@ -85,7 +71,7 @@ interface CatalogBrowseDao {
             "JOIN artist ar ON ar.id = t.artistId " +
             "JOIN album al ON al.id = t.albumId " +
             "JOIN genre g ON g.id = t.genreId " +
-            "WHERE t.availability != 'MISSING' AND t.albumId = :albumId " +
+            "WHERE t.availability != 'MISSING' AND t.albumId = :albumId AND t.contentType != 'UNKNOWN' " +
             "AND (:availability IS NULL OR t.availability = :availability) " +
             "AND (:textFilter IS NULL OR t.title LIKE '%' || :textFilter || '%' " +
             "OR ar.name LIKE '%' || :textFilter || '%' " +
@@ -129,7 +115,7 @@ interface CatalogBrowseDao {
         "SELECT g.id AS id, g.name AS name, COUNT(t.id) AS trackCount " +
             "FROM genre g " +
             "JOIN track t ON t.genreId = g.id " +
-            "WHERE t.availability != 'MISSING' " +
+            "WHERE t.availability != 'MISSING' AND t.contentType != 'UNKNOWN' " +
             "AND (:contentType IS NULL OR t.contentType = :contentType) " +
             "GROUP BY g.id, g.name " +
             "ORDER BY g.id = 1, g.name COLLATE NOCASE",
@@ -140,7 +126,7 @@ interface CatalogBrowseDao {
         "SELECT ar.id AS id, ar.name AS name, COUNT(t.id) AS trackCount " +
             "FROM artist ar " +
             "JOIN track t ON t.artistId = ar.id " +
-            "WHERE t.availability != 'MISSING' " +
+            "WHERE t.availability != 'MISSING' AND t.contentType != 'UNKNOWN' " +
             "AND (:genreId IS NULL OR t.genreId = :genreId) " +
             "AND (:contentType IS NULL OR t.contentType = :contentType) " +
             "GROUP BY ar.id, ar.name " +
@@ -161,9 +147,9 @@ interface CatalogBrowseDao {
             "JOIN track t ON t.albumId = al.id " +
             "LEFT JOIN track art ON art.id = (" +
             "SELECT tk.id FROM track tk WHERE tk.albumId = al.id AND al.id != 1 " +
-            "AND tk.hasEmbeddedArtwork = 1 AND tk.availability != 'MISSING' " +
+            "AND tk.hasEmbeddedArtwork = 1 AND tk.availability != 'MISSING' AND tk.contentType != 'UNKNOWN' " +
             "ORDER BY tk.trackNumber IS NULL, tk.trackNumber ASC, tk.title COLLATE NOCASE, tk.id LIMIT 1) " +
-            "WHERE t.availability != 'MISSING' " +
+            "WHERE t.availability != 'MISSING' AND t.contentType != 'UNKNOWN' " +
             "AND (:artistId IS NULL OR al.artistId = :artistId) " +
             "AND (:contentType IS NULL OR t.contentType = :contentType) " +
             "GROUP BY al.id, al.name, al.artistId, ar.name " +

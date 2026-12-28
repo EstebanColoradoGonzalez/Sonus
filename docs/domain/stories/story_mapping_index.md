@@ -90,6 +90,10 @@ Las épicas siguen el orden cronológico de la relación del Oyente con su bibli
 ### [EPIC-08] Estabilización
 
 - **[US-040]** Mostrar la carátula de las pistas y los álbumes (biblioteca, playlists, cola, mini-reproductor y pantalla completa) -> `./US-040-mostrar-caratula/historia.md` | **Estado:** `Lista para Revisión`
+- **[US-041]** Reproducir desde las listas de la biblioteca, con las pestañas "Todo" y "Sin definir" -> `./US-041-listas-reproducibles/historia.md` | **Estado:** `Lista para Revisión`
+- **[US-042]** Elegir el número de pista viendo los que ya usa el álbum -> `./US-042-numero-pista-album/historia.md` | **Estado:** `Borrador (PO)`
+- **[US-043]** Cambiar la carátula de una pista o de un álbum -> `./US-043-cambiar-caratula/historia.md` | **Estado:** `Borrador (PO)`
+- **[US-044]** Mantener la biblioteca al día sin escanear a mano -> `./US-044-biblioteca-al-dia/historia.md` | **Estado:** `Borrador (PO)`
 
 ## 3. Restricciones Transversales (RNF Implícitos)
 
@@ -137,4 +141,4 @@ Las épicas siguen el orden cronológico de la relación del Oyente con su bibli
 
 - **Objetivo de la Liberación:** Habilitar la curación de la biblioteca —edición de metadatos, gestión completa de playlists y eliminación física de archivos— que activa los ciclos de refinamiento de metadatos, enriquecimiento de playlists y depuración de la colección.
 - **Historias Incluidas:**
-  - `[US-031]`, `[US-032]`, `[US-033]`, `[US-034]`, `[US-035]`, `[US-036]`, `[US-037]`, `[US-038]`
+  - `[US-031]`, `[US-032]`, `[US-033]`, `[US-034]`, `[US-035]`, `[US-036]`, `[US-037]`, `[US-038]`, `[US-041]`, `[US-042]`, `[US-043]`, `[US-044]`

@@ -30,7 +30,8 @@ import kotlin.random.Random
  * - A `PODCAST` start track resumes from its `PlaybackProgress` marker; otherwise from 0 ms
  *   (Escenario 6). The point of the `PODCAST` that is left is saved before reading it, since both may be the same one
  *   (US-024 RN-03/RN-04).
- * - Queue + pointer are persisted in a single transaction, replacing any prior queue (Escenario 7).
+ * - Queue + pointer are persisted in a single transaction, replacing any prior queue (Scenario 7) and turning
+ *   repetition off (US-041 RN-09).
  */
 class PlayContextUseCase
     @Inject

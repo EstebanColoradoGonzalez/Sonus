@@ -258,6 +258,7 @@ enum class ContentType {
     MUSIC     // Pieza corta, consumo aleatorio. Habilita shuffle como modo natural.
     PODCAST   // Pieza larga, consumo secuencial. Elegible para marcador de reanudación (PlaybackProgress).
     UNKNOWN   // Etiqueta de tipo ausente. NO se infiere (Invariante 4). El Oyente puede corregirla ([RF-04]).
+              // Hasta entonces la pista no está en la navegación por género, artista y álbum (US-041).
 }
 
 // Estado de disponibilidad de un Track frente a la realidad del sistema de archivos (Invariante 2).
@@ -267,7 +268,7 @@ enum class TrackAvailability {
     MISSING       // Detectado como inexistente en reproducción; pendiente de purga en el próximo escaneo ([RF-03]).
 }
 
-// Modo de reproducción de la cola ([RF-08]).
+// Modo de reproducción de la cola ([RF-08]). Construir una cola desde la biblioteca lo deja en OFF (US-041).
 enum class RepeatMode {
     OFF   // Al agotar la cola, la reproducción se detiene (cierre del Ciclo de Reproducción, SDD §1.3).
     ONE   // Repite indefinidamente la pista actual.
@@ -317,6 +318,7 @@ Es el ciclo de vida **crítico** del sistema: gobierna el **Equilibrio de Contin
 | **Estado Origen** | **Evento / Trigger (Acción)** | **Estado Destino (Resultado)** | **Condiciones / Validaciones Previas** |
 | --- | --- | --- | --- |
 | `IDLE` | Oyente pulsa "Reproducir" | `PREPARING` | La cola tiene ≥ 1 `QueueItem` con `Track.availability = AVAILABLE`. Si el track es `PODCAST`, `positionMs` se inicializa desde `PlaybackProgress` si existe. |
+| *(cualquiera)* | Oyente reproduce contenido desde la biblioteca | `PREPARING` | El contexto tiene ≥ 1 pista `AVAILABLE`; si no, nada cambia. Reemplaza la cola y persiste `repeatMode=OFF` en la misma transacción. `shuffleEnabled` no cambia, salvo con "Reproducir en aleatorio". |
 | `PREPARING` | Decodificador listo, hardware negociado | `PLAYING` | Inicio sub-segundo ([RNF-02]). Se adquiere el foco de audio. |
 | `PREPARING` | Error de decodificación / archivo ausente | `ERROR` | Marca el `Track` como `UNSUPPORTED` o `MISSING`, según la causa (§5.2). Sin acceso o ante la duda, no lo marca. |
 | `PLAYING` | Oyente pulsa "Pausa" | `PAUSED` | Persiste `resumeStatus=PAUSED`, `positionMs`, y `PlaybackProgress` si es PODCAST. |

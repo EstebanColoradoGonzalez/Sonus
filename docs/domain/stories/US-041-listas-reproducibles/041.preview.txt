@@ -1,0 +1,53 @@
+PROTOTIPO: propuesta pendiente de validación con diseño
+
+HU #041: Reproducir desde las listas, con "Todo" y "Sin definir"
+Plataforma: móvil
+
+[▒▒] carátula    [ B] inicial
+
+1. AL ABRIR SONUS: "Todo"
+
++------------------------------------------+
+|  Mi Biblioteca            Configuración  |
+|  Todo | Música | Podcasts | Sin definir… |
+|  ====                                    |
+|  [ Buscar por título, artista o álbum… ] |
+|  Ordenar: Título A→Z                     |
+|  [▒▒]  Ashes on The Fire              ⋮  |  <- tocar: suena y
+|        Samuel Kim · Shingeki No Kyojin   |     sigue la lista
+|  [▒▒]  Comfortably Numb               ⋮  |
+|        Pink Floyd · The Wall             |
+|  [ E]  Entrevista 12                  ⋮  |
+|        Radio Local · Sin álbum           |
++------------------------------------------+
+
+2. "Sin definir"                    3. "Sin definir", vacía
+
++------------------------------+    +------------------------------+
+| … Podcasts | Sin definir | … |    | … Podcasts | Sin definir | … |
+|              ===========     |    |              ===========     |
+| [ N] Nueva canción        ⋮  |    |                              |
+|      Sin artista · Sin álbum |    |         No tienes            |
+| [▒▒] Audio descargado     ⋮  |    |    pistas sin definir.       |
+|      Hans Zimmer · Dune      |    |                              |
++------------------------------+    +------------------------------+
+
+4. "Géneros", "Artistas" o "Álbumes" sin ninguna pista definida
+
++------------------------------------------+
+|  … Sin definir | Géneros | Artistas | …  |
+|                  =======                 |
+|    Aún no has definido ninguna pista.    |
+|    En «Sin definir», abre el menú «⋮»    |
+|    de una pista, elige «Editar           |
+|    información» y cambia su tipo.        |
++------------------------------------------+
+
+5. AL REPRODUCIR CONTENIDO NUEVO: repetición desactivada
+
++------------------------------------------+
+|  ‹  Reproduciendo                  Cola  |
+|            Comfortably Numb              |
+|       [⏮]      [ || ]      [⏭]          |
+|       [⤨]       [■]        [↻]           |  <- normal, sin punto
++------------------------------------------+

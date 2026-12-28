@@ -557,8 +557,8 @@ class TrackSkipCoordinator(
 
     /**
      * A new queue replaces the active one, starting at [startPositionMs] of the track at [startIndex].
-     * [savedRepeatMode] only applies to the first one: from then on the engine holds the mode, which may be more recent
-     * than the saved one.
+     * [savedRepeatMode] replaces the mode of the engine: it is off for a queue just built, and the one the Listener
+     * chose for a restored one (US-041 RN-09).
      */
     fun onSessionLoaded(
         startIndex: Int,
@@ -568,9 +568,7 @@ class TrackSkipCoordinator(
         navigation?.cancel()
         burst = null
         failures.onQueueLoaded()
-        if (engine.itemCount == 0) {
-            engine.repeatMode = savedRepeatMode
-        }
+        engine.repeatMode = savedRepeatMode
         progress.onLoaded(startIndex)
         protection.release()
         closure.reopen()

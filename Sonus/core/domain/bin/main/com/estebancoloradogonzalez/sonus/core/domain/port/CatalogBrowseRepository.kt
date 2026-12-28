@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.Flow
  * tables (blueprint §3, [F-1]) and implemented in `:core:data`. Every stream re-emits on any catalog
  * mutation (Bucle de Coherencia del Catálogo, SDD §4.1); an empty result is a valid empty list, never
  * an error (US-010 Escenario 10/11). All queries exclude `MISSING` tracks (Invariant 2).
+ * Genres, artists and albums, with their counts, only consider tracks whose type is defined (US-041 RN-04).
  */
 interface CatalogBrowseRepository {
     /** Tracks matching [query]; ordered by its `sort` criterion (US-012), except inside a single album

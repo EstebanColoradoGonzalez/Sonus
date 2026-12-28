@@ -20,14 +20,14 @@
 ### Dominio de Ejecución Acústica (Motor de Reproducción)
 
 - **[RF-07] [Decodificación y Emisión Continua]:** El sistema debe decodificar archivos de audio locales y emitir el flujo de audio a través de las APIs del sistema operativo, permitiendo controles de reproducción estándar (play, pause, siguiente, anterior, seek progresivo).
-- **[RF-08] [Gestión de Cola Multimodal]:** El sistema debe construir una secuencia de reproducción y permitir al Oyente alternar entre modos de ejecución: secuencial estricto, aleatorio (shuffle) y repetición (bucle).
+- **[RF-08] [Gestión de Cola Multimodal]:** El sistema debe construir una secuencia de reproducción y permitir al Oyente alternar entre modos de ejecución: secuencial estricto, aleatorio (shuffle) y repetición (bucle). Todo contenido que se reproduce desde la biblioteca empieza con la repetición desactivada.
 - **[RF-09] [Tolerancia a Fallos de Pista]:** El sistema debe interceptar errores de decodificación o ausencia de archivos durante la reproducción activa y saltar automáticamente a la siguiente pista válida de la cola sin interrumpir el flujo general de la sesión.
 - **[RF-10] [Gestión Activa del Foco de Audio]:** El sistema debe pausar automáticamente la reproducción o atenuar el volumen (ducking) al recibir señales del sistema operativo sobre la pérdida del foco de audio (llamadas, otras apps) y reanudar según las políticas de prioridad del SO.
 - **[RF-11] [Corte de Seguridad Periférica]:** El sistema debe pausar instantáneamente la reproducción activa al interceptar el evento de desconexión del hardware de salida activo (audífonos cableados o dispositivos Bluetooth), sin reanudar por sí mismo: requiere una orden de reproducir, del Oyente o de un dispositivo que la envíe al conectarse.
 
 ### Dominio de Interfaz y Estado (Interacción)
 
-- **[RF-12] [Navegación Taxonómica Multicapa]:** El sistema debe proveer una interfaz visual que permita filtrar y explorar el Catálogo intersectando las dimensiones extraídas (Género, Artista, Álbum, Tipo de contenido) y las Agrupaciones Personalizadas.
+- **[RF-12] [Navegación Taxonómica Multicapa]:** El sistema debe proveer una interfaz visual que permita filtrar y explorar el Catálogo intersectando las dimensiones extraídas (Género, Artista, Álbum, Tipo de contenido) y las Agrupaciones Personalizadas. Las pistas cuyo tipo no ha definido el Oyente tienen su propia vista y no aparecen en Género, Artista ni Álbum.
 - **[RF-13] [Control Persistente de Segundo Plano]:** El sistema debe registrar un servicio persistente ante el SO y exponer una interfaz de control simplificada (notificación persistente/pantalla de bloqueo) que refleje el estado en tiempo real (metadatos de la pista actual, progreso y controles básicos, incluidos aleatorio y repetición) mientras la aplicación no esté en primer plano.
 - **[RF-14] [Persistencia del Estado de Sesión]:** El sistema debe serializar y guardar localmente el estado exacto de la sesión activa (pista actual, posición temporal y cola pendiente) para permitir su restauración inmediata tras reinicios o cierres forzados por el SO. Mientras suena, la posición se guarda cada 10 segundos.
 

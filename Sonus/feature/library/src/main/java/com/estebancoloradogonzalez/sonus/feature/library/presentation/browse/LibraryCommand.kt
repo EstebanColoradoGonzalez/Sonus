@@ -33,8 +33,8 @@ sealed interface LibraryCommand {
     data class SetSort(val sort: TrackSort) : LibraryCommand
 
     /**
-     * Plays a track tapped inside an album or a playlist: builds the queue from the whole [source] and starts
-     * from the tapped track (US-013 `TRG-PLAY-01`, Scenario 1; US-034 Scenario 10).
+     * Plays a track tapped inside an album, a playlist or a tab of tracks: builds the queue from the whole [source]
+     * and starts from the tapped track (US-013 `TRG-PLAY-01`, Scenario 1; US-034 Scenario 10; US-041 Scenario 5).
      */
     data class PlayTrack(val trackId: Long, val source: PlaybackSource) : LibraryCommand
 

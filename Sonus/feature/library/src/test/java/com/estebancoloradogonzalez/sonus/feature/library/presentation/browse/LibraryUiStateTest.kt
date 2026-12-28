@@ -9,7 +9,7 @@ class LibraryUiStateTest {
         LibraryUiState(
             backStack =
                 listOf(LibraryNode.Root(BrowseDimension.ALBUMS), LibraryNode.AlbumTracks(albumId = 30, "Opera")),
-            content = LibraryContent.Tracks(emptyList()),
+            content = LibraryContent.Tracks(emptyList(), source = null),
             isLoading = false,
         )
     private val playlists =
@@ -63,15 +63,29 @@ class LibraryUiStateTest {
     }
 
     @Test
-    fun `does not offer to shuffle when it is not an album`() {
-        // Arrange
-        val state = album.copy(backStack = listOf(LibraryNode.Root(BrowseDimension.MUSIC)))
+    fun `does not offer to shuffle when it is a tab`() {
+        // Arrange (US-041, out of scope)
+        val states = BrowseDimension.entries.map { album.copy(backStack = listOf(LibraryNode.Root(it))) }
 
         // Act
-        val source = state.shuffleSource
+        val sources = states.mapNotNull { it.shuffleSource }
 
         // Assert
-        assertThat(source).isNull()
+        assertThat(sources).isEmpty()
+    }
+
+    @Test
+    fun `lists the tabs in their order when the library is shown`() {
+        // Arrange (US-041 QA-01)
+        val dimensions = BrowseDimension.entries
+
+        // Act
+        val tabs = dimensions.map { it.name }
+
+        // Assert
+        assertThat(tabs)
+            .containsExactly("ALL", "MUSIC", "PODCASTS", "UNDEFINED", "GENRES", "ARTISTS", "ALBUMS", "PLAYLISTS")
+            .inOrder()
     }
 
     @Test
@@ -90,7 +104,7 @@ class LibraryUiStateTest {
     @Test
     fun `does not wait for the playlists when searching in their tab`() {
         // Arrange
-        val state = playlists.copy(textFilter = "zzz", content = LibraryContent.Tracks(emptyList()))
+        val state = playlists.copy(textFilter = "zzz", content = LibraryContent.Tracks(emptyList(), source = null))
 
         // Act
         val isPending = state.isContentPending

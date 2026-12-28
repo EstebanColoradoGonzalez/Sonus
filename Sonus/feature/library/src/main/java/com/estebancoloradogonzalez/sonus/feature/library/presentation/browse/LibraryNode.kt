@@ -1,7 +1,9 @@
 package com.estebancoloradogonzalez.sonus.feature.library.presentation.browse
 
+import com.estebancoloradogonzalez.sonus.core.domain.model.ContentType
 import com.estebancoloradogonzalez.sonus.core.domain.model.PlaybackSource
 import com.estebancoloradogonzalez.sonus.core.domain.model.PlaylistId
+import com.estebancoloradogonzalez.sonus.core.domain.model.TrackSort
 
 /**
  * A single level of the taxonomic navigation stack. [Root] is the selected dimension tab; the drill
@@ -21,7 +23,10 @@ sealed interface LibraryNode {
     data class PlaylistTracks(val playlistId: PlaylistId, val playlistName: String) : LibraryNode
 }
 
-/** What is played from this level, whole and in its order, or `null` when nothing can be played from it. */
+/**
+ * Album or playlist of this level, which can be played whole, also shuffled, or `null` outside them. The tabs of tracks
+ * are only played by tapping one: see [trackSource].
+ */
 internal val LibraryNode.playbackSource: PlaybackSource?
     get() =
         when (this) {
@@ -32,3 +37,23 @@ internal val LibraryNode.playbackSource: PlaybackSource?
             is LibraryNode.AlbumTracks -> PlaybackSource.Album(albumId)
             is LibraryNode.PlaylistTracks -> PlaybackSource.PlaylistRef(playlistId)
         }
+
+/**
+ * What is played when a track of the list of this level is tapped, whole and in the order of [sort] if it follows it,
+ * or `null` when nothing is. A search does not change it (US-041 Scenario 7).
+ */
+internal fun LibraryNode.trackSource(sort: TrackSort): PlaybackSource? =
+    if (this is LibraryNode.Root) dimension.trackSource(sort) else playbackSource
+
+private fun BrowseDimension.trackSource(sort: TrackSort): PlaybackSource? =
+    when (this) {
+        BrowseDimension.ALL -> PlaybackSource.Library(contentType = null, sort)
+        BrowseDimension.MUSIC -> PlaybackSource.Library(ContentType.MUSIC, sort)
+        BrowseDimension.PODCASTS -> PlaybackSource.Library(ContentType.PODCAST, sort)
+        BrowseDimension.UNDEFINED -> PlaybackSource.Library(ContentType.UNKNOWN, sort)
+        BrowseDimension.GENRES,
+        BrowseDimension.ARTISTS,
+        BrowseDimension.ALBUMS,
+        BrowseDimension.PLAYLISTS,
+        -> null
+    }

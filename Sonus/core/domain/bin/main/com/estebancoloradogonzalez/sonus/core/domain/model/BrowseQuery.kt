@@ -11,6 +11,9 @@ package com.estebancoloradogonzalez.sonus.core.domain.model
  * applies to the flat track list and defaults to [TrackSort.TITLE_ASC]. Inside a single album the Room
  * layer keeps its own track-number ordering (US-010 Scenario 6) and ignores [sort]. Inside a playlist it keeps the one
  * of the playlist, and ignores [sort] and the taxonomic filters (US-034 RN-07).
+ *
+ * [isDefinedOnly] leaves out the tracks whose type is [ContentType.UNKNOWN] (US-041 RN-02). Inside an album they are
+ * always left out, and inside a playlist they never are (US-041 RN-05).
  */
 data class BrowseQuery(
     val contentType: ContentType? = null,
@@ -21,4 +24,5 @@ data class BrowseQuery(
     val availability: TrackAvailability? = null,
     val textFilter: String? = null,
     val sort: TrackSort = TrackSort.TITLE_ASC,
+    val isDefinedOnly: Boolean = false,
 )

@@ -20,14 +20,16 @@ import com.estebancoloradogonzalez.sonus.core.domain.model.TrackView
  * [isSearchActive] the [content] is always a track list filtered across title/artist/album.
  * [activeSort] is the sort criterion of the flat track list (US-012), transient and never persisted
  * (CT-02); the album view keeps its own track-number ordering and ignores it, and so does a playlist with its own.
+ * [contentNode] is the level the [content] belongs to, which lags behind the current one until it is loaded.
  */
 data class LibraryUiState(
-    val backStack: List<LibraryNode> = listOf(LibraryNode.Root(BrowseDimension.GENRES)),
-    val content: LibraryContent = LibraryContent.Genres(emptyList()),
+    val backStack: List<LibraryNode> = listOf(LibraryNode.Root(BrowseDimension.INITIAL)),
+    val content: LibraryContent = LibraryContent.Tracks(emptyList(), source = null),
     val isCatalogEmpty: Boolean = false,
     val isLoading: Boolean = true,
     val textFilter: String = "",
     val activeSort: TrackSort = TrackSort.TITLE_ASC,
+    val contentNode: LibraryNode = backStack.last(),
 ) {
     val currentNode: LibraryNode get() = backStack.last()
 
@@ -78,6 +80,7 @@ data class LibraryUiState(
  * Escenario 3/6). With an active filter the query intersects the node's taxonomic dimension with the
  * text (Escenario 4). The [sort] is carried on every flat track query; inside an album the data layer
  * keeps its own track-number ordering and ignores it (US-010 Scenario 6), as inside a playlist (US-034 RN-07).
+ * Searching from the genres, artists or albums, at any level, leaves out the tracks without a type (US-041 RN-02).
  */
 internal fun LibraryNode.toBrowseQuery(
     textFilter: String?,
@@ -87,18 +90,25 @@ internal fun LibraryNode.toBrowseQuery(
     return when (this) {
         is LibraryNode.Root ->
             when (dimension) {
-                BrowseDimension.MUSIC -> BrowseQuery(contentType = ContentType.MUSIC, textFilter = filter, sort = sort)
-                BrowseDimension.PODCASTS ->
-                    BrowseQuery(contentType = ContentType.PODCAST, textFilter = filter, sort = sort)
-                BrowseDimension.GENRES,
-                BrowseDimension.ARTISTS,
-                BrowseDimension.ALBUMS,
+                BrowseDimension.ALL,
                 BrowseDimension.PLAYLISTS,
                 ->
                     BrowseQuery(textFilter = filter, sort = sort)
+                BrowseDimension.MUSIC -> BrowseQuery(contentType = ContentType.MUSIC, textFilter = filter, sort = sort)
+                BrowseDimension.PODCASTS ->
+                    BrowseQuery(contentType = ContentType.PODCAST, textFilter = filter, sort = sort)
+                BrowseDimension.UNDEFINED ->
+                    BrowseQuery(contentType = ContentType.UNKNOWN, textFilter = filter, sort = sort)
+                BrowseDimension.GENRES,
+                BrowseDimension.ARTISTS,
+                BrowseDimension.ALBUMS,
+                ->
+                    BrowseQuery(textFilter = filter, sort = sort, isDefinedOnly = true)
             }
-        is LibraryNode.GenreArtists -> BrowseQuery(genreId = genreId, textFilter = filter, sort = sort)
-        is LibraryNode.ArtistAlbums -> BrowseQuery(artistId = artistId, textFilter = filter, sort = sort)
+        is LibraryNode.GenreArtists ->
+            BrowseQuery(genreId = genreId, textFilter = filter, sort = sort, isDefinedOnly = true)
+        is LibraryNode.ArtistAlbums ->
+            BrowseQuery(artistId = artistId, textFilter = filter, sort = sort, isDefinedOnly = true)
         is LibraryNode.AlbumTracks -> BrowseQuery(albumId = albumId, textFilter = filter, sort = sort)
         is LibraryNode.PlaylistTracks -> BrowseQuery(playlistId = playlistId, textFilter = filter, sort = sort)
     }
@@ -142,10 +152,16 @@ sealed interface LibraryContent {
     sealed interface TrackList : LibraryContent {
         val items: List<TrackView>
 
+        /** What is played when one of [items] is tapped, or `null` when they do not answer. */
+        val source: PlaybackSource?
+
         override val isEmpty: Boolean get() = items.isEmpty()
     }
 
-    data class Tracks(override val items: List<TrackView>) : TrackList {
+    data class Tracks(
+        override val items: List<TrackView>,
+        override val source: PlaybackSource?,
+    ) : TrackList {
         override val canBeShuffled: Boolean get() = true
     }
 
@@ -159,6 +175,8 @@ sealed interface LibraryContent {
         val isPlaylistEmpty: Boolean,
         val isSearchResult: Boolean = false,
     ) : TrackList {
+        override val source: PlaybackSource get() = PlaybackSource.PlaylistRef(playlistId)
+
         override val canBeShuffled: Boolean get() = !isPlaylistEmpty
     }
 }

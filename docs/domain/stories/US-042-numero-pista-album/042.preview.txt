@@ -1,0 +1,41 @@
+PROTOTIPO: propuesta pendiente de validación con diseño
+
+HU #042: Elegir el número de pista viendo los que ya usa el álbum
+Plataforma: móvil
+
+1. NÚMERO LIBRE                       2. NÚMERO REPETIDO
+
++--------------------------------+    +--------------------------------+
+| ‹  Editar información  Guardar |    | ‹  Editar información  Guardar |
+| Artista                        |    | Artista                        |
+| [ Pink Floyd                 ] |    | [ Pink Floyd                 ] |
+| Álbum                          |    | Álbum                          |
+| [ The Wall                   ] |    | [ The Wall                   ] |
+| Número de pista   Año          |    | Número de pista   Año          |
+| [            ]    [ 1979     ] |    | [ 2          ]    [ 1979     ] |
+| Su lugar en el                 |    | Ya lo usa                      |
+| álbum                          |    | «Hey You»                      |
+|                                |    |                                |
+| Otras pistas de «The Wall»     |    | Otras pistas de «The Wall»     |
+|   1 · In the Flesh?            |    |   1 · In the Flesh?            |
+|   2 · Hey You                  |    |   2 · Hey You                  |
+|   4 · Vera                     |    |   4 · Vera                     |
+|   Sin número · Mother          |    |   Sin número · Mother          |
+| [ Usar el 3 ]                  |    | [ Usar el 3 ]                  |
+|                                |    |                                |
+| Tipo                           |    | Tipo                           |
++--------------------------------+    +--------------------------------+
+
+3. ÁLBUM NUEVO                        4. MÁS DE CINCO PISTAS
+
++--------------------------------+    +--------------------------------+
+| Álbum                          |    | Otras pistas de «Dune»         |
+| [ Mis favoritas              ] |    |   1 · Beginnings               |
+| Número de pista   Año          |    |   2 · Eclipse                  |
+| [            ]    [          ] |    |   3 · The Sietch               |
+| Su lugar en el                 |    |   4 · Water of Life            |
+| álbum                          |    |   5 · A Time of Quiet          |
+| Será la primera pista de       |    | Ver las 12 pistas              |
+| este álbum.                    |    | [ Usar el 13 ]                 |
+| [ Usar el 1 ]                  |    |                                |
++--------------------------------+    +--------------------------------+

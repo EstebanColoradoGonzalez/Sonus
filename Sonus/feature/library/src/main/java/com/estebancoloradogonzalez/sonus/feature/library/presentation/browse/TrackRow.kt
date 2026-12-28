@@ -11,21 +11,23 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.estebancoloradogonzalez.sonus.core.domain.model.EnqueueMode
+import com.estebancoloradogonzalez.sonus.core.domain.model.PlaybackSource
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackAvailability
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackView
 import com.estebancoloradogonzalez.sonus.core.domain.model.artwork
 import com.estebancoloradogonzalez.sonus.feature.library.R
 
 /**
- * A track in the list of [node]. It is played from there when that is an album or a playlist (US-013 Scenario 1, US-034
- * Scenario 10), unless it is marked as not playable. While it [isBlocked], its controls do not answer, but look the
- * same. [dragHandle] moves it within the list (US-036).
+ * A track in the list of [node]. Tapping it plays the whole [source] from it (US-013 Scenario 1, US-034 Scenario 10,
+ * US-041 Scenario 5), unless there is none or the track is marked as not playable. While it [isBlocked],
+ * its controls do not answer, but look the same. [dragHandle] moves it within the list (US-036).
  */
 @Composable
 @Suppress("LongParameterList") // The track, what can be done with it, and its place in a list that is reordered.
 internal fun TrackRow(
     track: TrackView,
     node: LibraryNode,
+    source: PlaybackSource?,
     onCommand: (LibraryCommand) -> Unit,
     actions: TrackActions,
     modifier: Modifier = Modifier,
@@ -33,7 +35,6 @@ internal fun TrackRow(
     dragHandle: (@Composable () -> Unit)? = null,
 ) {
     val title = track.title.orLabel(R.string.library_no_title)
-    val source = node.playbackSource
     val options = track.options(node, onCommand, actions)
     ListItem(
         modifier =

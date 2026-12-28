@@ -20,5 +20,6 @@ class QueueSourceResolverImpl
             when (source) {
                 is PlaybackSource.Album -> queueSourceDao.albumTracks(source.albumId)
                 is PlaybackSource.PlaylistRef -> queueSourceDao.playlistTracks(source.playlistId)
+                is PlaybackSource.Library -> queueSourceDao.libraryTracks(source.contentType, source.sort)
             }
     }

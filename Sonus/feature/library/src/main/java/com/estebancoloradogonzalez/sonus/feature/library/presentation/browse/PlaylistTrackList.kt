@@ -49,6 +49,7 @@ internal fun PlaylistTrackList(
                     TrackRow(
                         track = track,
                         node = node,
+                        source = content.source,
                         onCommand = onCommand,
                         actions = trackActions,
                         modifier = Modifier.moveActions(track.id, place, tracks.lastIndex, reorder.actions::onMove),
@@ -56,7 +57,7 @@ internal fun PlaylistTrackList(
                         dragHandle = { DragHandle(track.id, isBlocked, dragState, reorder.actions) },
                     )
                 } else {
-                    TrackRow(track, node, onCommand, trackActions, isBlocked = isBlocked)
+                    TrackRow(track, node, content.source, onCommand, trackActions, isBlocked = isBlocked)
                 }
                 HorizontalDivider()
             }

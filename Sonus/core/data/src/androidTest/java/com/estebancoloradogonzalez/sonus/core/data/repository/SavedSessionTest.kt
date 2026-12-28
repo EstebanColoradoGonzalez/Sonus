@@ -17,6 +17,7 @@ import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.Track
 import com.estebancoloradogonzalez.sonus.core.data.local.room.migration.PLAYBACK_STATE_SINGLETON_SEED
 import com.estebancoloradogonzalez.sonus.core.domain.model.ContentType
 import com.estebancoloradogonzalez.sonus.core.domain.model.QueueEntry
+import com.estebancoloradogonzalez.sonus.core.domain.model.RepeatMode
 import com.estebancoloradogonzalez.sonus.core.domain.model.ResumeStatus
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackAvailability
 import com.google.common.truth.Truth.assertThat
@@ -117,6 +118,46 @@ class SavedSessionTest {
         val session = repository.savedSession()
         return session?.tracks?.firstOrNull { it.queueItemId == session.currentQueueItemId }?.trackId
     }
+
+    @Test
+    fun aQueueLongerThanAStatement_keepsBothOrders() =
+        runTest {
+            // Arrange (US-041 RN-12)
+            val trackIds = List(LONG_QUEUE) { it % 4 + 1L }
+            val entries = trackIds.mapIndexed { index, trackId -> QueueEntry(trackId, index, index) }
+
+            // Act
+            repository.replaceActiveQueue(entries, startPlaybackPosition = LONG_QUEUE - 2, startPositionMs = 0)
+            val saved = repository.savedSession()!!
+            val ids = saved.tracks.map { it.queueItemId }
+            repository.persistShuffle(isEnabled = true, ids.reversed())
+
+            // Assert
+            assertThat(saved.tracks.map { it.trackId }).isEqualTo(trackIds)
+            assertThat(saved.currentQueueItemId).isEqualTo(ids[LONG_QUEUE - 2])
+            assertThat(database.queueDao().getAllByPlaybackOrder().map { it.id }).isEqualTo(ids.reversed())
+            assertThat(repository.savedSession()!!.tracks.map { it.queueItemId }).isEqualTo(ids)
+        }
+
+    @Test
+    fun aNewQueueIsSavedWithoutRepetition_andShuffleStaysAsItWas() =
+        runTest {
+            // Arrange (US-041 RN-10, RN-11)
+            play()
+            repository.persistRepeatMode(RepeatMode.ALL)
+            val ids = repository.savedSession()!!.tracks.map { it.queueItemId }
+            repository.persistShuffle(isEnabled = true, ids)
+
+            // Act
+            val before = repository.savedSession()!!
+            play()
+            val after = repository.savedSession()!!
+
+            // Assert
+            assertThat(before.repeatMode).isEqualTo(RepeatMode.ALL)
+            assertThat(after.repeatMode).isEqualTo(RepeatMode.OFF)
+            assertThat(after.shuffleEnabled).isTrue()
+        }
 
     @Test
     fun readsWhatWasSaved() =
@@ -228,6 +269,9 @@ class SavedSessionTest {
 
     private companion object {
         const val POINT_MS = 120_000L
+
+        /** It takes three statements to save it. */
+        const val LONG_QUEUE = 700
 
         fun uriOf(trackId: Long): String = "content://doc/$trackId"
     }

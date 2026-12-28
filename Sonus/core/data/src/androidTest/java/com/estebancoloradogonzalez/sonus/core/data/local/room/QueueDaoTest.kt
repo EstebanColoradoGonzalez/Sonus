@@ -81,7 +81,7 @@ class QueueDaoTest {
             val ids = dao.getAllByPlaybackOrder().map { it.id }
 
             // Act
-            dao.reorderPlayback(ids.reversed())
+            database.openHelper.writableDatabase.reorderPlayback(ids.reversed())
 
             // Assert
             val ordered = dao.getAllByPlaybackOrder()
@@ -98,7 +98,7 @@ class QueueDaoTest {
             val id = dao.getAllByPlaybackOrder().single().id
 
             // Act
-            dao.reorderPlayback(listOf(id + 1, id))
+            database.openHelper.writableDatabase.reorderPlayback(listOf(id + 1, id))
 
             // Assert
             assertThat(dao.getAllByPlaybackOrder().map { it.id }).containsExactly(id)
@@ -265,7 +265,7 @@ class QueueDaoTest {
     /** Three items that play third, first, second. Returns their ids in the original order. */
     private suspend fun insertShuffledQueue(): List<Long> {
         val ids = dao.insertAll(List(3) { QueueItemBuilder().withPosition(it).build() })
-        dao.reorderPlayback(listOf(ids[2], ids[0], ids[1]))
+        database.openHelper.writableDatabase.reorderPlayback(listOf(ids[2], ids[0], ids[1]))
         return ids
     }
 

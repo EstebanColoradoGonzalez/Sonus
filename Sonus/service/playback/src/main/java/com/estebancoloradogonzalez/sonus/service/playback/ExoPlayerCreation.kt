@@ -8,7 +8,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import java.io.IOException
@@ -40,7 +40,8 @@ internal fun createExoPlayer(
     // handleAudioFocus = true: ExoPlayer negotiates audio focus itself, and lowers the volume ([RF-10]).
     return ExoPlayer.Builder(context)
         .setMediaSourceFactory(
-            DefaultMediaSourceFactory(dataSourceFactory).setLoadErrorHandlingPolicy(withoutRetries()),
+            // Not the default one, which works out a streaming format from every address of the queue (US-041 RN-12).
+            ProgressiveMediaSource.Factory(dataSourceFactory).setLoadErrorHandlingPolicy(withoutRetries()),
         )
         .setAudioAttributes(audioAttributes, true)
         .setHandleAudioBecomingNoisy(true)

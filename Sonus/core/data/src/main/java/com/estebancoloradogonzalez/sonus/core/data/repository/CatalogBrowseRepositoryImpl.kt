@@ -38,6 +38,7 @@ class CatalogBrowseRepositoryImpl
                     availability = query.availability,
                     textFilter = query.textFilter,
                     sort = query.sort,
+                    isDefinedOnly = query.isDefinedOnly,
                 )
             }
         }

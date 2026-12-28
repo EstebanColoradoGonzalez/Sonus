@@ -381,7 +381,7 @@ data class DeleteFile(
 #### `TRG-PLAY-01`: Reproducir Contexto (Construir Cola)
 
 - **Tipo de Trigger (Entrada):** Comando C1 `PlayerCommand.PlayContext`.
-- **Descripción:** Construye la **Cola de Reproducción** a partir de un contexto de origen (álbum, artista, género, playlist, o selección ad-hoc) e inicia la reproducción desde una pista dada. Persiste `QueueItem` (doble orden `originalPosition`/`playbackPosition`, [F-3]) y actualiza `PlaybackState`. Transición `IDLE/STOPPED → PREPARING → PLAYING` (§5.1).
+- **Descripción:** Construye la **Cola de Reproducción** a partir de un contexto de origen (álbum, artista, género, playlist, pestaña de pistas de la biblioteca, o selección ad-hoc) e inicia la reproducción desde una pista dada. Persiste `QueueItem` (doble orden `originalPosition`/`playbackPosition`, [F-3]) y actualiza `PlaybackState`. Transición `IDLE/STOPPED → PREPARING → PLAYING` (§5.1).
 
 **Payload / Parámetros (Input):**
 
@@ -392,10 +392,11 @@ data class PlayContext(
     val startShuffled: Boolean = false   // true => activa el aleatorio; false => rige el modo ya activo.
 )
 sealed interface PlaybackSource {
-    data class Album(val albumId: Long) : PlaybackSource
+    data class Album(val albumId: Long) : PlaybackSource             // Sin las pistas UNKNOWN (US-041).
     data class Artist(val artistId: Long) : PlaybackSource
     data class Genre(val genreId: Long) : PlaybackSource
     data class PlaylistRef(val playlistId: PlaylistId) : PlaybackSource
+    data class Library(val contentType: ContentType?, val sort: TrackSort) : PlaybackSource  // Pestaña de pistas; NULL = "Todo".
     data class AdHoc(val trackIds: List<TrackId>) : PlaybackSource   // Selección explícita del Oyente.
 }
 ```
@@ -404,6 +405,8 @@ sealed interface PlaybackSource {
 
 - **Estado / Efecto:** cola persistida + `PlaybackState.currentQueueItemId` apuntando a la pista inicial; emisión de audio (C6) en tiempo sub-segundo ([RNF-02]).
 - **Sesión guardada:** desde que se construye la cola queda como `PAUSED`, y así se mantiene mientras suena: es lo que se restaura si el SO cierra la aplicación (`TRG-ENV-05`).
+- **Pestañas de pistas (`Library`):** la cola contiene toda la pestaña, en el mismo orden que la lista, aunque se toque un resultado de búsqueda. Queda fija: cambiar después el orden, el tipo de una pista o la búsqueda no la modifica.
+- **Repetición:** queda en `OFF`, guardada en la misma transacción que la cola (US-041). Si el contexto no tiene pistas reproducibles, no cambia.
 - **Aleatorio activo o pedido:** la pista inicial queda primera y todas las demás después, al azar. Con `startShuffled = true` y sin `startTrackId`, la inicial es una pista `AVAILABLE` al azar. El motor baraja al cargar la cola, porque tiene el modo más reciente.
 - **Punto de escucha (`PODCAST`):** antes de reemplazar la cola se guarda el de la pista que se abandona, con las reglas de `Next` (`TRG-PLAY-03`); con pulsaciones pendientes, el de la pista de partida. Solo después se lee el de la primera pista, que puede ser la misma. Si el contexto no tiene pistas reproducibles, no se guarda ni cambia nada.
 - **Ninguna pista llega a sonar:** si todas figuran como `AVAILABLE` pero sus archivos fallan, la cola queda terminada (`QUEUE_ENDED`), sin notificación y con el servicio fuera del primer plano. La orden no promete al sistema un primer plano que quizá no llegue.
@@ -513,7 +516,7 @@ data class SeekTo(
 - **Descripción:** Establece `RepeatMode` (OFF|ONE|ALL) y lo persiste en `PlaybackState` ([RF-08]).
 - **Avance (C1 y botón de C3):** `OFF → ALL → ONE → OFF`. Lo resuelve el motor sobre el modo vigente, para no perder pulsaciones rápidas.
 - **No interrumpe:** no reproduce, pausa ni mueve la posición. Se aplica desde el siguiente fin de pista, fallo u orden.
-- **Se conserva** al cambiar de contenido, al detener y al cerrar la aplicación.
+- **Se conserva** al cambiar de pista, al modificar la cola, al detener y al cerrar la aplicación. **Se desactiva** al reproducir contenido desde la biblioteca (`TRG-PLAY-01`).
 - ***No-op* seguro:** sin sesión, o si el modo pedido ya es el activo.
 
 **Payload / Parámetros (Input):** al avanzar, ninguno. Al fijar: `mode: RepeatMode` (OFF | ONE | ALL, §4 modelo de dominio).
@@ -817,7 +820,8 @@ data class BrowseQuery(
     val playlistId: PlaylistId? = null,      // Restringe a los tracks de una agrupación, en su orden: `sort` y las dimensiones no se aplican.
     val availability: TrackAvailability? = null, // p. ej. ocultar UNSUPPORTED. NULL = todos.
     val sort: TrackSort = TrackSort.TITLE_ASC,   // Orden de presentación (dato NO comportamental).
-    val textFilter: String? = null          // Filtro textual local sobre título/artista/álbum. NULL = sin filtro.
+    val textFilter: String? = null,         // Filtro textual local sobre título/artista/álbum. NULL = sin filtro.
+    val isDefinedOnly: Boolean = false      // true = sin las pistas UNKNOWN.
 )
 enum class TrackSort { TITLE_ASC, TITLE_DESC, ALBUM_ASC, ARTIST_ASC, DATE_ADDED_DESC, TRACK_NUMBER_ASC }
 ```
@@ -826,6 +830,7 @@ enum class TrackSort { TITLE_ASC, TITLE_DESC, ALBUM_ASC, ARTIST_ASC, DATE_ADDED_
 
 - **Código de Éxito / Estado:** flujo `Flow<List<TrackView>>` (Canal C2), donde `TrackView` es el modelo de dominio proyectado para presentación (los centinelas id=1 y `title=NULL` se resuelven a la etiqueta localizada en la capa de presentación, §1). La ausencia de coincidencias devuelve **lista vacía**, no un error.
 - **Orden propio:** dentro de un álbum rige el número de pista y dentro de una playlist, el orden del Oyente. `sort` no los cambia (US-010, US-034).
+- **Pistas sin definir (`UNKNOWN`):** géneros, artistas y álbumes no las muestran ni las cuentan, en ningún nivel, y buscar desde ellos tampoco las encuentra. La carátula del álbum no sale de ellas. Sí están en "Todo", en "Sin definir" y en las playlists (US-041).
 
 #### `TRG-NAV-02`: Observar las Playlists
 

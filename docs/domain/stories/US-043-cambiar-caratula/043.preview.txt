@@ -1,0 +1,45 @@
+PROTOTIPO: propuesta pendiente de validación con diseño
+
+HU #043: Cambiar la carátula de una pista o de un álbum
+Plataforma: móvil
+
+[▒▒] carátula    [◉S] imagen de Sonus (sin carátula)
+
+1. "EDITAR INFORMACIÓN"               2. SIN CARÁTULA
+
++--------------------------------+    +--------------------------------+
+| ‹  Editar información  Guardar |    | ‹  Editar información  Guardar |
+|  +--------+                    |    |  +--------+                    |
+|  |▒▒▒▒▒▒▒▒| Cambiar carátula   |    |  |  ◉ S   | Cambiar carátula   |
+|  |▒▒▒▒▒▒▒▒| Quitar carátula    |    |  |        |                    |
+|  +--------+                    |    |  +--------+                    |
+| Título                         |    | Título                         |
+| [ Comfortably Numb           ] |    | [ Nueva canción              ] |
++--------------------------------+    +--------------------------------+
+
+3. ÁLBUM                              4. CONFIRMACIÓN
+
++--------------------------------+    +--------------------------------+
+| ‹ Volver   The Wall            |    | ¿Cambiar la carátula de        |
+| Reproducir en aleatorio        |    | 11 pistas?                     |
+| Carátula del álbum             |    |          +--------+            |
+|   +------------------+         |    |          |▒▒▒▒▒▒▒▒|            |
+|   | Elegir imagen    |         |    |          +--------+            |
+|   | Quitar carátula  |         |    | Se modificarán sus archivos.   |
+|   +------------------+         |    | No se puede deshacer.          |
+| [▒▒] In the Flesh?          ⋮  |    | «Hey You» está en el           |
+| [▒▒] Hey You                ⋮  |    | reproductor y no cambiará.     |
+| [◉S] Vera                   ⋮  |    |         Cancelar    Cambiar    |
++--------------------------------+    +--------------------------------+
+
+5. AVANCE                             6. RESULTADO PARCIAL
+
++--------------------------------+    +--------------------------------+
+|                                |    | Se cambiaron 10 de 11 pistas   |
+|  Guardando 4 de 11…            |    |                                |
+|  =========-------------------  |    | Hey You                        |
+|                                |    |   Está en el reproductor       |
+|                     Detener    |    | Vera                           |
+|                                |    |   Sin espacio suficiente       |
+|                                |    |                   Entendido    |
++--------------------------------+    +--------------------------------+

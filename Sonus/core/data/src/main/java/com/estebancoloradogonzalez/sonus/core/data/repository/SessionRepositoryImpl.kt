@@ -9,7 +9,8 @@ import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.PlaybackStateD
 import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.QueueDao
 import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.PlaybackProgress
 import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.PlaybackState
-import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.QueueItem
+import com.estebancoloradogonzalez.sonus.core.data.local.room.insertQueue
+import com.estebancoloradogonzalez.sonus.core.data.local.room.reorderPlayback
 import com.estebancoloradogonzalez.sonus.core.domain.model.QueueEntry
 import com.estebancoloradogonzalez.sonus.core.domain.model.QueueInsertion
 import com.estebancoloradogonzalez.sonus.core.domain.model.QueueTrackView
@@ -27,7 +28,8 @@ import javax.inject.Inject
  * the `PlaybackState` pointer inside a **single transaction** ([androidx.room.withTransaction]), so a
  * new context atomically replaces the previous one (US-013 Escenario 7): the old `QueueItem` rows are
  * purged and the new ones inserted preserving the double order (`[F-3]`/`[F-8]`), then the singleton
- * points at the inserted item whose `playbackPosition` is the requested start (`[F-2]`).
+ * points at the inserted item whose `playbackPosition` is the requested start (`[F-2]`). The repetition of the
+ * previous one does not outlive it (US-041 RN-10).
  */
 @Suppress("TooManyFunctions") // One function per operation of the port.
 class SessionRepositoryImpl
@@ -63,19 +65,11 @@ class SessionRepositoryImpl
         ) {
             database.withTransaction {
                 queueDao.clear()
-                val rows =
-                    entries.map { entry ->
-                        QueueItem(
-                            trackId = entry.trackId,
-                            originalPosition = entry.originalPosition,
-                            playbackPosition = entry.playbackPosition,
-                        )
-                    }
-                val insertedIds = queueDao.insertAll(rows)
-                val startIndex = entries.indexOfFirst { it.playbackPosition == startPlaybackPosition }
-                val startQueueItemId = insertedIds.getOrNull(startIndex)
+                database.openHelper.writableDatabase.insertQueue(entries)
+                val startQueueItemId = queueDao.idAt(startPlaybackPosition)
                 playbackStateDao.updatePointer(queueItemId = startQueueItemId, positionMs = startPositionMs)
                 playbackStateDao.updateResumeStatus(ResumeStatus.PAUSED)
+                playbackStateDao.updateRepeatMode(RepeatMode.OFF)
             }
         }
 
@@ -124,7 +118,7 @@ class SessionRepositoryImpl
             queueItemIds: List<Long>,
         ) {
             saving {
-                queueDao.reorderPlayback(queueItemIds)
+                database.openHelper.writableDatabase.reorderPlayback(queueItemIds)
                 playbackStateDao.updateShuffleEnabled(isEnabled)
             }
         }

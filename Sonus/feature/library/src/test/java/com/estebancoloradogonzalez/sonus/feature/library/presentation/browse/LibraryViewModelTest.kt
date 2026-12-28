@@ -116,7 +116,7 @@ class LibraryViewModelTest {
     }
 
     @Test
-    fun `starts on the genres dimension`() =
+    fun `starts on the tab of every track when Sonus opens`() =
         runTest {
             // Arrange
             val vm = viewModel()
@@ -124,9 +124,10 @@ class LibraryViewModelTest {
             // Act
             keepSubscribed(vm)
 
-            // Assert (Esc 1)
-            assertThat(vm.uiState.value.selectedDimension).isEqualTo(BrowseDimension.GENRES)
-            assertThat(vm.uiState.value.content).isEqualTo(LibraryContent.Genres(listOf(genre)))
+            // Assert (US-041 Scenario 1)
+            assertThat(vm.uiState.value.selectedDimension).isEqualTo(BrowseDimension.ALL)
+            assertThat(vm.uiState.value.content).isEqualTo(LibraryContent.Tracks(listOf(track), ALL_TRACKS))
+            assertThat(browseQueries).containsExactly(BrowseQuery())
             assertThat(vm.uiState.value.isLoading).isFalse()
         }
 
@@ -142,7 +143,13 @@ class LibraryViewModelTest {
 
             // Assert
             assertThat(vm.uiState.value.selectedDimension).isEqualTo(BrowseDimension.MUSIC)
-            assertThat(vm.uiState.value.content).isEqualTo(LibraryContent.Tracks(listOf(track)))
+            assertThat(vm.uiState.value.content)
+                .isEqualTo(
+                    LibraryContent.Tracks(
+                        listOf(track),
+                        PlaybackSource.Library(ContentType.MUSIC, TrackSort.TITLE_ASC),
+                    ),
+                )
         }
 
     @Test
@@ -174,7 +181,7 @@ class LibraryViewModelTest {
             advanceUntilIdle()
 
             // Assert
-            assertThat(vm.uiState.value.content).isEqualTo(LibraryContent.Tracks(listOf(track)))
+            assertThat(vm.uiState.value.content).isEqualTo(LibraryContent.Tracks(listOf(track), source = null))
             assertThat(vm.uiState.value.canCreatePlaylist).isFalse()
             assertThat(browseQueries.last()).isEqualTo(BrowseQuery(textFilter = "soledad"))
         }
@@ -204,6 +211,7 @@ class LibraryViewModelTest {
             // Arrange
             val vm = viewModel()
             keepSubscribed(vm)
+            vm.onCommand(LibraryCommand.SelectDimension(BrowseDimension.GENRES))
 
             // Act (Esc 4) — open a genre
             vm.onCommand(LibraryCommand.OpenGenre(genre))
@@ -236,7 +244,8 @@ class LibraryViewModelTest {
             // Assert — three levels deep showing the album tracks
             assertThat(vm.uiState.value.backStack).hasSize(4)
             assertThat(vm.uiState.value.currentNode).isEqualTo(LibraryNode.AlbumTracks(30, "Opera"))
-            assertThat(vm.uiState.value.content).isEqualTo(LibraryContent.Tracks(listOf(track)))
+            assertThat(vm.uiState.value.content)
+                .isEqualTo(LibraryContent.Tracks(listOf(track), PlaybackSource.Album(30)))
         }
 
     @Test
@@ -264,7 +273,7 @@ class LibraryViewModelTest {
             // Assert — empty field on entry, unfiltered content
             assertThat(vm.uiState.value.textFilter).isEmpty()
             assertThat(vm.uiState.value.isSearchActive).isFalse()
-            assertThat(vm.uiState.value.content).isEqualTo(LibraryContent.Genres(listOf(genre)))
+            assertThat(vm.uiState.value.content).isEqualTo(LibraryContent.Tracks(listOf(track), ALL_TRACKS))
         }
 
     @Test
@@ -273,6 +282,7 @@ class LibraryViewModelTest {
             // Arrange (US-011 Esc 1)
             val vm = viewModel()
             keepSubscribed(vm)
+            vm.onCommand(LibraryCommand.SelectDimension(BrowseDimension.GENRES))
 
             // Act — type a term and let the debounce elapse
             vm.onCommand(LibraryCommand.SetTextFilter("Bohemian"))
@@ -281,8 +291,8 @@ class LibraryViewModelTest {
             // Assert — the field updates, content becomes a track list, the query carries the term
             assertThat(vm.uiState.value.textFilter).isEqualTo("Bohemian")
             assertThat(vm.uiState.value.isSearchActive).isTrue()
-            assertThat(vm.uiState.value.content).isEqualTo(LibraryContent.Tracks(listOf(track)))
-            assertThat(browseQueries.last()).isEqualTo(BrowseQuery(textFilter = "Bohemian"))
+            assertThat(vm.uiState.value.content).isEqualTo(LibraryContent.Tracks(listOf(track), source = null))
+            assertThat(browseQueries.last()).isEqualTo(BrowseQuery(textFilter = "Bohemian", isDefinedOnly = true))
         }
 
     @Test
@@ -291,6 +301,7 @@ class LibraryViewModelTest {
             // Arrange (US-011 Esc 3)
             val vm = viewModel()
             keepSubscribed(vm)
+            vm.onCommand(LibraryCommand.SelectDimension(BrowseDimension.GENRES))
             vm.onCommand(LibraryCommand.SetTextFilter("Bohemian"))
             advanceUntilIdle()
 
@@ -324,7 +335,7 @@ class LibraryViewModelTest {
     @Test
     fun `coalesces rapid keystrokes into a single filtered query`() =
         runTest(dispatcher) {
-            // Arrange (US-011 Esc 5 / contract §4.1) — no browse query yet on the genres root
+            // Arrange (US-011 Esc 5 / contract §4.1)
             val vm = viewModel()
             keepSubscribed(vm)
 
@@ -628,7 +639,7 @@ class LibraryViewModelTest {
 
             // Assert
             assertThat(vm.uiState.value.textFilter).isEqualTo("zeta")
-            assertThat(vm.uiState.value.content).isEqualTo(LibraryContent.Tracks(listOf(track)))
+            assertThat(vm.uiState.value.content).isEqualTo(LibraryContent.Tracks(listOf(track), source = null))
             assertThat(browseQueries.last()).isEqualTo(BrowseQuery(textFilter = "zeta"))
         }
 
@@ -778,4 +789,8 @@ class LibraryViewModelTest {
             // Assert
             assertThat(states.mapNotNull { it.reorderablePlaylist }).isEmpty()
         }
+
+    private companion object {
+        val ALL_TRACKS = PlaybackSource.Library(contentType = null, TrackSort.TITLE_ASC)
+    }
 }

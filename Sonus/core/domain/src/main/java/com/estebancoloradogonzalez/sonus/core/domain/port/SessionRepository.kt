@@ -46,7 +46,7 @@ interface SessionRepository {
      * previous `QueueItem` rows and inserts the new ones preserving the double order (`[F-3]`/`[F-8]`),
      * then points `PlaybackState.currentQueueItemId` at the inserted item whose `playbackPosition` is
      * [startPlaybackPosition] (`[F-2]`) and sets `positionMs` to [startPositionMs]. The session
-     * is left as paused, since it is about to sound (US-030 RN-03).
+     * is left as paused, since it is about to sound (US-030 RN-03), and without repetition (US-041 RN-10).
      */
     suspend fun replaceActiveQueue(
         entries: List<QueueEntry>,

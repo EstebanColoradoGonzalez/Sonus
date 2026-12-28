@@ -12,6 +12,7 @@ import com.estebancoloradogonzalez.sonus.core.domain.model.PlaybackSource
 import com.estebancoloradogonzalez.sonus.core.domain.model.ResolvedTrack
 import com.estebancoloradogonzalez.sonus.core.domain.model.ResumeMarker
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackAvailability
+import com.estebancoloradogonzalez.sonus.core.domain.model.TrackSort
 import com.estebancoloradogonzalez.sonus.core.domain.result.OperationResult
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.test.runTest
@@ -309,6 +310,26 @@ class PlayContextUseCaseTest {
             assertThat(resolver.receivedSource).isEqualTo(source)
             assertThat(session.replacedEntries!!.map { it.trackId }).containsExactly(10L, 20L, 30L).inOrder()
             assertThat(session.replacedStartPositionMs).isEqualTo(600_000L)
+        }
+
+    @Test
+    fun `queues the whole tab from the track chosen and starts it from zero when its type is undefined`() =
+        runTest {
+            // Arrange (US-041 QA-06, QA-22)
+            val source = PlaybackSource.Library(contentType = null, TrackSort.TITLE_ASC)
+            val undefined = ResolvedTrackBuilder().withTrackId(20).withContentType(ContentType.UNKNOWN).build()
+            val resolver = FakeQueueSourceResolver(listOf(available(10), undefined, podcast(30), unsupported(40)))
+            val session = FakeSessionRepository(resumeMarkers = mapOf(20L to 5_000L, 30L to 600_000L))
+            val command = PlayContextBuilder().withSource(source).withStartTrackId(20).build()
+
+            // Act
+            useCase(resolver, session)(command)
+
+            // Assert
+            assertThat(resolver.receivedSource).isEqualTo(source)
+            assertThat(session.replacedEntries!!.map { it.trackId }).containsExactly(10L, 20L, 30L, 40L).inOrder()
+            assertThat(session.replacedStartPlaybackPosition).isEqualTo(1)
+            assertThat(session.replacedStartPositionMs).isEqualTo(0L)
         }
 
     private companion object {

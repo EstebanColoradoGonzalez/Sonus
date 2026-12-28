@@ -49,10 +49,10 @@ class SonusPlayer(
     /**
      * Loads the persisted queue (in its original order) into the player, positioned at
      * `PlaybackState.currentQueueItemId` and `positionMs`, and starts playback sub-second ([RNF-02],
-     * §5.1). A `PODCAST` start resumes from its persisted `positionMs` (Scenario 6). The Listener's repeat mode
-     * is restored too (US-018 RN-10), and shuffle, which [startShuffled] turns on (US-019). When the system does not
-     * let it sound, it is left paused there (US-027 Scenario 8), and also when the audio output is lost while the queue
-     * is being read (US-028 Scenario 4).
+     * §5.1). A `PODCAST` start resumes from its persisted `positionMs` (Scenario 6). The saved repeat mode
+     * is applied too, off for new content (US-041 RN-09), and shuffle, which [startShuffled] turns on
+     * (US-019). When the system does not let it sound, it is left paused there (US-027 Scenario 8), and also when the
+     * audio output is lost while the queue is being read (US-028 Scenario 4).
      */
     suspend fun prepareAndPlayCurrentSession(startShuffled: Boolean) {
         val lossCount = outputLosses.lossCount
