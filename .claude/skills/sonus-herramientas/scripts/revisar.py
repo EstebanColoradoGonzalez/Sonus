@@ -9,6 +9,8 @@ import sys
 from common import ROOT, changed_files, git, qa_cases, read, story_dir, story_id
 
 MAX_LINE = 120
+MAX_FUNCTIONS = 11  # detekt complains from this one on.
+MAX_PARAMETERS = 6
 FUNCTION = re.compile(r"fun (?:<[^>]+> )?(?:[\w<>?.]+\.)?(\w+|`[^`]+`)\(")
 MOVES_TIME = re.compile(r"\b(advanceUntilIdle|advanceTimeBy|runCurrent)\(")
 
@@ -68,6 +70,62 @@ def check_test(lines: list[str]) -> list[tuple[int, str]]:
     return problems
 
 
+def is_suppressed(lines: list[str], n: int, rule: str) -> bool:
+    """Whether the declaration at [n], or the file, turns [rule] off."""
+    above = n
+    while above > 0 and lines[above - 1].strip().startswith(("@", "*", "/*", "//")):
+        above -= 1
+    return any(rule in line for line in lines[above:n + 1]) or any(
+        line.startswith("@file:Suppress") and rule in line for line in lines[:5]
+    )
+
+
+def check_size(lines: list[str], is_test: bool) -> list[tuple[int, str]]:
+    """The limits of detekt that new code reaches most often. Gradle takes minutes to tell; this, seconds."""
+    problems = []
+    members = functions(lines)
+    if not is_test:
+        for n, line in enumerate(lines):
+            kind = re.match(r"( *)(?:[a-z]+ )*(class|interface|object) \w+", line)
+            if not kind:
+                continue
+            indent = len(kind[1])
+            end = next((later for later in range(n + 1, len(lines))
+                        if lines[later].startswith(" " * indent + "}") and not lines[later].startswith(" " * indent + "})")),
+                       len(lines))
+            inner = [len(lines[start]) - len(lines[start].lstrip()) for _, start, _ in members if n < start < end]
+            count = inner.count(min(inner)) if inner else 0
+            if count >= MAX_FUNCTIONS and not is_suppressed(lines, n, "TooManyFunctions"):
+                problems.append((n, f"detekt TooManyFunctions: {count} funciones, el máximo es {MAX_FUNCTIONS - 1}. "
+                                    "Separa un archivo, o agrega Suppress con su motivo si crece por historia"))
+    for name, start, end in members:
+        if is_suppressed(lines, start, "LongParameterList"):
+            continue
+        head = "\n".join(lines[start:end + 1])
+        count = parameters(head[FUNCTION.search(head).end():])
+        if count >= MAX_PARAMETERS and "override fun" not in lines[start]:
+            problems.append((start, f"detekt LongParameterList: {name} tiene {count} parámetros, el máximo es "
+                                    f"{MAX_PARAMETERS - 1}. Agrúpalos en una clase"))
+    return problems
+
+
+def parameters(text: str) -> int:
+    """How many there are in [text], which starts after the opening parenthesis."""
+    depth, count, current = 0, 0, ""
+    for n, char in enumerate(text):
+        if char == ")" and depth == 0:
+            break
+        # The `>` of a lambda type closes nothing.
+        depth += char in "([{<"
+        depth -= char in ")]}" or (char == ">" and text[n - 1] != "-")
+        if char == "," and depth == 0:
+            count += bool(current.strip())
+            current = ""
+        else:
+            current += char
+    return count + bool(current.strip())
+
+
 def check_kotlin(path: str, lines: list[str]) -> list[tuple[int, str]]:
     problems = [(n, f"§3.1 línea de {len(line)} caracteres") for n, line in enumerate(lines) if len(line) > MAX_LINE]
     for n, line in enumerate(lines):
@@ -84,7 +142,10 @@ def check_kotlin(path: str, lines: list[str]) -> list[tuple[int, str]]:
                 if re.match(rf" {{{indent}}}(@Test|(override |private |internal |suspend )*(fun|val|var|class) )", text):
                     problems.append((later, "§3.2 miembro después del companion object"))
                     break
-    if ("/src/test/" in path or "/src/androidTest/" in path) and path.endswith("Test.kt"):
+    is_test = "/src/test/" in path or "/src/androidTest/" in path
+    if "/src/androidTest/" not in path:  # detekt does not read them.
+        problems += check_size(lines, is_test)
+    if is_test and path.endswith("Test.kt"):
         problems += check_test(lines)
     return problems
 

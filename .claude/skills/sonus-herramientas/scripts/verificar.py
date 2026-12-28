@@ -12,13 +12,16 @@ import time
 import xml.etree.ElementTree as ElementTree
 from pathlib import Path
 
+import movil
 from common import (
-    PROJECT, STAMP, STATE_DIR, changed_files, fail, fingerprint, gradle_path, module_of, modules, test_totals,
+    PROJECT, STAMP, STATE_DIR, changed_files, fail, fingerprint, gradle_path, module_of, modules, stay_awake,
+    test_totals,
 )
 
 MAX_FINDINGS = 40
 # A quick run takes one or two minutes, and a complete one from two to six: beyond this, something hangs.
 LIMITS_S = {"formato": 180, "rapido": 360, "completo": 600, "apk": 600}
+APK_STAMP = STATE_DIR / "apk.json"  # emulador.py installs nothing older than the code.
 TIMED_OUT = 124
 TEST_LIMITS = Path(__file__).with_name("limites.init.gradle")
 FINDING = re.compile(r"^(?:e: )?(?:file:///)?(.+?\.kts?):(\d+):(\d+):? (.+)$")
@@ -152,11 +155,19 @@ def print_apks() -> None:
             print(f"  {built}  {apk.as_posix()}")
 
 
+def is_emulator_on() -> bool:
+    try:
+        return movil.is_on()
+    except (OSError, SystemExit, subprocess.SubprocessError):
+        return False  # Without the SDK at hand, there is nothing to tell.
+
+
 def tasks_for(mode: str, changed: list[str]) -> list[str]:
     if mode == "apk":
         return [":app:assembleDebug", *instrumented_apks()]
     if mode == "completo":
-        return ["check", ":app:assembleDebug", *instrumented_tests()]
+        # The tests of the release variant are the same ones, over the same code.
+        return ["check", "-x", "testReleaseUnitTest", ":app:assembleDebug", *instrumented_tests()]
     # Everyone uses the core: a new port function or error breaks the fakes and the exhaustive `when` of others.
     affected = modules() if any(module.startswith("core/") for module in changed) else changed
     detekt = [f"{gradle_path(module)}:detekt" for module in changed]
@@ -164,10 +175,13 @@ def tasks_for(mode: str, changed: list[str]) -> list[str]:
 
 
 def main() -> int:
+    stay_awake()
     mode = sys.argv[1] if len(sys.argv) > 1 else "rapido"
     if mode not in ("rapido", "completo", "apk") or len(sys.argv) > 2:
         fail("Uso: verificar.py [rapido|completo|apk]")
     STATE_DIR.mkdir(parents=True, exist_ok=True)
+    if mode != "apk" and is_emulator_on():
+        fail("Hay un emulador encendido y así tarda el triple. Apágalo antes: emulador.py apagar")
     changed = sorted({module for path in changed_files() if (module := module_of(path))})
     if mode == "rapido" and not changed:
         print("No hay módulos con cambios sin commit. Usa 'completo' para verificar todo.")
@@ -195,6 +209,7 @@ def main() -> int:
         print("RESULTADO: SIN VALOR. El código cambió durante la verificación: repítela sin editar.")
         return 1
     if mode == "apk":
+        APK_STAMP.write_text(json.dumps({"fingerprint": before}), encoding="utf-8")
         print_apks()
         print("RESULTADO: APK GENERADOS. No se ejecutó ninguna prueba.")
         return 0

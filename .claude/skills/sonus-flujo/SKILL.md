@@ -55,6 +55,8 @@ Las historias hasta US-020 conservan sus campos y secciones de medición. No los
 - Decir con claridad lo que quedó sin probar.
 - La documentación que cambia con la historia.
 
+El recorrido en el emulador sí tiene límite: 10 minutos por historia (`implementar.md`, paso 5). Lo que falte se anota y lo prueba el usuario.
+
 ## Reglas comunes
 
 - Dónde está cada documento y qué manda si se contradicen: skill `sonus-docs`.

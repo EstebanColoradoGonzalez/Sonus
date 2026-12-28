@@ -21,6 +21,16 @@ for stream in (sys.stdout, sys.stderr):
     stream.reconfigure(encoding="utf-8")
 
 
+def stay_awake() -> None:
+    """Asks Windows not to sleep from inactivity until this process ends. It changes no setting, and the screen may
+    still turn off. On battery, Windows only grants it for some minutes."""
+    if sys.platform == "win32":
+        import ctypes
+
+        continuous, system_required = 0x80000000, 0x00000001
+        ctypes.windll.kernel32.SetThreadExecutionState(continuous | system_required)
+
+
 def fail(message: str) -> None:
     print(f"ERROR: {message}")
     raise SystemExit(1)

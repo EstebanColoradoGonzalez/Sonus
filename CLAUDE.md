@@ -42,6 +42,8 @@ python .claude/skills/sonus-herramientas/scripts/verificar.py            # lo af
 python .claude/skills/sonus-herramientas/scripts/verificar.py completo   # pruebas, lint, detekt, ktlint, arquitectura y APK
 ```
 
+Para probar en el emulador usa `emulador.py`, del mismo skill, nunca `adb` ni guiones propios. Tiene un tope de 10 minutos por historia: lo que falte se anota para probarlo en un teléfono.
+
 Cuando algo falle y se entienda la causa, regístralo con el skill `sonus-aprendizajes`.
 
 ## Reglas que no se rompen

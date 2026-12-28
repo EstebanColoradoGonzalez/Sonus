@@ -1,10 +1,12 @@
 """Keeps the lessons learned while implementing stories.
 
 Usage:
-  python aprendizajes.py ver [area ...]   (without areas, all but `emulador`)
+  python aprendizajes.py ver [area ...]   what nothing detects, so it has to be read. Without areas, all but `emulador`
+  python aprendizajes.py ver --todo       everything, with the error and what detects it
   python aprendizajes.py buscar TEXTO
   python aprendizajes.py agregar --area AREA --error "qué pasó" --regla "qué hacer" [--control "qué lo detecta"]
   python aprendizajes.py repetir A-NNN [--regla "regla más clara"] [--control "qué lo detecta"]
+  python aprendizajes.py quitar A-NNN --motivo "por qué ya no aplica"
 """
 
 import argparse
@@ -49,6 +51,18 @@ def similar(rows: list[list[str]], text: str) -> list[list[str]]:
     return [row for row in rows if wanted and len(wanted & words(row[2] + " " + row[3])) / len(wanted) >= 0.5]
 
 
+def is_detected(row: list[str]) -> bool:
+    """A script tells it by itself, so nobody has to remember it."""
+    return re.search(r"\b(verificar|revisar|emulador|movil|contexto|cerrar)\.py", row[4]) is not None
+
+
+def show_rules(rows: list[list[str]]) -> None:
+    for row in rows:
+        print(f"{row[0]} [{row[1]}] {row[3]}")
+    if not rows:
+        print("Sin aprendizajes.")
+
+
 def show(rows: list[list[str]]) -> None:
     for code, area, error, rule, control, times in rows:
         repeated = f" (ocurrió {times} veces)" if int(times) > 1 else ""
@@ -60,7 +74,9 @@ def show(rows: list[list[str]]) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser()
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("ver").add_argument("areas", nargs="*", choices=[*AREAS, []])
+    see = commands.add_parser("ver")
+    see.add_argument("areas", nargs="*", choices=[*AREAS, []])
+    see.add_argument("--todo", action="store_true")
     commands.add_parser("buscar").add_argument("texto")
     add = commands.add_parser("agregar")
     add.add_argument("--area", required=True, choices=AREAS)
@@ -72,14 +88,19 @@ def main() -> int:
     repeat.add_argument("codigo")
     repeat.add_argument("--regla")
     repeat.add_argument("--control")
+    remove = commands.add_parser("quitar")
+    remove.add_argument("codigo")
+    remove.add_argument("--motivo", required=True)
     args = parser.parse_args()
     header, rows = load()
 
     if args.command == "ver":
-        show([row for row in rows if (row[1] in args.areas if args.areas else row[1] != "emulador")])
-        if not args.areas:
-            hidden = sum(row[1] == "emulador" for row in rows)
-            print(f"Hay {hidden} más del emulador. Antes de usarlo, ejecuta: ver emulador")
+        if args.todo:
+            show([row for row in rows if not args.areas or row[1] in args.areas])
+            return 0
+        chosen = [row for row in rows if (row[1] in args.areas if args.areas else row[1] != "emulador")]
+        show_rules([row for row in chosen if not is_detected(row)])
+        print(f"Los scripts detectan solos otros {sum(map(is_detected, chosen))}: no hace falta leerlos (ver --todo).")
     elif args.command == "buscar":
         text = args.texto.lower()
         show([row for row in rows if text in " ".join(row).lower()])
@@ -93,18 +114,28 @@ def main() -> int:
         rows.append([code, args.area, cell(args.error), cell(args.regla), cell(args.control), "1"])
         save(header, rows)
         print(f"Agregado {code}.")
+    elif args.command == "quitar":
+        kept = [row for row in rows if row[0] != args.codigo.upper()]
+        if len(kept) == len(rows):
+            print(f"No existe {args.codigo}.")
+            return 1
+        save(header, kept)
+        print(f"Quitado {args.codigo.upper()}: {args.motivo}")
     else:
         row = next((row for row in rows if row[0] == args.codigo.upper()), None)
         if row is None:
             print(f"No existe {args.codigo}.")
+            return 1
+        if row[4].startswith("nada") and not args.control:
+            print(f"{row[0]} se repitió y nada lo detecta: otra nota no lo evitará. Conviértelo antes en una comprobación "
+                  "de revisar.py, verificar.py o movil.py y nómbrala en --control. Si es imposible, di por qué: "
+                  '--control "imposible: motivo".')
             return 1
         row[5] = str(int(row[5]) + 1)
         row[3] = cell(args.regla) if args.regla else row[3]
         row[4] = cell(args.control) if args.control else row[4]
         save(header, rows)
         print(f"{row[0]} ha ocurrido {row[5]} veces.")
-        if row[4] == "nada":
-            print("Se repitió y nada lo detecta: conviértelo en una comprobación de revisar.py o verificar.py.")
     return 0
 
 
