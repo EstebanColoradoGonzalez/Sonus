@@ -128,15 +128,11 @@ interface CatalogBrowseDao {
             "FROM artist ar " +
             "JOIN track t ON t.artistId = ar.id " +
             "WHERE t.availability != 'MISSING' AND t.contentType != 'UNKNOWN' " +
-            "AND (:genreId IS NULL OR t.genreId = :genreId) " +
             "AND (:contentType IS NULL OR t.contentType = :contentType) " +
             "GROUP BY ar.id, ar.name " +
             "ORDER BY ar.id = 1, ar.name COLLATE NOCASE",
     )
-    fun artists(
-        genreId: Long?,
-        contentType: ContentType?,
-    ): Flow<List<ArtistView>>
+    fun artists(contentType: ContentType?): Flow<List<ArtistView>>
 
     /** The artwork comes from the first track that has one, in the order of [browseAlbumTracks] (US-040 RN-02). */
     @Query(
@@ -151,15 +147,11 @@ interface CatalogBrowseDao {
             "AND tk.hasEmbeddedArtwork = 1 AND tk.availability != 'MISSING' AND tk.contentType != 'UNKNOWN' " +
             "ORDER BY tk.trackNumber IS NULL, tk.trackNumber ASC, tk.title COLLATE NOCASE, tk.id LIMIT 1) " +
             "WHERE t.availability != 'MISSING' AND t.contentType != 'UNKNOWN' " +
-            "AND (:artistId IS NULL OR al.artistId = :artistId) " +
             "AND (:contentType IS NULL OR t.contentType = :contentType) " +
             "GROUP BY al.id, al.name, al.artistId, ar.name " +
             "ORDER BY al.id = 1, al.name COLLATE NOCASE",
     )
-    fun albums(
-        artistId: Long?,
-        contentType: ContentType?,
-    ): Flow<List<AlbumView>>
+    fun albums(contentType: ContentType?): Flow<List<AlbumView>>
 
     /** By name and not by id, because the album may not exist yet, and with the tracks of `UNKNOWN` type (US-042). */
     @Query(

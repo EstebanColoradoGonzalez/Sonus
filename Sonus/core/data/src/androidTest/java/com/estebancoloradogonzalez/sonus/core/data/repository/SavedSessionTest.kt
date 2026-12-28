@@ -121,6 +121,23 @@ class SavedSessionTest {
     }
 
     @Test
+    fun theQueue_staysTheSameWhenItsTracksAreEdited() =
+        runTest {
+            // Arrange (US-045 QA-14)
+            database.genreDao().insertIgnore(Genre(id = 2, name = "Balada"))
+            play()
+            val before = repository.savedSession()!!
+
+            // Act
+            database.openHelper.writableDatabase.execSQL("UPDATE track SET genreId = 2, title = 'Z' WHERE id = 2")
+            val after = repository.savedSession()!!
+
+            // Assert
+            assertThat(after.tracks.map { it.trackId }).containsExactly(1L, 2L, 3L, 4L).inOrder()
+            assertThat(after.currentQueueItemId).isEqualTo(before.currentQueueItemId)
+        }
+
+    @Test
     fun aQueueLongerThanAStatement_keepsBothOrders() =
         runTest {
             // Arrange (US-041 RN-12)

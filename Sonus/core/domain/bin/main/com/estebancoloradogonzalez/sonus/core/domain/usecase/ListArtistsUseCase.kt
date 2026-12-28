@@ -6,14 +6,12 @@ import com.estebancoloradogonzalez.sonus.core.domain.port.CatalogBrowseRepositor
 import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
 
-/** Observes the artist dimension, optionally within a genre (US-010 Escenario 4/5). */
+/** Observes the artist dimension (US-010). */
 class ListArtistsUseCase
     @Inject
     constructor(
         private val catalogBrowseRepository: CatalogBrowseRepository,
     ) {
-        operator fun invoke(
-            genreId: Long? = null,
-            contentType: ContentType? = null,
-        ): Flow<List<ArtistView>> = catalogBrowseRepository.artists(genreId, contentType)
+        operator fun invoke(contentType: ContentType? = null): Flow<List<ArtistView>> =
+            catalogBrowseRepository.artists(contentType)
     }

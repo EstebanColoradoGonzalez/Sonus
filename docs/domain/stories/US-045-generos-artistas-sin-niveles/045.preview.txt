@@ -1,0 +1,65 @@
+PROTOTIPO: propuesta pendiente de validación con diseño
+
+HU #045: Escuchar seguido todo un género o un artista
+Plataforma: móvil
+
+[▒▒] carátula    [So] imagen de Sonus, sin carátula
+
+1. "Géneros" (no cambia)
+
++------------------------------------------+
+|  Mi Biblioteca            Configuración  |
+|  … Sin definir | Géneros | Artistas | …  |
+|                  =======                 |
+|  [ Buscar por título, artista o álbum… ] |
+|  Ordenar: Título A→Z                     |
+|  Balada                     1 pistas  ›  |
+|  Rock                       4 pistas  ›  |  <- tocar
+|  Sin género                 1 pistas  ›  |
++------------------------------------------+
+
+2. DENTRO DE "Rock": todas sus pistas, sin artistas ni álbumes en medio
+
++------------------------------------------+
+|  Mi Biblioteca            Configuración  |
+|  … Sin definir | Géneros | Artistas | …  |
+|                  =======                 |
+|  [ Buscar por título, artista o álbum… ] |
+|  Ordenar: Título A→Z                     |
+|  ‹ Volver   Rock                         |
+|  ( ⤨ Reproducir en aleatorio )           |
+|  [▒▒]  Alba                           ⋮  |  <- tocar: suena y
+|        Los Andes · Camino                |     sigue la lista
+|  [▒▒]  Bruma                          ⋮  |
+|        Nadia · Arena                     |
+|  [So]  Charla                         ⋮  |
+|        Radio Local · Sin álbum           |
+|  [▒▒]  Faro           No reproducible ⋮  |
+|        Los Andes · Camino                |
++------------------------------------------+
+
+3. DENTRO DE "Los Andes", en "Artistas": todos sus álbumes juntos
+
++------------------------------------------+
+|  … Géneros | Artistas | Álbumes | …      |
+|              ========                    |
+|  [ Buscar por título, artista o álbum… ] |
+|  Ordenar: Título A→Z                     |
+|  ‹ Volver   Los Andes                    |
+|  ( ⤨ Reproducir en aleatorio )           |
+|  [▒▒]  Alba                           ⋮  |
+|        Los Andes · Camino                |
+|  [▒▒]  Eco                            ⋮  |
+|        Los Andes · Retorno               |
+|  [▒▒]  Faro           No reproducible ⋮  |
+|        Los Andes · Camino                |
++------------------------------------------+
+
+4. LA LISTA SE QUEDA SIN PISTAS
+
++------------------------------------------+
+|  ‹ Volver   Balada                       |
+|  ( ⤨ Reproducir en aleatorio )           |
+|                                          |
+|       No hay pistas en esta vista.       |
++------------------------------------------+

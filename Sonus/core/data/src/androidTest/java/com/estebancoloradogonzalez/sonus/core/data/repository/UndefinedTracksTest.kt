@@ -102,8 +102,8 @@ class UndefinedTracksTest {
     private suspend fun dimensions(): List<Map<String, Int>> =
         listOf(
             catalog.genres(contentType = null).first().associate { it.name to it.trackCount },
-            catalog.artists(genreId = null, contentType = null).first().associate { it.name to it.trackCount },
-            catalog.albums(artistId = null, contentType = null).first().associate { it.name to it.trackCount },
+            catalog.artists(contentType = null).first().associate { it.name to it.trackCount },
+            catalog.albums(contentType = null).first().associate { it.name to it.trackCount },
         )
 
     @Test
@@ -128,13 +128,11 @@ class UndefinedTracksTest {
 
             // Act
             val dimensions = dimensions()
-            val rockArtists = catalog.artists(ROCK, contentType = null).first().map { it.trackCount }
-            val camino = catalog.albums(ANDES, contentType = null).first().single()
+            val camino = catalog.albums(contentType = null).first().single { it.id == CAMINO }
             val tracks = listed(BrowseQuery(albumId = CAMINO))
 
             // Assert
             assertThat(dimensions).isEqualTo(DEFINED_DIMENSIONS)
-            assertThat(rockArtists).containsExactly(3)
             assertThat(camino.artworkUri).isNull()
             assertThat(tracks).containsExactly(1L, 5L, 6L).inOrder()
         }

@@ -11,7 +11,7 @@ import com.estebancoloradogonzalez.sonus.core.domain.model.TrackSort
  * (`TRG-PLAY-01`). Projects directly onto the domain [ResolvedTrack] read-model. Returns every track
  * except `MISSING` (Invariant 2) — including `UNSUPPORTED`, so the queue is complete and the engine
  * skips the unplayable ones when reached ([RF-09]). US-013 Slice A resolves the Album context,
- * US-034 the one of a playlist and US-041 the ones of the library.
+ * US-034 the one of a playlist, US-041 the ones of the library and US-045 the ones of a genre and of an artist.
  */
 @Dao
 interface QueueSourceDao {
@@ -45,6 +45,34 @@ interface QueueSourceDao {
     )
     suspend fun libraryTracks(
         contentType: ContentType?,
+        sort: TrackSort,
+    ): List<ResolvedTrack>
+
+    /** The tracks of the genre whose type is defined, in the order of [CatalogBrowseDao.browseTracks]. */
+    @Query(
+        "SELECT t.id AS trackId, t.availability AS availability, t.contentType AS contentType " +
+            "FROM track t " +
+            "JOIN artist ar ON ar.id = t.artistId " +
+            "JOIN album al ON al.id = t.albumId " +
+            "WHERE t.genreId = :genreId AND t.availability != 'MISSING' AND t.contentType != 'UNKNOWN' " +
+            TRACK_ORDER,
+    )
+    suspend fun genreTracks(
+        genreId: Long,
+        sort: TrackSort,
+    ): List<ResolvedTrack>
+
+    /** The tracks of the artist whose type is defined, in the order of [CatalogBrowseDao.browseTracks]. */
+    @Query(
+        "SELECT t.id AS trackId, t.availability AS availability, t.contentType AS contentType " +
+            "FROM track t " +
+            "JOIN artist ar ON ar.id = t.artistId " +
+            "JOIN album al ON al.id = t.albumId " +
+            "WHERE t.artistId = :artistId AND t.availability != 'MISSING' AND t.contentType != 'UNKNOWN' " +
+            TRACK_ORDER,
+    )
+    suspend fun artistTracks(
+        artistId: Long,
         sort: TrackSort,
     ): List<ResolvedTrack>
 }

@@ -332,8 +332,74 @@ class PlayContextUseCaseTest {
             assertThat(session.replacedStartPositionMs).isEqualTo(0L)
         }
 
+    @Test
+    fun `queues the whole genre or artist and resumes its podcast when it is the track chosen`() =
+        runTest {
+            // Arrange (US-045 QA-04, QA-17)
+            val session = FakeSessionRepository(resumeMarkers = mapOf(30L to 600_000L))
+            val resolver = FakeQueueSourceResolver(listOf(available(10), available(20), podcast(30), unsupported(60)))
+            val playContext = useCase(resolver, session)
+
+            // Act
+            val received =
+                GENRE_AND_ARTIST.map {
+                    playContext(PlayContextBuilder().withSource(it).withStartTrackId(30).build())
+                    resolver.receivedSource
+                }
+
+            // Assert
+            assertThat(received).isEqualTo(GENRE_AND_ARTIST)
+            assertThat(session.replacedEntries!!.map { it.trackId }).containsExactly(10L, 20L, 30L, 60L).inOrder()
+            assertThat(session.replacedStartPlaybackPosition).isEqualTo(2)
+            assertThat(session.replacedStartPositionMs).isEqualTo(600_000L)
+        }
+
+    @Test
+    fun `starts a genre or an artist at an available track when it is shuffled`() =
+        runTest {
+            // Arrange (US-045 QA-06)
+            val session = FakeSessionRepository()
+            val controller = FakePlaybackController()
+            val playContext =
+                useCase(FakeQueueSourceResolver(listOf(unsupported(60), available(10))), session, controller)
+
+            // Act
+            val starts =
+                GENRE_AND_ARTIST.map {
+                    playContext(PlayContextBuilder().withSource(it).withStartShuffled().build())
+                    session.replacedStartPlaybackPosition
+                }
+
+            // Assert
+            assertThat(starts).containsExactly(1, 1)
+            assertThat(controller.startShuffled).isTrue()
+        }
+
+    @Test
+    fun `keeps the session when no track of the genre or artist to shuffle is available`() =
+        runTest {
+            // Arrange (US-045 QA-10)
+            val session = FakeSessionRepository()
+            val controller = FakePlaybackController()
+            val playContext = useCase(FakeQueueSourceResolver(listOf(unsupported(60))), session, controller)
+
+            // Act
+            val results =
+                GENRE_AND_ARTIST.map { playContext(PlayContextBuilder().withSource(it).withStartShuffled().build()) }
+
+            // Assert
+            assertThat(results.distinct()).containsExactly(OperationResult.Failure(DomainError.EmptyPlayableQueue))
+            assertThat(session.replaceCallCount).isEqualTo(0)
+            assertThat(controller.prepareAndPlayCallCount).isEqualTo(0)
+        }
+
     private companion object {
         const val SEED = 19
+        val GENRE_AND_ARTIST =
+            listOf(
+                PlaybackSource.Genre(genreId = 4, TrackSort.TITLE_ASC),
+                PlaybackSource.Artist(artistId = 5, TrackSort.TITLE_ASC),
+            )
         val SHUFFLED_ALBUM = PlayContextBuilder().withStartShuffled().build()
     }
 }

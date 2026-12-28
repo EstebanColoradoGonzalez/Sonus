@@ -108,8 +108,8 @@ class LibraryViewModelTest {
     ): LibraryViewModel {
         every { browseCatalog(capture(browseQueries)) } returns flowOf(listOf(track))
         every { listGenres(any()) } returns flowOf(listOf(genre))
-        every { listArtists(any(), any()) } returns flowOf(listOf(artist))
-        every { listAlbums(any(), any()) } returns flowOf(listOf(album))
+        every { listArtists(any()) } returns flowOf(listOf(artist))
+        every { listAlbums(any()) } returns flowOf(listOf(album))
         every { listPlaylists() } returns flowOf(listOf(playlist))
         every { observeCatalogEmpty() } returns flowOf(catalogEmpty)
         every { observeLibraryUpdate() } returns MutableStateFlow(update)
@@ -223,10 +223,11 @@ class LibraryViewModelTest {
             // Act (Esc 4) — open a genre
             vm.onCommand(LibraryCommand.OpenGenre(genre))
 
-            // Assert — pushed the artist level
+            // Assert — opened its tracks
             assertThat(vm.uiState.value.canNavigateUp).isTrue()
-            assertThat(vm.uiState.value.currentNode).isEqualTo(LibraryNode.GenreArtists(10, "Rock"))
-            assertThat(vm.uiState.value.content).isEqualTo(LibraryContent.Artists(listOf(artist)))
+            assertThat(vm.uiState.value.currentNode).isEqualTo(LibraryNode.GenreTracks(10, "Rock"))
+            assertThat(vm.uiState.value.content)
+                .isEqualTo(LibraryContent.Tracks(listOf(track), PlaybackSource.Genre(10, TrackSort.TITLE_ASC)))
 
             // Act — navigate up
             vm.onCommand(LibraryCommand.NavigateUp)
@@ -237,19 +238,17 @@ class LibraryViewModelTest {
         }
 
     @Test
-    fun `drills genre to artist to album to tracks`() =
+    fun `shows the tracks of the album when it is opened`() =
         runTest {
             // Arrange
             val vm = viewModel()
             keepSubscribed(vm)
+            vm.onCommand(LibraryCommand.SelectDimension(BrowseDimension.ALBUMS))
 
-            // Act (Esc 4/5/6)
-            vm.onCommand(LibraryCommand.OpenGenre(genre))
-            vm.onCommand(LibraryCommand.OpenArtist(artist))
+            // Act (Scenario 6)
             vm.onCommand(LibraryCommand.OpenAlbum(album))
 
-            // Assert — three levels deep showing the album tracks
-            assertThat(vm.uiState.value.backStack).hasSize(4)
+            // Assert
             assertThat(vm.uiState.value.currentNode).isEqualTo(LibraryNode.AlbumTracks(30, "Opera"))
             assertThat(vm.uiState.value.content)
                 .isEqualTo(LibraryContent.Tracks(listOf(track), PlaybackSource.Album(30)))

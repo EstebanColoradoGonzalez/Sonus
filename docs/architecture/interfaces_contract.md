@@ -445,8 +445,8 @@ data class PlayContext(
 )
 sealed interface PlaybackSource {
     data class Album(val albumId: Long) : PlaybackSource             // Sin las pistas UNKNOWN (US-041).
-    data class Artist(val artistId: Long) : PlaybackSource
-    data class Genre(val genreId: Long) : PlaybackSource
+    data class Artist(val artistId: Long, val sort: TrackSort) : PlaybackSource  // Por Track.artistId, sin las UNKNOWN (US-045).
+    data class Genre(val genreId: Long, val sort: TrackSort) : PlaybackSource    // Sin las pistas UNKNOWN (US-045).
     data class PlaylistRef(val playlistId: PlaylistId) : PlaybackSource
     data class Library(val contentType: ContentType?, val sort: TrackSort) : PlaybackSource  // Pestaña de pistas; NULL = "Todo".
     data class AdHoc(val trackIds: List<TrackId>) : PlaybackSource   // Selección explícita del Oyente.
@@ -457,7 +457,7 @@ sealed interface PlaybackSource {
 
 - **Estado / Efecto:** cola persistida + `PlaybackState.currentQueueItemId` apuntando a la pista inicial; emisión de audio (C6) en tiempo sub-segundo ([RNF-02]).
 - **Sesión guardada:** desde que se construye la cola queda como `PAUSED`, y así se mantiene mientras suena: es lo que se restaura si el SO cierra la aplicación (`TRG-ENV-05`).
-- **Pestañas de pistas (`Library`):** la cola contiene toda la pestaña, en el mismo orden que la lista, aunque se toque un resultado de búsqueda. Queda fija: cambiar después el orden, el tipo de una pista o la búsqueda no la modifica.
+- **Pestañas de pistas, géneros y artistas (`Library`, `Genre`, `Artist`):** la cola contiene toda la lista, en su mismo orden, aunque se toque un resultado de búsqueda. Queda fija: cambiar después el orden, la búsqueda o las etiquetas o el tipo de una pista no la modifica.
 - **Repetición:** queda en `OFF`, guardada en la misma transacción que la cola (US-041). Si el contexto no tiene pistas reproducibles, no cambia.
 - **Aleatorio activo o pedido:** la pista inicial queda primera y todas las demás después, al azar. Con `startShuffled = true` y sin `startTrackId`, la inicial es una pista `AVAILABLE` al azar. El motor baraja al cargar la cola, porque tiene el modo más reciente.
 - **Punto de escucha (`PODCAST`):** antes de reemplazar la cola se guarda el de la pista que se abandona, con las reglas de `Next` (`TRG-PLAY-03`); con pulsaciones pendientes, el de la pista de partida. Solo después se lee el de la primera pista, que puede ser la misma. Si el contexto no tiene pistas reproducibles, no se guarda ni cambia nada.

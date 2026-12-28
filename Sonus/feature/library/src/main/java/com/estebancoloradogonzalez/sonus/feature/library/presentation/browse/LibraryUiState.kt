@@ -70,12 +70,15 @@ data class LibraryUiState(
                 ?.takeIf { !it.isSearchResult && it.items.size > 1 }
 
     /**
-     * Album or playlist that can be played shuffled, or `null` outside them, until their tracks are loaded or in an
-     * empty playlist (US-034 Scenario 9). It is offered even if none of them can be played or matches the search
-     * (US-019 RN-10).
+     * Genre, artist, album or playlist that can be played shuffled, or `null` in the tabs, until its tracks are loaded
+     * or in an empty playlist (US-034 Scenario 9). It is offered even if none of them can be played or matches the
+     * search (US-019 RN-10, US-045 RN-08).
      */
     val shuffleSource: PlaybackSource?
-        get() = currentNode.playbackSource.takeIf { !isLoading && !isContentPending && content.canBeShuffled }
+        get() =
+            currentNode
+                .trackSource(activeSort)
+                .takeIf { canNavigateUp && !isLoading && !isContentPending && content.canBeShuffled }
 }
 
 /**
@@ -109,9 +112,9 @@ internal fun LibraryNode.toBrowseQuery(
                 ->
                     BrowseQuery(textFilter = filter, sort = sort, isDefinedOnly = true)
             }
-        is LibraryNode.GenreArtists ->
+        is LibraryNode.GenreTracks ->
             BrowseQuery(genreId = genreId, textFilter = filter, sort = sort, isDefinedOnly = true)
-        is LibraryNode.ArtistAlbums ->
+        is LibraryNode.ArtistTracks ->
             BrowseQuery(artistId = artistId, textFilter = filter, sort = sort, isDefinedOnly = true)
         is LibraryNode.AlbumTracks -> BrowseQuery(albumId = albumId, textFilter = filter, sort = sort)
         is LibraryNode.PlaylistTracks -> BrowseQuery(playlistId = playlistId, textFilter = filter, sort = sort)

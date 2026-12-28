@@ -6,14 +6,12 @@ import com.estebancoloradogonzalez.sonus.core.domain.port.CatalogBrowseRepositor
 import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
 
-/** Observes the album dimension by `Album.artistId` (`[F-7]`, US-010 Escenario 5). */
+/** Observes the album dimension by `Album.artistId` (`[F-7]`, US-010). */
 class ListAlbumsUseCase
     @Inject
     constructor(
         private val catalogBrowseRepository: CatalogBrowseRepository,
     ) {
-        operator fun invoke(
-            artistId: Long? = null,
-            contentType: ContentType? = null,
-        ): Flow<List<AlbumView>> = catalogBrowseRepository.albums(artistId, contentType)
+        operator fun invoke(contentType: ContentType? = null): Flow<List<AlbumView>> =
+            catalogBrowseRepository.albums(contentType)
     }

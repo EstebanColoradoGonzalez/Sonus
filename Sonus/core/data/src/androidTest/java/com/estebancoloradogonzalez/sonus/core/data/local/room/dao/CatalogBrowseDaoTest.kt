@@ -156,28 +156,28 @@ class CatalogBrowseDaoTest {
         }
 
     @Test
-    fun artistsWithinGenreListsOnlyMatchingArtists() =
+    fun artistsCountOnlyTheirVisibleTracks() =
         runTest {
-            // Arrange (Esc 4)
+            // Arrange (US-010)
             seedCatalog()
 
             // Act
-            val result = dao.artists(genreId = 10, contentType = null).first()
+            val result = dao.artists(contentType = null).first()
 
-            // Assert — only Queen has Rock tracks, counting the 3 visible ones
-            assertThat(result.map { it.id }).containsExactly(20L)
-            assertThat(result.first().trackCount).isEqualTo(3)
+            // Assert
+            assertThat(result.first { it.id == 20L }.trackCount).isEqualTo(3)
         }
 
     @Test
-    fun albumsByArtistUseAlbumArtistIdAndDeriveArtwork() =
+    fun albumsUseAlbumArtistIdAndDeriveArtwork() =
         runTest {
             // Arrange (Esc 5 / [F-7] / [F-5])
             seedCatalog()
 
             // Act
-            val withArtwork = dao.albums(artistId = 20, contentType = null).first()
-            val withoutArtwork = dao.albums(artistId = 21, contentType = null).first()
+            val albums = dao.albums(contentType = null).first()
+            val withArtwork = albums.filter { it.artistId == 20L }
+            val withoutArtwork = albums.filter { it.artistId == 21L }
 
             // Assert — Opera belongs to Queen (Album.artistId=20), has embedded artwork via t1
             assertThat(withArtwork.map { it.id }).containsExactly(30L)
@@ -211,7 +211,7 @@ class CatalogBrowseDaoTest {
     ) = insertTrack(uri, title, 20, 30, 10, ContentType.MUSIC, availability, trackNumber, true)
 
     private suspend fun artworkOfOpera(): String? =
-        dao.albums(artistId = null, contentType = null).first().first { it.id == 30L }.artworkUri
+        dao.albums(contentType = null).first().first { it.id == 30L }.artworkUri
 
     @Test
     fun albumArtworkComesFromTheFirstVisibleTrackThatHasIt_inTheOrderOfTheAlbum() =
@@ -259,7 +259,7 @@ class CatalogBrowseDaoTest {
             insertTrack("loose", null, 1, 1, 1, ContentType.MUSIC, TrackAvailability.AVAILABLE, null, true)
 
             // Act
-            val album = dao.albums(artistId = null, contentType = null).first().first { it.id == 1L }
+            val album = dao.albums(contentType = null).first().first { it.id == 1L }
             val tracks = dao.browseAlbumTracks(albumId = 1, availability = null, textFilter = null).first()
 
             // Assert — the tracks do show their own

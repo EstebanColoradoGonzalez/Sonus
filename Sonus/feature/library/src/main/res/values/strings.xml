@@ -58,8 +58,6 @@
     <string name="library_updating">Actualizando tu biblioteca…</string>
     <string name="library_empty_undefined">No tienes pistas sin definir.</string>
     <string name="library_empty_nothing_defined">Aún no has definido ninguna pista. En «Sin definir», abre el menú «⋮» de una pista, elige «Editar información» y cambia su tipo.</string>
-    <string name="library_empty_artists">No hay artistas en tu biblioteca.</string>
-    <string name="library_empty_albums">No hay álbumes en tu biblioteca.</string>
     <string name="library_empty_playlists">No hay playlists en tu biblioteca.</string>
     <string name="library_empty_playlist">Esta playlist no tiene pistas. Añádelas desde el menú «⋮» de cada pista.</string>
     <string name="library_empty_tracks">No hay pistas en esta vista.</string>

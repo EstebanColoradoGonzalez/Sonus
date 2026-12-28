@@ -52,15 +52,9 @@ class CatalogBrowseRepositoryImpl
 
         override fun genres(contentType: ContentType?): Flow<List<GenreView>> = catalogBrowseDao.genres(contentType)
 
-        override fun artists(
-            genreId: Long?,
-            contentType: ContentType?,
-        ): Flow<List<ArtistView>> = catalogBrowseDao.artists(genreId, contentType)
+        override fun artists(contentType: ContentType?): Flow<List<ArtistView>> = catalogBrowseDao.artists(contentType)
 
-        override fun albums(
-            artistId: Long?,
-            contentType: ContentType?,
-        ): Flow<List<AlbumView>> = catalogBrowseDao.albums(artistId, contentType)
+        override fun albums(contentType: ContentType?): Flow<List<AlbumView>> = catalogBrowseDao.albums(contentType)
 
         override fun albumNumbers(album: AlbumKey): Flow<OperationResult<List<AlbumTrackNumber>>> =
             catalogBrowseDao

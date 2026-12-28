@@ -1,6 +1,7 @@
 package com.estebancoloradogonzalez.sonus.feature.library.presentation.browse
 
 import com.estebancoloradogonzalez.sonus.core.domain.model.PlaybackSource
+import com.estebancoloradogonzalez.sonus.core.domain.model.TrackSort.ALBUM_ASC
 import com.google.common.truth.Truth.assertThat
 import org.junit.jupiter.api.Test
 
@@ -48,6 +49,22 @@ class LibraryUiStateTest {
 
         // Assert
         assertThat(source).isEqualTo(PlaybackSource.Album(30))
+    }
+
+    @Test
+    fun `offers to shuffle the genre or the artist in the order chosen when the search finds nothing`() {
+        // Arrange (US-045 QA-18)
+        val states =
+            listOf(LibraryNode.GenreTracks(genreId = 10, "Rock"), LibraryNode.ArtistTracks(artistId = 20, "Queen"))
+                .map { album.copy(listOf(album.backStack.first(), it), textFilter = "zzz", activeSort = ALBUM_ASC) }
+
+        // Act
+        val sources = states.map { it.shuffleSource }
+
+        // Assert
+        assertThat(sources)
+            .containsExactly(PlaybackSource.Genre(10, ALBUM_ASC), PlaybackSource.Artist(20, ALBUM_ASC))
+            .inOrder()
     }
 
     @Test

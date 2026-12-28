@@ -49,11 +49,11 @@ import com.estebancoloradogonzalez.sonus.feature.library.presentation.playlist.R
 
 /**
  * Library navigation screen (US-010, `TRG-NAV-01`). Presents the taxonomic dimensions as tabs
- * (Escenario 1), drills Genre → Artist → Album → Tracks (Escenario 4/5/6), renders sentinel groups
+ * (Scenario 1), opens a genre, an artist or an album into its tracks (Scenario 6, US-045), renders sentinel groups
  * with localized labels (Escenario 8), flags `UNSUPPORTED` tracks as non-playable (Escenario 9) and
- * shows informative empty states without errors (Scenario 10/11). Inside an album or a tab of tracks, tapping one
- * starts playback and navigates to the full player (US-013 Scenario 1, US-041); an empty playable context
- * surfaces a non-blocking snackbar (Scenario 9). An album can also be played shuffled (US-019). Adding a
+ * shows informative empty states without errors (Scenario 10/11). Inside any of them or a tab of tracks, tapping
+ * one starts playback and navigates to the full player (US-013 Scenario 1, US-041); an empty playable context
+ * surfaces a non-blocking snackbar (Scenario 9). What is opened can also be played shuffled (US-019). Adding a
  * track to the queue stays here and shows a notice, which replaces the previous one (US-020). The playlists
  * have their own tab, where they are created (US-032), renamed (US-033), deleted (US-037) and opened, and any track
  * can be added to them (US-034), taken out of them (US-035) and moved within them (US-036). The file of any track
@@ -293,8 +293,8 @@ private fun EmptyBody(uiState: LibraryUiState) {
 private fun LibraryNode.breadcrumbTitle(): String =
     when (this) {
         is LibraryNode.Root -> stringResource(dimension.labelRes())
-        is LibraryNode.GenreArtists -> genreName.orLabel(R.string.library_no_genre)
-        is LibraryNode.ArtistAlbums -> artistName.orLabel(R.string.library_no_artist)
+        is LibraryNode.GenreTracks -> genreName.orLabel(R.string.library_no_genre)
+        is LibraryNode.ArtistTracks -> artistName.orLabel(R.string.library_no_artist)
         is LibraryNode.AlbumTracks -> albumName.orLabel(R.string.library_no_album)
         is LibraryNode.PlaylistTracks -> playlistName
     }

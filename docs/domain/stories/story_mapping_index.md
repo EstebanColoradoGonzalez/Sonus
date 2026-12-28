@@ -94,6 +94,8 @@ Las épicas siguen el orden cronológico de la relación del Oyente con su bibli
 - **[US-042]** Elegir el número de pista viendo los que ya usa el álbum -> `./US-042-numero-pista-album/historia.md` | **Estado:** `Lista para Revisión`
 - **[US-043]** Cambiar la carátula de una pista o de un álbum -> `./US-043-cambiar-caratula/historia.md` | **Estado:** `Lista para Revisión`
 - **[US-044]** Mantener la biblioteca al día sin escanear a mano -> `./US-044-biblioteca-al-dia/historia.md` | **Estado:** `Lista para Revisión`
+- **[US-045]** Escuchar seguido todo un género o un artista -> `./US-045-generos-artistas-sin-niveles/historia.md` | **Estado:** `Lista para Revisión`
+- **[US-046]** Conservar el tipo de cada pista en su archivo -> `./US-046-tipo-en-el-archivo/historia.md` | **Estado:** `Borrador (PO)`
 
 ## 3. Restricciones Transversales (RNF Implícitos)
 
@@ -141,4 +143,4 @@ Las épicas siguen el orden cronológico de la relación del Oyente con su bibli
 
 - **Objetivo de la Liberación:** Habilitar la curación de la biblioteca —edición de metadatos, gestión completa de playlists y eliminación física de archivos— que activa los ciclos de refinamiento de metadatos, enriquecimiento de playlists y depuración de la colección.
 - **Historias Incluidas:**
-  - `[US-031]`, `[US-032]`, `[US-033]`, `[US-034]`, `[US-035]`, `[US-036]`, `[US-037]`, `[US-038]`, `[US-041]`, `[US-042]`, `[US-043]`, `[US-044]`
+  - `[US-031]`, `[US-032]`, `[US-033]`, `[US-034]`, `[US-035]`, `[US-036]`, `[US-037]`, `[US-038]`, `[US-041]`, `[US-042]`, `[US-043]`, `[US-044]`, `[US-045]`, `[US-046]`

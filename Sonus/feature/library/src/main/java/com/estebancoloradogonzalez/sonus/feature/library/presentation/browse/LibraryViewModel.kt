@@ -114,11 +114,11 @@ class LibraryViewModel
         fun onCommand(command: LibraryCommand) =
             when (command) {
                 is LibraryCommand.SelectDimension -> selectDimension(command)
-                is LibraryCommand.OpenGenre -> push(LibraryNode.GenreArtists(command.genre.id, command.genre.name))
-                is LibraryCommand.OpenArtist -> push(LibraryNode.ArtistAlbums(command.artist.id, command.artist.name))
-                is LibraryCommand.OpenAlbum -> push(LibraryNode.AlbumTracks(command.album.id, command.album.name))
+                is LibraryCommand.OpenGenre -> open(LibraryNode.GenreTracks(command.genre.id, command.genre.name))
+                is LibraryCommand.OpenArtist -> open(LibraryNode.ArtistTracks(command.artist.id, command.artist.name))
+                is LibraryCommand.OpenAlbum -> open(LibraryNode.AlbumTracks(command.album.id, command.album.name))
                 is LibraryCommand.OpenPlaylist ->
-                    push(LibraryNode.PlaylistTracks(command.playlist.id, command.playlist.name))
+                    open(LibraryNode.PlaylistTracks(command.playlist.id, command.playlist.name))
                 LibraryCommand.NavigateUp -> navigateUp()
                 is LibraryCommand.SetTextFilter -> setTextFilter(command.query)
                 LibraryCommand.ClearTextFilter -> setTextFilter("")
@@ -165,8 +165,9 @@ class LibraryViewModel
             backStack.value = listOf(LibraryNode.Root(command.dimension))
         }
 
-        private fun push(node: LibraryNode) {
-            backStack.update { it + node }
+        /** There is a single level under each tab, so tapping two rows in a row does not pile them up. */
+        private fun open(node: LibraryNode) {
+            backStack.update { listOf(it.first(), node) }
         }
 
         private fun navigateUp() {
@@ -194,13 +195,12 @@ class LibraryViewModel
         ): Flow<LibraryContent> =
             when (node) {
                 is LibraryNode.Root -> rootContent(node, sort)
-                is LibraryNode.GenreArtists ->
-                    dimensions.listArtists(genreId = node.genreId).map { LibraryContent.Artists(it) }
-                is LibraryNode.ArtistAlbums ->
-                    dimensions.listAlbums(artistId = node.artistId).map { LibraryContent.Albums(it) }
+                is LibraryNode.GenreTracks,
+                is LibraryNode.ArtistTracks,
+                -> browseCatalog.trackContent(node, filter = null, sort)
                 is LibraryNode.AlbumTracks ->
                     browseCatalog(BrowseQuery(albumId = node.albumId))
-                        .map { LibraryContent.Tracks(it, node.playbackSource) }
+                        .map { LibraryContent.Tracks(it, node.trackSource(sort)) }
                 is LibraryNode.PlaylistTracks -> browseCatalog.playlistContent(node, filter = null, sort)
             }
 

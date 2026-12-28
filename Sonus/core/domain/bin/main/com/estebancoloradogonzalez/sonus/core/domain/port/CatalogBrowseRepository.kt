@@ -27,17 +27,11 @@ interface CatalogBrowseRepository {
     /** Genres that have at least one visible track, optionally restricted to [contentType]. */
     fun genres(contentType: ContentType?): Flow<List<GenreView>>
 
-    /** Artists that have at least one visible track (`Track.artistId`), optionally within [genreId]/[contentType]. */
-    fun artists(
-        genreId: Long?,
-        contentType: ContentType?,
-    ): Flow<List<ArtistView>>
+    /** Artists that have at least one visible track (`Track.artistId`), optionally restricted to [contentType]. */
+    fun artists(contentType: ContentType?): Flow<List<ArtistView>>
 
-    /** Albums (by `Album.artistId`, `[F-7]`), optionally restricted to [artistId]/[contentType]. */
-    fun albums(
-        artistId: Long?,
-        contentType: ContentType?,
-    ): Flow<List<AlbumView>>
+    /** Albums (by `Album.artistId`, `[F-7]`), optionally restricted to [contentType]. */
+    fun albums(contentType: ContentType?): Flow<List<AlbumView>>
 
     /**
      * The tracks of exactly this [album], by number and then by title, with the ones of `UNKNOWN` type too: their files

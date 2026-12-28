@@ -1,0 +1,53 @@
+PROTOTIPO: propuesta pendiente de validación con diseño
+
+HU #046: Conservar el tipo de cada pista en su archivo
+Plataforma: móvil
+
+1. "Editar información", tipo ya guardado en el archivo (no cambia)
+
++------------------------------------------+
+|  ‹ Volver    Editar información  Guardar |
+|  …                                       |
+|  Tipo                                    |
+|   ( ) Música   (•) Podcast               |
+|   ( ) Sin definir                        |
++------------------------------------------+
+
+2. TIPO PENDIENTE: por ejemplo, la pista está sonando
+
++------------------------------------------+
+|  ‹ Volver    Editar información  Guardar |
+|  …                                       |
+|  Tipo                                    |
+|   ( ) Música   (•) Podcast               |
+|   ( ) Sin definir                        |
+|   Aún no está guardado en el archivo.    |  <- nuevo
+|   Sonus lo hará cuando pueda             |
++------------------------------------------+
+
+   Si falta el permiso de escritura, en su lugar:
+   "Sonus no tiene permiso para modificar este archivo.
+   Quita su carpeta fuente y vuelve a agregarla"
+
+3. FORMATO NO EDITABLE: por ejemplo, Opus
+
++------------------------------------------+
+|  ‹ Volver    Editar información  Guardar |
+|   Este formato no permite editar las     |
+|   etiquetas. Solo puedes cambiar el      |
+|   tipo, que se perderá si reinstalas     |  <- cambia
+|   Sonus                                  |
+|  …                                       |
+|  Tipo                                    |
+|   (•) Música   ( ) Podcast               |
+|   ( ) Sin definir                        |
++------------------------------------------+
+
+4. TRAS REINSTALAR Y ESCANEAR: las pistas entran clasificadas
+
++------------------------------------------+
+|  Todo | Música | Podcasts | Sin definir… |
+|                  ========                |
+|  [▒▒]  Entrevista 12                  ⋮  |
+|        Radio Local · Sin álbum           |
++------------------------------------------+

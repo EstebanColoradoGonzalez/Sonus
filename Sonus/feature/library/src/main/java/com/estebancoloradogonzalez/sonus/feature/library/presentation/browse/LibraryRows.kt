@@ -111,10 +111,11 @@ private fun TrackSort.labelRes(): Int =
 
 /**
  * Renders the current navigation level as a virtualized list (US-010). Called from `LibraryScreen`.
- * Tapping a track inside an album (US-013 Scenario 1) or a tab of tracks (US-041 Scenario 5) plays all of it from that
- * one; the tracks found from the other levels do not answer. Every list of tracks lets add them to the queue
- * (US-020 Scenario 4) or to a playlist (US-034 Scenario 1) and correct them (US-031
- * RN-01). The one of a playlist is [PlaylistTrackList]. The [order] of the content tells when it is another list.
+ * Tapping a track inside a genre, an artist (US-045 Scenario 4), an album (US-013 Scenario 1) or a tab of tracks
+ * (US-041 Scenario 5) plays all of it from that one; the ones found from the other tabs do not answer. Every
+ * list of tracks lets add them to the queue (US-020 Scenario 4) or to a playlist (US-034 Scenario 1) and correct them
+ * (US-031 RN-01). The one of a playlist is [PlaylistTrackList]. The [order] of the content tells when it is another
+ * list.
  */
 @Composable
 internal fun ContentList(

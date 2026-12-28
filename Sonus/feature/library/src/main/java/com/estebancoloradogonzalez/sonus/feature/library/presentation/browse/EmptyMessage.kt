@@ -10,20 +10,19 @@ internal fun LibraryUiState.emptyMessageRes(): Int =
         isSearchActive -> R.string.library_search_empty
         isCatalogEmpty && isUpdating && selectedDimension != BrowseDimension.PLAYLISTS -> R.string.library_updating
         isCatalogEmpty && selectedDimension != BrowseDimension.PLAYLISTS -> R.string.library_empty_catalog
-        else -> content.emptyMessageRes(isTab = contentNode is LibraryNode.Root)
+        else -> content.emptyMessageRes()
     }
 
 /**
  * With tracks in the library, the tab of genres, artists or albums is only empty when none has a type yet (US-041
  * Scenario 13).
  */
-private fun LibraryContent.emptyMessageRes(isTab: Boolean): Int =
+private fun LibraryContent.emptyMessageRes(): Int =
     when (this) {
-        is LibraryContent.Genres -> R.string.library_empty_nothing_defined
-        is LibraryContent.Artists ->
-            if (isTab) R.string.library_empty_nothing_defined else R.string.library_empty_artists
-        is LibraryContent.Albums ->
-            if (isTab) R.string.library_empty_nothing_defined else R.string.library_empty_albums
+        is LibraryContent.Genres,
+        is LibraryContent.Artists,
+        is LibraryContent.Albums,
+        -> R.string.library_empty_nothing_defined
         is LibraryContent.Playlists -> R.string.library_empty_playlists
         is LibraryContent.Tracks ->
             if (source.isUndefinedOnes) R.string.library_empty_undefined else R.string.library_empty_tracks

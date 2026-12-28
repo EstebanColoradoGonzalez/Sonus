@@ -60,6 +60,12 @@ def expect(condition, detail=""):
 
 # Device
 
+# A server of its own, which only looks for this emulator: the shared one, at 5037, may be stuck, and then the emulator
+# seems to hang while starting. Other sessions also use that one, so it is not restarted.
+os.environ["ANDROID_ADB_SERVER_PORT"] = "5039"
+os.environ["ADB_LOCAL_TRANSPORT_MAX_PORT"] = "5555"
+
+
 def sdk():
     local = PROJECT / "local.properties"
     found = re.search(r"(?m)^sdk\.dir=(.+)$", local.read_text(encoding="utf-8")) if local.exists() else None

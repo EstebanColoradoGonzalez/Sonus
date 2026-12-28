@@ -22,7 +22,7 @@ python .claude/skills/sonus-herramientas/scripts/<script>.py
 | En el emulador | `emulador.py encender` | Lo arranca, espera, instala los APK del código actual y deja Sonus con datos vacíos |
 | En el emulador | `emulador.py instrumentadas [ClaseTest …]` | Ejecuta las pruebas instrumentadas y separa los fallos ya conocidos |
 | En el emulador | `emulador.py recorrer US-NNN guion.py` | Recorre los casos del guion, cada uno con la biblioteca recién sembrada. Sigue tras un fallo, y da la pantalla y una captura |
-| En el emulador | `emulador.py medir US-NNN tocar` (o `recuperar`) | Tiempo hasta que suena, o hasta recuperar la sesión, con 6 y con 5000 pistas |
+| En el emulador | `emulador.py medir US-NNN tocar` (o `genero`, `artista`, `recuperar`) | Tiempo hasta que suena, desde "Todo" o desde un género o un artista con todas las pistas, o hasta recuperar la sesión, con 6 y con 5000 pistas |
 | En el emulador | `emulador.py apagar` | Apaga solo el que inició el script |
 | Cerrar | `registro.py US-NNN` | Crea `dev-record.md` con lo que sabe el repositorio. Completa cada `<<…>>` |
 | Cerrar | `cerrar.py US-NNN --nota "…"` | Actualiza `index.md`, el mapa, `cambios.md` y `README.md`. Con `--simular` no escribe |

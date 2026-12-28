@@ -4,7 +4,7 @@ Usage:
   python emulador.py encender                          starts it and installs the APKs of `verificar.py apk`
   python emulador.py instrumentadas [ClassTest ...]    runs the instrumented tests; without classes, all of them
   python emulador.py recorrer US-NNN walk.py           runs the cases that walk.py declares (see movil.py)
-  python emulador.py medir US-NNN tocar|recuperar      times with 6 and with 5000 tracks
+  python emulador.py medir US-NNN tocar|genero|artista|recuperar      times with 6 and with 5000 tracks
   python emulador.py apagar
 
 `recorrer` and `medir` share 10 minutes per story. With `--ampliar "motivo"` they go on past them.
@@ -96,6 +96,8 @@ def turn_on() -> None:
             shell(f"settings put global {scale} 0")
         # The ones of the system cover the buttons of the top.
         shell("settings put global heads_up_notifications_enabled 0")
+    # With the computer busy, "System UI isn't responding" covers Sonus. `recorrer` finds its crashes in logcat.
+    shell("settings put global hide_error_dialogs 1")
     for apk in apks():
         adb("install", "-r", "-t", "-g", apk)
     # A debug APK starts three times slower without this.
@@ -223,6 +225,18 @@ def until(state_name: str) -> str:
     return UNTIL.format(package=PACKAGE, state=state_name)
 
 
+GROUPS = {"genero": ("Géneros", "UPDATE track SET genreId = 1, contentType = 'MUSIC'"),
+          "artista": ("Artistas", "UPDATE track SET artistId = 1, contentType = 'MUSIC'")}
+"""Tab that lists the group, and how all the tracks get into a single one."""
+
+
+def open_group(name: str) -> None:
+    """The only row of its tab."""
+    movil.tab(GROUPS[name][0])
+    movil.tap(" pistas  ›", exact=False)
+    see("Reproducir en aleatorio")
+
+
 def measure(story: str, what: str, extended: str | None) -> int:
     """The clock runs in the device, so adb does not count. The debug APK is slower than an installed application."""
     left(story, extended)
@@ -231,11 +245,13 @@ def measure(story: str, what: str, extended: str | None) -> int:
     print(f"Carga del emulador: {shell('cat /proc/loadavg').split()[0]}")
     for library, titles in (("small", ["Alba", "Bruma", "Charla", "Duna", "Eco"]),
                             ("large", [f"Pista {number:04d}" for number in range(1, 6)])):
-        seed(library)
+        seed(library, [GROUPS[what][1]] if what in GROUPS else ())
         launch()
         see(titles[0], limit=20)
+        if what in GROUPS:
+            open_group(what)
         times = []
-        if what == "tocar":
+        if what != "recuperar":
             for title in titles:
                 x, y = center(see(title))
                 times.append(int(shell(f"s=$(date +%s%3N); input tap {x} {y}" + until("PLAYING|3"))))
@@ -270,7 +286,7 @@ def main() -> int:
     walking.add_argument("guion")
     measuring = commands.add_parser("medir")
     measuring.add_argument("historia")
-    measuring.add_argument("que", choices=["tocar", "recuperar"])
+    measuring.add_argument("que", choices=["tocar", "genero", "artista", "recuperar"])
     for limited in (walking, measuring):
         limited.add_argument("--ampliar", metavar="MOTIVO")
     args = parser.parse_args()

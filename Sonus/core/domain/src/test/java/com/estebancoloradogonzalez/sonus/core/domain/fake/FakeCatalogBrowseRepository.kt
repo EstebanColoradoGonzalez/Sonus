@@ -27,8 +27,8 @@ class FakeCatalogBrowseRepository(
 ) : CatalogBrowseRepository {
     var receivedBrowseQuery: BrowseQuery? = null
     var receivedGenresContentType: ContentType? = null
-    var receivedArtistsGenreId: Long? = null
-    var receivedAlbumsArtistId: Long? = null
+    var receivedArtistsContentType: ContentType? = null
+    var receivedAlbumsContentType: ContentType? = null
     var receivedAlbumKey: AlbumKey? = null
 
     override fun browse(query: BrowseQuery): Flow<List<TrackView>> {
@@ -41,19 +41,13 @@ class FakeCatalogBrowseRepository(
         return flowOf(genres)
     }
 
-    override fun artists(
-        genreId: Long?,
-        contentType: ContentType?,
-    ): Flow<List<ArtistView>> {
-        receivedArtistsGenreId = genreId
+    override fun artists(contentType: ContentType?): Flow<List<ArtistView>> {
+        receivedArtistsContentType = contentType
         return flowOf(artists)
     }
 
-    override fun albums(
-        artistId: Long?,
-        contentType: ContentType?,
-    ): Flow<List<AlbumView>> {
-        receivedAlbumsArtistId = artistId
+    override fun albums(contentType: ContentType?): Flow<List<AlbumView>> {
+        receivedAlbumsContentType = contentType
         return flowOf(albums)
     }
 

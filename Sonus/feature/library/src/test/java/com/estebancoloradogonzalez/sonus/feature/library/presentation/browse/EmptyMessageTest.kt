@@ -7,8 +7,8 @@ import org.junit.jupiter.api.Test
 
 /** What is told instead of each empty list (US-041). */
 class EmptyMessageTest {
-    private val genre = LibraryNode.GenreArtists(genreId = 10, "Rock")
-    private val artist = LibraryNode.ArtistAlbums(artistId = 20, "Queen")
+    private val genre = LibraryNode.GenreTracks(genreId = 10, "Rock")
+    private val artist = LibraryNode.ArtistTracks(artistId = 20, "Queen")
     private val album = LibraryNode.AlbumTracks(albumId = 30, "Opera")
 
     /** The tab of [dimension], or the level [opened] from it, without rows. */
@@ -19,8 +19,8 @@ class EmptyMessageTest {
         val node = opened ?: LibraryNode.Root(dimension)
         val content =
             when (node) {
-                is LibraryNode.GenreArtists -> LibraryContent.Artists(emptyList())
-                is LibraryNode.ArtistAlbums -> LibraryContent.Albums(emptyList())
+                is LibraryNode.GenreTracks,
+                is LibraryNode.ArtistTracks,
                 is LibraryNode.AlbumTracks,
                 is LibraryNode.PlaylistTracks,
                 -> LibraryContent.Tracks(emptyList(), node.trackSource(TrackSort.TITLE_ASC))
@@ -77,8 +77,8 @@ class EmptyMessageTest {
     }
 
     @Test
-    fun `keeps the message of the level when an open genre, artist or album runs out of defined tracks`() {
-        // Arrange (QA-05)
+    fun `tells that there are no tracks when an open genre, artist or album runs out of defined ones`() {
+        // Arrange (QA-05, US-045 QA-11)
         val states =
             listOf(
                 empty(BrowseDimension.GENRES, genre),
@@ -90,12 +90,7 @@ class EmptyMessageTest {
         val messages = states.map { it.emptyMessageRes() }
 
         // Assert
-        assertThat(messages)
-            .containsExactly(
-                R.string.library_empty_artists,
-                R.string.library_empty_albums,
-                R.string.library_empty_tracks,
-            ).inOrder()
+        assertThat(messages.distinct()).containsExactly(R.string.library_empty_tracks)
     }
 
     @Test

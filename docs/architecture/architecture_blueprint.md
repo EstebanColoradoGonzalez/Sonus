@@ -232,7 +232,7 @@ graph TB
   - **Estructuras Atómicas Clave (Clases/Tipos):**
     - `TrackView`: proyección de presentación del `Track` con dimensiones resueltas (centinelas `id=1` y `title=NULL` mapeados a etiqueta localizada en presentación). Salida de `TRG-NAV-01`.
     - `NowPlayingState`, `ScanState`, `ScanSummary`: modelos de estado observable (contrato §2.4/§2.5), transportados por `Flow`.
-    - `PlaybackSource` (`Album`/`Artist`/`Genre`/`PlaylistRef`/`Library`/`AdHoc`): `sealed interface` que define el contexto de construcción de cola (`TRG-PLAY-01`). `Library` es una pestaña de pistas, con su tipo y su orden; la lista y la cola comparten el mismo `ORDER BY` (`TRACK_ORDER`).
+    - `PlaybackSource` (`Album`/`Artist`/`Genre`/`PlaylistRef`/`Library`/`AdHoc`): `sealed interface` que define el contexto de construcción de cola (`TRG-PLAY-01`). `Library` es una pestaña de pistas, con su tipo y su orden; `Genre` y `Artist` también llevan el orden. En los tres, la lista y la cola comparten el mismo `ORDER BY` (`TRACK_ORDER`).
 - **Módulo / Componente:** `Puertos (Interfaces de Repositorio)`
   - **Responsabilidad (SRP):** Declarar los contratos que la capa de Datos implementa, invirtiendo la dependencia.
   - **Interfaces Expuestas:** Interfaces `suspend`/`Flow` consumidas por los casos de uso.
