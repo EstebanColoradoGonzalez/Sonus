@@ -11,13 +11,13 @@ import com.estebancoloradogonzalez.sonus.core.domain.usecase.DetectSourceFolderO
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.GetSourceFolderRemovalImpactUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.ObserveSourceFoldersUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.RemoveSourceFolderUseCase
-import com.estebancoloradogonzalez.sonus.core.domain.usecase.RescanLibraryUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -32,8 +32,8 @@ import javax.inject.Inject
  *
  * The story's new rule is overlap: [DetectSourceFolderOverlapUseCase] is evaluated against the
  * folders already registered BEFORE the add, so a folder nested inside (or containing) another is
- * still registered but reported as an overlap warning (AC4). Every successful add marks pending scan
- * content (AC6); the scan itself is US-007.
+ * still registered but reported as an overlap warning (AC4). The tracks of every folder added are brought in by
+ * themselves (US-044); the scan of all of them is US-007.
  */
 @HiltViewModel
 class SettingsSourceFoldersViewModel
@@ -44,7 +44,7 @@ class SettingsSourceFoldersViewModel
         private val addSourceFolder: AddSourceFolderUseCase,
         private val getRemovalImpact: GetSourceFolderRemovalImpactUseCase,
         private val removeSourceFolder: RemoveSourceFolderUseCase,
-        private val rescanLibrary: RescanLibraryUseCase,
+        private val libraryUpdates: LibraryUpdateUseCases,
     ) : ViewModel() {
         private val _uiState = MutableStateFlow(SettingsSourceFoldersUiState())
         val uiState: StateFlow<SettingsSourceFoldersUiState> = _uiState.asStateFlow()
@@ -54,10 +54,13 @@ class SettingsSourceFoldersViewModel
 
         init {
             viewModelScope.launch {
-                observeSourceFolders().collect { folders ->
+                combine(observeSourceFolders(), libraryUpdates.observe(), ::Pair).collect { (folders, updates) ->
                     _uiState.update { state ->
                         state.copy(
                             folders = folders.map { folder -> SourceFolderUi(folder.id, folder.displayPath) },
+                            isUpdating = updates.addedFolderIds.isNotEmpty(),
+                            unreadFolders =
+                                folders.filter { it.id in updates.unreadFolderIds }.map { it.displayPath },
                         )
                     }
                 }
@@ -87,9 +90,10 @@ class SettingsSourceFoldersViewModel
             }
             // Fire-and-forget: the scan runs in the background (WorkManager, single-flight); the UI is
             // never blocked (AC7) and progress is observed by US-009, not here.
-            rescanLibrary(ScanMode.INCREMENTAL)
-            _uiState.update { it.copy(hasPendingScanContent = false) }
-            emit(SettingsSourceFoldersEvent.NotifyRescanStarted)
+            viewModelScope.launch {
+                libraryUpdates.rescan(ScanMode.INCREMENTAL)
+                emit(SettingsSourceFoldersEvent.NotifyRescanStarted)
+            }
         }
 
         private fun addFolder(treeUri: String) {
@@ -98,7 +102,7 @@ class SettingsSourceFoldersViewModel
                 val overlaps = detectSourceFolderOverlap(treeUri)
                 when (val result = addSourceFolder(LibraryCommand.AddSourceFolder(treeUri))) {
                     is OperationResult.Success -> {
-                        _uiState.update { it.copy(hasPendingScanContent = true) }
+                        libraryUpdates.withFolder(result.data)
                         emit(
                             if (overlaps) {
                                 SettingsSourceFoldersEvent.NotifyOverlap

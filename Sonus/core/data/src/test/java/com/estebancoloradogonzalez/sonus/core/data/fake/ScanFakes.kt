@@ -3,6 +3,8 @@ package com.estebancoloradogonzalez.sonus.core.data.fake
 import com.estebancoloradogonzalez.sonus.core.data.id3.Id3DataSource
 import com.estebancoloradogonzalez.sonus.core.data.id3.RawTrackMetadata
 import com.estebancoloradogonzalez.sonus.core.data.local.saf.DiscoveredFile
+import com.estebancoloradogonzalez.sonus.core.data.local.saf.FileStamp
+import com.estebancoloradogonzalez.sonus.core.data.local.saf.FolderListing
 import com.estebancoloradogonzalez.sonus.core.data.local.saf.SafDataSource
 import com.estebancoloradogonzalez.sonus.core.domain.model.ContentType
 import com.estebancoloradogonzalez.sonus.core.domain.model.ScanState
@@ -13,18 +15,22 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
-/** Returns preconfigured files per tree URI, or throws [SecurityException] to simulate lost access. */
+/** Returns preconfigured files per tree URI. The folders of [unreadTrees] do not answer. */
 class FakeSafDataSource(
-    private val filesByTree: Map<String, List<DiscoveredFile>> = emptyMap(),
-    private val throwSecurity: Boolean = false,
+    var filesByTree: Map<String, List<DiscoveredFile>> = emptyMap(),
+    var unreadTrees: Set<String> = emptySet(),
     private val missingUris: Set<String> = emptySet(),
 ) : SafDataSource {
+    /** What a file is like when it is looked at again, if it is not as it was listed. */
+    var stampsNow: Map<String, FileStamp?> = emptyMap()
+
     override suspend fun isMissing(uri: String): Boolean = uri in missingUris
 
-    override suspend fun listAudioFiles(treeUri: String): List<DiscoveredFile> {
-        if (throwSecurity) throw SecurityException("permission revoked")
-        return filesByTree[treeUri].orEmpty()
-    }
+    override suspend fun listAudioFiles(treeUri: String): FolderListing =
+        FolderListing(filesByTree[treeUri].orEmpty(), isComplete = treeUri !in unreadTrees)
+
+    override suspend fun stampOf(uri: String): FileStamp? =
+        if (uri in stampsNow) stampsNow[uri] else filesByTree.values.flatten().firstOrNull { it.uri == uri }?.stamp
 }
 
 /** Returns preconfigured metadata per URI; defaults to a minimal available track. */

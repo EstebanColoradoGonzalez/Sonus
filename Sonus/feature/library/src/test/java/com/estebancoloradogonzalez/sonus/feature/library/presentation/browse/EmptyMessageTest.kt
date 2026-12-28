@@ -122,4 +122,19 @@ class EmptyMessageTest {
         // Assert
         assertThat(messages.distinct()).containsExactly(R.string.library_search_empty)
     }
+
+    @Test
+    fun `tells that the library is being updated except in the playlists when it is empty`() {
+        // Arrange (US-044 Scenario 5)
+        val states =
+            listOf(BrowseDimension.ALL, BrowseDimension.GENRES, BrowseDimension.PLAYLISTS)
+                .map { empty(it).copy(isCatalogEmpty = true, isUpdating = true) }
+
+        // Act
+        val messages = states.map { it.emptyMessageRes() }
+
+        // Assert
+        assertThat(messages.take(2).distinct()).containsExactly(R.string.library_updating)
+        assertThat(messages.last()).isNotEqualTo(R.string.library_updating)
+    }
 }

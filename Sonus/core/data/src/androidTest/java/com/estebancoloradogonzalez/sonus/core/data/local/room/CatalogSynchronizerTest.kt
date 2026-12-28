@@ -94,12 +94,15 @@ class CatalogSynchronizerTest {
         fileLastModifiedMs = fileLastModifiedMs,
     )
 
+    /** The folder could be read whole, and those are its files. */
+    private fun found(vararg uris: String) = listOf(FolderContent(sourceFolderId, uris.toSet()))
+
     @Test
     fun resolvesAbsentMetadataToSentinel() =
         runTest {
             // Arrange (AC9) — a track with no artist/album/genre tags
             val track = scannedTrack("content://doc/a", null, null, null)
-            val summary = synchronizer.sync(listOf(track), listOf(track.uri))
+            val summary = synchronizer.sync(listOf(track), found(track.uri))
 
             // Assert — resolved to the id = 1 sentinels, never inferred
             assertThat(summary.added).isEqualTo(1)
@@ -115,8 +118,8 @@ class CatalogSynchronizerTest {
             val track = scannedTrack("content://doc/a", "Rock", "Album", "Pop")
 
             // Act - a track arrives and then goes
-            synchronizer.sync(listOf(track), listOf(track.uri))
-            synchronizer.sync(emptyList(), emptyList())
+            synchronizer.sync(listOf(track), found(track.uri))
+            synchronizer.sync(emptyList(), found())
 
             // Assert
             assertThat(database.playlistDao().observeAll().first().map { it.name }).containsExactly("Para correr")
@@ -127,11 +130,11 @@ class CatalogSynchronizerTest {
         runTest {
             // Arrange — first scan creates the "Rock" artist through one track
             val track = scannedTrack("content://doc/a", "Rock", "Album", "Pop")
-            synchronizer.sync(listOf(track), listOf(track.uri))
+            synchronizer.sync(listOf(track), found(track.uri))
             assertThat(database.artistDao().findIdByName("Rock")).isNotNull()
 
             // Act — a scan with no files purges the track and its now-orphan dimensions (§6.2)
-            val summary = synchronizer.sync(emptyList(), emptyList())
+            val summary = synchronizer.sync(emptyList(), found())
 
             // Assert
             assertThat(summary.purged).isEqualTo(1)
@@ -146,13 +149,13 @@ class CatalogSynchronizerTest {
             // Arrange — first scan populates a non-empty catalog with two distinct dimension sets
             val a = scannedTrack("content://doc/a", "Rock", "AlbumR", "Pop")
             val b = scannedTrack("content://doc/b", "Jazz", "AlbumJ", "Smooth")
-            synchronizer.sync(listOf(a, b), listOf(a.uri, b.uri))
+            synchronizer.sync(listOf(a, b), found(a.uri, b.uri))
 
             // Act — a re-scan where: 'a' remains, 'b' disappears (purge), a new 'c' with absent
             // metadata is added, and an undecodable 'd' is indexed as UNSUPPORTED (AC3/4/6/7/8/9/10)
             val c = scannedTrack("content://doc/c", null, null, null)
             val d = scannedTrack("content://doc/d", null, null, null, TrackAvailability.UNSUPPORTED)
-            val summary = synchronizer.sync(listOf(a, c, d), listOf(a.uri, c.uri, d.uri))
+            val summary = synchronizer.sync(listOf(a, c, d), found(a.uri, c.uri, d.uri))
 
             // Assert — deterministic counters and coherent catalog
             assertThat(summary.added).isEqualTo(2)
@@ -173,12 +176,12 @@ class CatalogSynchronizerTest {
             // Arrange — a non-empty catalog with 'a' and 'b'
             val a = scannedTrack("content://doc/a", "Rock", "AlbumR", "Pop")
             val b = scannedTrack("content://doc/b", "Jazz", "AlbumJ", "Smooth")
-            synchronizer.sync(listOf(a, b), listOf(a.uri, b.uri))
+            synchronizer.sync(listOf(a, b), found(a.uri, b.uri))
 
             // Act — INCREMENTAL write-side: 'a' was skipped upstream (still discovered, NOT processed),
             // 'b' disappeared (absent from discovered), 'c' is new (AC1 preserve / AC4 purge)
             val c = scannedTrack("content://doc/c", "Blues", "AlbumC", "Soul")
-            val summary = synchronizer.sync(listOf(c), listOf(a.uri, c.uri))
+            val summary = synchronizer.sync(listOf(c), found(a.uri, c.uri))
 
             // Assert — 'a' survives untouched, 'b' purged, 'c' inserted
             assertThat(summary.added).isEqualTo(1)
@@ -196,7 +199,7 @@ class CatalogSynchronizerTest {
             // Arrange — two tracks persisted with distinct on-disk modification times
             val a = scannedTrack("content://doc/a", "Rock", "AlbumR", "Pop", fileLastModifiedMs = 10L)
             val b = scannedTrack("content://doc/b", "Jazz", "AlbumJ", "Smooth", fileLastModifiedMs = 20L)
-            synchronizer.sync(listOf(a, b), listOf(a.uri, b.uri))
+            synchronizer.sync(listOf(a, b), found(a.uri, b.uri))
 
             // Act
             val fingerprints = synchronizer.indexedFingerprints()
@@ -208,7 +211,7 @@ class CatalogSynchronizerTest {
     /** 'a', by "Rock", was added at 1_000 as a podcast and is now marked as [availability]. */
     private suspend fun markedTrack(availability: TrackAvailability): Track {
         val a = scannedTrack("content://doc/a", "Rock", "AlbumR", "Pop", fileLastModifiedMs = 10L).copy(title = "Song")
-        synchronizer.sync(listOf(a), listOf(a.uri))
+        synchronizer.sync(listOf(a), found(a.uri))
         val saved = checkNotNull(database.trackDao().findByUri(a.uri))
         val marked = saved.copy(contentType = ContentType.PODCAST, availability = availability)
         database.trackDao().update(marked)
@@ -237,7 +240,7 @@ class CatalogSynchronizerTest {
             val readAgain = scannedTrack(marked.uri, "Jazz", "AlbumJ", "Smooth", fileLastModifiedMs = 10L)
 
             // Act
-            val summary = synchronizer.sync(listOf(readAgain), listOf(marked.uri))
+            val summary = synchronizer.sync(listOf(readAgain), found(marked.uri))
 
             // Assert
             val recovered = checkNotNull(database.trackDao().findByUri(marked.uri))
@@ -258,7 +261,7 @@ class CatalogSynchronizerTest {
                 scannedTrack(marked.uri, null, null, null, TrackAvailability.UNSUPPORTED, fileLastModifiedMs = 20L)
 
             // Act
-            val summary = synchronizer.sync(listOf(unreadable), listOf(marked.uri))
+            val summary = synchronizer.sync(listOf(unreadable), found(marked.uri))
 
             // Assert
             assertThat(summary.unsupported).isEqualTo(1)
@@ -271,7 +274,7 @@ class CatalogSynchronizerTest {
         runTest {
             // Arrange
             val before = scannedTrack("content://doc/a", "Old", "Album", null)
-            synchronizer.sync(listOf(before), listOf(before.uri))
+            synchronizer.sync(listOf(before), found(before.uri))
             val track = checkNotNull(database.trackDao().findByUri(before.uri))
             timeProvider.nowMs = 900L
 
@@ -294,12 +297,12 @@ class CatalogSynchronizerTest {
         runTest {
             // Arrange
             val scanned = scannedTrack("content://doc/a", "Artist", null, null)
-            synchronizer.sync(listOf(scanned), listOf(scanned.uri))
+            synchronizer.sync(listOf(scanned), found(scanned.uri))
             val trackId = checkNotNull(database.trackDao().findByUri(scanned.uri)).id
             synchronizer.applyEdit(trackId, edited = null, ContentType.PODCAST)
 
             // Act
-            synchronizer.sync(listOf(scanned.copy(fileLastModifiedMs = 9L)), listOf(scanned.uri))
+            synchronizer.sync(listOf(scanned.copy(fileLastModifiedMs = 9L)), found(scanned.uri))
 
             // Assert
             assertThat(database.trackDao().findById(trackId)?.contentType).isEqualTo(ContentType.PODCAST)
@@ -310,7 +313,7 @@ class CatalogSynchronizerTest {
         runTest {
             // Arrange
             val scanned = scannedTrack("content://doc/a", "Artist", null, null)
-            synchronizer.sync(listOf(scanned), listOf(scanned.uri))
+            synchronizer.sync(listOf(scanned), found(scanned.uri))
             val trackId = checkNotNull(database.trackDao().findByUri(scanned.uri)).id
             synchronizer.applyEdit(trackId, edited = null, ContentType.PODCAST)
             database.playbackProgressDao().upsert(PlaybackProgress(trackId, positionMs = 30_000L))
@@ -323,6 +326,52 @@ class CatalogSynchronizerTest {
             // Assert
             assertThat(kept).isNotNull()
             assertThat(database.playbackProgressDao().positionMsFor(trackId)).isNull()
+        }
+
+    @Test
+    fun keepsTheTracksOfAFolderThatCouldNotBeRead() =
+        runTest {
+            // Arrange (US-044 RN-07)
+            val track = scannedTrack("content://doc/a", "Rock", "Album", "Pop")
+            synchronizer.sync(listOf(track), found(track.uri))
+
+            // Act
+            val summary = synchronizer.sync(emptyList(), wholeFolders = emptyList())
+
+            // Assert
+            assertThat(summary.purged).isEqualTo(0)
+            assertThat(database.trackDao().findByUri(track.uri)).isNotNull()
+        }
+
+    @Test
+    fun removesMoreTracksThanSqliteTakesAtOnce() =
+        runTest {
+            // Arrange (US-044 T3)
+            val tracks = (1..2_500).map { scannedTrack("content://doc/$it", "Rock", "Album", "Pop") }
+            synchronizer.sync(tracks, found(*tracks.map { it.uri }.toTypedArray()))
+
+            // Act
+            val summary = synchronizer.sync(emptyList(), found("content://doc/1"))
+
+            // Assert
+            assertThat(summary.purged).isEqualTo(2_499)
+            assertThat(database.trackDao().locations().map { it.uri }).containsExactly("content://doc/1")
+        }
+
+    @Test
+    fun knowsTheUnreadableTracksButNotTheMissingOnesForTheAutomaticUpdate() =
+        runTest {
+            // Arrange (US-044 RN-03)
+            val marked = markedTrack(TrackAvailability.UNSUPPORTED)
+            val whenUnsupported = synchronizer.knownFingerprints()
+
+            // Act
+            database.trackDao().update(marked.copy(availability = TrackAvailability.MISSING))
+            val whenMissing = synchronizer.knownFingerprints()
+
+            // Assert
+            assertThat(whenUnsupported).containsExactly(marked.uri, 10L)
+            assertThat(whenMissing).isEmpty()
         }
 
     private class SettableTimeProvider : TimeProvider {

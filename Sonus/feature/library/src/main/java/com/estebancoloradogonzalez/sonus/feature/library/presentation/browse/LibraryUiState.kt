@@ -20,7 +20,9 @@ import com.estebancoloradogonzalez.sonus.core.domain.model.TrackView
  * [isSearchActive] the [content] is always a track list filtered across title/artist/album.
  * [activeSort] is the sort criterion of the flat track list (US-012), transient and never persisted
  * (CT-02); the album view keeps its own track-number ordering and ignores it, and so does a playlist with its own.
- * [contentNode] is the level the [content] belongs to, which lags behind the current one until it is loaded.
+ * [contentNode] is the level the [content] belongs to, and [contentOrder] its search and sort. They lag behind the
+ * current ones until it is loaded. [isUpdating] tells that the library is being updated by itself, which is only told
+ * while it is empty (US-044).
  */
 data class LibraryUiState(
     val backStack: List<LibraryNode> = listOf(LibraryNode.Root(BrowseDimension.INITIAL)),
@@ -30,6 +32,8 @@ data class LibraryUiState(
     val textFilter: String = "",
     val activeSort: TrackSort = TrackSort.TITLE_ASC,
     val contentNode: LibraryNode = backStack.last(),
+    val contentOrder: ContentOrder = ContentOrder(),
+    val isUpdating: Boolean = false,
 ) {
     val currentNode: LibraryNode get() = backStack.last()
 

@@ -2,6 +2,7 @@ package com.estebancoloradogonzalez.sonus.feature.settings.presentation.settings
 
 import app.cash.turbine.test
 import com.estebancoloradogonzalez.sonus.core.domain.error.DomainError
+import com.estebancoloradogonzalez.sonus.core.domain.model.LibraryUpdateState
 import com.estebancoloradogonzalez.sonus.core.domain.model.ScanMode
 import com.estebancoloradogonzalez.sonus.core.domain.model.SourceFolder
 import com.estebancoloradogonzalez.sonus.core.domain.model.SourceFolderRemovalImpact
@@ -12,13 +13,16 @@ import com.estebancoloradogonzalez.sonus.core.domain.usecase.GetSourceFolderRemo
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.ObserveSourceFoldersUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.RemoveSourceFolderUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.RescanLibraryUseCase
+import com.estebancoloradogonzalez.sonus.core.domain.usecase.UpdateLibraryWithFolderUseCase
 import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -36,6 +40,8 @@ class SettingsSourceFoldersViewModelTest {
     private val getRemovalImpact = mockk<GetSourceFolderRemovalImpactUseCase>()
     private val removeSourceFolder = mockk<RemoveSourceFolderUseCase>()
     private val rescanLibrary = mockk<RescanLibraryUseCase>(relaxed = true)
+    private val updateWithFolder = mockk<UpdateLibraryWithFolderUseCase>(relaxed = true)
+    private val updates = MutableStateFlow(LibraryUpdateState())
 
     @BeforeEach
     fun setUp() {
@@ -55,7 +61,11 @@ class SettingsSourceFoldersViewModelTest {
             addSourceFolder,
             getRemovalImpact,
             removeSourceFolder,
-            rescanLibrary,
+            LibraryUpdateUseCases(
+                observe = mockk { every { this@mockk() } returns updates },
+                withFolder = updateWithFolder,
+                rescan = rescanLibrary,
+            ),
         )
     }
 
@@ -71,7 +81,7 @@ class SettingsSourceFoldersViewModelTest {
 
         // Assert
         assertThat(vm.uiState.value.folders).hasSize(2)
-        assertThat(vm.uiState.value.hasPendingScanContent).isFalse()
+        assertThat(vm.uiState.value.isUpdating).isFalse()
     }
 
     @Test
@@ -86,63 +96,75 @@ class SettingsSourceFoldersViewModelTest {
         }
 
     @Test
-    fun `notifies added and marks pending scan when the folder is registered without overlap`() =
+    fun `notifies added and brings its tracks in when the folder is registered without overlap`() =
         runTest {
-            // AC1/AC6 — success path, no overlap
+            // Arrange - AC1/AC6 — success path, no overlap
             coEvery { detectSourceFolderOverlap(any()) } returns false
             coEvery { addSourceFolder(any()) } returns OperationResult.Success(1L)
             val vm = viewModel()
 
             vm.events.test {
+                // Act
                 vm.onCommand(SettingsSourceFoldersCommand.FolderPicked("content://tree/1"))
+
+                // Assert
                 assertThat(awaitItem()).isEqualTo(SettingsSourceFoldersEvent.NotifyFolderAdded)
             }
-            assertThat(vm.uiState.value.hasPendingScanContent).isTrue()
+            verify(exactly = 1) { updateWithFolder(1L) }
         }
 
     @Test
-    fun `notifies overlap and marks pending scan when the registered folder overlaps another`() =
+    fun `notifies overlap and brings its tracks in when the registered folder overlaps another`() =
         runTest {
-            // AC4 — registered but overlapping
+            // Arrange - AC4 — registered but overlapping
             coEvery { detectSourceFolderOverlap(any()) } returns true
             coEvery { addSourceFolder(any()) } returns OperationResult.Success(2L)
             val vm = viewModel()
 
             vm.events.test {
+                // Act
                 vm.onCommand(SettingsSourceFoldersCommand.FolderPicked("content://tree/2"))
+
+                // Assert
                 assertThat(awaitItem()).isEqualTo(SettingsSourceFoldersEvent.NotifyOverlap)
             }
-            assertThat(vm.uiState.value.hasPendingScanContent).isTrue()
+            verify(exactly = 1) { updateWithFolder(2L) }
         }
 
     @Test
-    fun `notifies duplicate without marking pending scan when the folder is a duplicate`() =
+    fun `notifies duplicate without updating the library when the folder is a duplicate`() =
         runTest {
-            // AC3
+            // Arrange - AC3
             coEvery { detectSourceFolderOverlap(any()) } returns false
             coEvery { addSourceFolder(any()) } returns OperationResult.Failure(DomainError.DuplicateSourceFolder)
             val vm = viewModel()
 
             vm.events.test {
+                // Act
                 vm.onCommand(SettingsSourceFoldersCommand.FolderPicked("content://tree/1"))
+
+                // Assert
                 assertThat(awaitItem()).isEqualTo(SettingsSourceFoldersEvent.NotifyDuplicate)
             }
-            assertThat(vm.uiState.value.hasPendingScanContent).isFalse()
+            verify(exactly = 0) { updateWithFolder(any()) }
         }
 
     @Test
     fun `notifies permission denied when the OS denies the permission`() =
         runTest {
-            // AC5 — permission denied
+            // Arrange - AC5 — permission denied
             coEvery { detectSourceFolderOverlap(any()) } returns false
             coEvery { addSourceFolder(any()) } returns OperationResult.Failure(DomainError.PermissionDenied)
             val vm = viewModel()
 
             vm.events.test {
+                // Act
                 vm.onCommand(SettingsSourceFoldersCommand.FolderPicked("content://tree/1"))
+
+                // Assert
                 assertThat(awaitItem()).isEqualTo(SettingsSourceFoldersEvent.NotifyPermissionDenied)
             }
-            assertThat(vm.uiState.value.hasPendingScanContent).isFalse()
+            verify(exactly = 0) { updateWithFolder(any()) }
         }
 
     @Test
@@ -232,29 +254,61 @@ class SettingsSourceFoldersViewModelTest {
         }
 
     @Test
-    fun `enqueues an incremental rescan clearing pending scan on RescanClicked with folders`() =
+    fun `enqueues an incremental rescan when there are folders on RescanClicked`() =
         runTest {
-            // US-007 AC1 — manual re-scan with at least one folder configured
+            // Arrange - US-007 AC1 — manual re-scan with at least one folder configured
             val vm = viewModel(listOf(folder(1L)))
 
             vm.events.test {
+                // Act
                 vm.onCommand(SettingsSourceFoldersCommand.RescanClicked)
+
+                // Assert
                 assertThat(awaitItem()).isEqualTo(SettingsSourceFoldersEvent.NotifyRescanStarted)
             }
-            assertThat(vm.uiState.value.hasPendingScanContent).isFalse()
-            verify(exactly = 1) { rescanLibrary(ScanMode.INCREMENTAL) }
+            coVerify(exactly = 1) { rescanLibrary(ScanMode.INCREMENTAL) }
         }
 
     @Test
-    fun `notifies no folders and does not enqueue on RescanClicked without folders`() =
+    fun `notifies no folders without starting a scan when there are none on RescanClicked`() =
         runTest {
-            // US-007 — the scan needs at least one source folder (US-005 precondition)
+            // Arrange - US-007 — the scan needs at least one source folder (US-005 precondition)
             val vm = viewModel(emptyList())
 
             vm.events.test {
+                // Act
                 vm.onCommand(SettingsSourceFoldersCommand.RescanClicked)
+
+                // Assert
                 assertThat(awaitItem()).isEqualTo(SettingsSourceFoldersEvent.NotifyNoFoldersToScan)
             }
-            verify(exactly = 0) { rescanLibrary(any()) }
+            coVerify(exactly = 0) { rescanLibrary(any()) }
         }
+
+    @Test
+    fun `tells that the library is being updated only when the tracks of a new folder are arriving`() {
+        // Arrange (US-044 Scenario 5)
+        val vm = viewModel(listOf(folder(1L)))
+        updates.value = LibraryUpdateState(isWorking = true, addedFolderIds = setOf(1L))
+        val whileArriving = vm.uiState.value.isUpdating
+
+        // Act
+        updates.value = LibraryUpdateState(isWorking = true)
+
+        // Assert
+        assertThat(whileArriving).isTrue()
+        assertThat(vm.uiState.value.isUpdating).isFalse()
+    }
+
+    @Test
+    fun `names the new folder when it could not be read`() {
+        // Arrange (US-044 Scenario 8)
+        val vm = viewModel(listOf(folder(1L), folder(2L)))
+
+        // Act
+        updates.value = LibraryUpdateState(unreadFolderIds = setOf(2L, 9L))
+
+        // Assert
+        assertThat(vm.uiState.value.unreadFolders).containsExactly("Folder 2")
+    }
 }

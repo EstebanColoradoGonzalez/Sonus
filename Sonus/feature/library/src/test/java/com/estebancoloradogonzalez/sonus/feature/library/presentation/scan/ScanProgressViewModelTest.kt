@@ -10,7 +10,6 @@ import com.google.common.truth.Truth.assertThat
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
-import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -115,7 +114,7 @@ class ScanProgressViewModelTest {
         vm.onCommand(ScanProgressCommand.Retry)
 
         // Assert
-        verify { rescanLibrary() }
+        coVerify { rescanLibrary() }
     }
 
     @Test
@@ -154,5 +153,17 @@ class ScanProgressViewModelTest {
 
         // Assert
         coVerify(exactly = 1) { dismissScanResult() }
+    }
+
+    @Test
+    fun `names the folders when they could not be read`() {
+        // Arrange (US-044 Scenario 8)
+        val result = summary().copy(unreadFolders = listOf("Tarjeta"))
+
+        // Act
+        val vm = viewModel(ScanState.Finished(result))
+
+        // Assert
+        assertThat(vm.uiState.value.summary?.unreadFolders).containsExactly("Tarjeta")
     }
 }

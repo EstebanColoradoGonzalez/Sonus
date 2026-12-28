@@ -10,6 +10,7 @@ import com.estebancoloradogonzalez.sonus.core.domain.model.TrackSort
 import com.estebancoloradogonzalez.sonus.core.domain.result.OperationResult
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.BrowseCatalogUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.ObserveCatalogEmptyUseCase
+import com.estebancoloradogonzalez.sonus.core.domain.usecase.ObserveLibraryUpdateUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
@@ -51,6 +52,7 @@ class LibraryViewModel
         private val dimensions: DimensionUseCases,
         private val queue: QueueUseCases,
         observeCatalogEmpty: ObserveCatalogEmptyUseCase,
+        observeLibraryUpdate: ObserveLibraryUpdateUseCase,
     ) : ViewModel() {
         private val backStack = MutableStateFlow<List<LibraryNode>>(listOf(LibraryNode.Root(BrowseDimension.INITIAL)))
 
@@ -70,11 +72,19 @@ class LibraryViewModel
                 .map { it.trim().ifBlank { null } }
                 .distinctUntilChanged()
 
-        /** What is shown, with the level it belongs to. */
-        private val contentFlow: Flow<Pair<LibraryNode, LibraryContent>> =
+        /** What is shown, with the level it belongs to and its order. */
+        private val contentFlow: Flow<Triple<LibraryNode, ContentOrder, LibraryContent>> =
             combine(backStack, debouncedFilter, activeSort) { stack, filter, sort ->
-                Triple(stack.last(), filter, sort)
-            }.flatMapLatest { (node, filter, sort) -> contentFor(node, filter, sort).map { node to it } }
+                stack.last() to ContentOrder(filter, sort)
+            }.flatMapLatest { (node, order) ->
+                contentFor(node, order.textFilter, order.sort).map { Triple(node, order, it) }
+            }
+
+        /** Whether the library is empty, and whether it is being updated by itself meanwhile. */
+        private val catalogFlow: Flow<Pair<Boolean, Boolean>> =
+            combine(observeCatalogEmpty(), observeLibraryUpdate()) { isEmpty, update ->
+                isEmpty to (isEmpty && update.isUpdating)
+            }.distinctUntilChanged()
 
         val uiState: StateFlow<LibraryUiState> =
             combine(
@@ -82,16 +92,18 @@ class LibraryViewModel
                 searchInput,
                 activeSort,
                 contentFlow,
-                observeCatalogEmpty(),
-            ) { stack, input, sort, (contentNode, content), catalogEmpty ->
+                catalogFlow,
+            ) { stack, input, sort, (contentNode, contentOrder, content), (isCatalogEmpty, isUpdating) ->
                 LibraryUiState(
                     backStack = stack,
                     content = content,
-                    isCatalogEmpty = catalogEmpty,
+                    isCatalogEmpty = isCatalogEmpty,
                     isLoading = false,
                     textFilter = input,
                     activeSort = sort,
                     contentNode = contentNode,
+                    contentOrder = contentOrder,
+                    isUpdating = isUpdating,
                 )
             }.stateIn(
                 scope = viewModelScope,

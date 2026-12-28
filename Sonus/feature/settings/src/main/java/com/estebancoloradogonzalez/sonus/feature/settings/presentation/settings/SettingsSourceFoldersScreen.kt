@@ -211,8 +211,11 @@ private fun SettingsSourceFoldersContent(
             text = stringResource(R.string.settings_source_folders_body),
             style = MaterialTheme.typography.bodyMedium,
         )
-        if (uiState.hasPendingScanContent) {
-            PendingScanBanner(modifier = Modifier.padding(top = 16.dp))
+        if (uiState.isUpdating) {
+            UpdateBanner(text = stringResource(R.string.settings_source_folders_updating))
+        }
+        uiState.unreadFolders.forEach { name ->
+            UpdateBanner(text = stringResource(R.string.settings_source_folders_unread, name))
         }
         Box(
             modifier =
@@ -256,13 +259,16 @@ private fun SettingsSourceFoldersContent(
 }
 
 @Composable
-private fun PendingScanBanner(modifier: Modifier = Modifier) {
+private fun UpdateBanner(text: String) {
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(top = 16.dp),
         color = MaterialTheme.colorScheme.secondaryContainer,
     ) {
         Text(
-            text = stringResource(R.string.settings_source_folders_pending_scan),
+            text = text,
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.padding(12.dp),
         )

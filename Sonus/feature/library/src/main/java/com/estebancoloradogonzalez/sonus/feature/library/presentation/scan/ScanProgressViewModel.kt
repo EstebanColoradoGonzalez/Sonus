@@ -53,7 +53,7 @@ class ScanProgressViewModel
         private fun retry() {
             dismissed = true
             _uiState.update { it.copy(phase = ScanProgressPhase.HIDDEN) }
-            rescanLibrary()
+            viewModelScope.launch { rescanLibrary() }
         }
 
         private fun dismiss() {
@@ -93,6 +93,7 @@ class ScanProgressViewModel
                                         purged = state.summary.purged,
                                         unsupported = state.summary.unsupported,
                                         orphanDimsPurged = state.summary.orphanDimsPurged,
+                                        unreadFolders = state.summary.unreadFolders,
                                     ),
                             )
                         }

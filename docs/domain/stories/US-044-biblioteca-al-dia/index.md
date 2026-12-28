@@ -2,7 +2,7 @@
 story_number: 044
 title: "Mantener la biblioteca al día sin escanear a mano"
 slug: "biblioteca-al-dia"
-estado: "Borrador (PO)"
+estado: "Lista para Revisión"
 autor: "Esteban Colorado González"
 fecha_creacion: "2026-12-28"
 ---
@@ -12,5 +12,5 @@ fecha_creacion: "2026-12-28"
 | Fase | Estado | Fecha |
 |------|--------|-------|
 | Creación HU | ✅ Completada | 2026-12-28 |
-| Refinamiento Técnico | ⏳ Pendiente | |
-| Desarrollo | ⏳ Pendiente | |
+| Refinamiento Técnico | ✅ Completada | 2026-12-28 |
+| Desarrollo | ✅ Completada | 2026-12-28 |

@@ -3,13 +3,13 @@ package com.estebancoloradogonzalez.sonus.feature.settings.presentation.settings
 /**
  * Immutable UI state of the post-onboarding Source Folders management screen (US-005).
  *
- * [hasPendingScanContent] turns true after the Listener adds a folder in this session: the register
- * does not trigger a scan (AC6), so the screen surfaces a non-intrusive "content pending to scan"
- * notice, offering to start the re-scan explicitly (delegated to US-007).
+ * [isUpdating] tells that the tracks of a folder just added are being brought into the library, and [unreadFolders] are
+ * the names of the ones that could not be read since they were added (US-044 Scenario 5).
  */
 data class SettingsSourceFoldersUiState(
     val folders: List<SourceFolderUi> = emptyList(),
-    val hasPendingScanContent: Boolean = false,
+    val isUpdating: Boolean = false,
+    val unreadFolders: List<String> = emptyList(),
     val pendingRemoval: PendingRemovalUi? = null,
 )
 

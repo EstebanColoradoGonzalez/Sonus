@@ -6,6 +6,7 @@ import com.estebancoloradogonzalez.sonus.core.domain.fake.FakeCatalogRepository
 import com.estebancoloradogonzalez.sonus.core.domain.fake.FakeMetadataEditor
 import com.estebancoloradogonzalez.sonus.core.domain.fake.FakeScanStateEmitter
 import com.estebancoloradogonzalez.sonus.core.domain.fake.FakeSourceFolderRepository
+import com.estebancoloradogonzalez.sonus.core.domain.fake.libraryUpdatesWith
 import com.estebancoloradogonzalez.sonus.core.domain.model.ScanMode
 import com.estebancoloradogonzalez.sonus.core.domain.model.ScanState
 import com.estebancoloradogonzalez.sonus.core.domain.model.ScanSummary
@@ -16,6 +17,7 @@ import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -25,12 +27,13 @@ import org.junit.jupiter.api.Test
 class ScanLibraryUseCaseTest {
     private val editor = FakeMetadataEditor()
     private val lock = LibraryWriteLock()
+    private val libraryUpdates = libraryUpdatesWith()
 
     private fun scanLibrary(
         folders: FakeSourceFolderRepository,
         catalog: FakeCatalogRepository,
         emitter: FakeScanStateEmitter,
-    ) = ScanLibraryUseCase(folders, catalog, emitter, editor, lock)
+    ) = ScanLibraryUseCase(folders, catalog, emitter, editor, lock, libraryUpdates)
 
     @Test
     fun `starts once the track that is being saved is finished when a scan is requested meanwhile`() =
@@ -109,5 +112,22 @@ class ScanLibraryUseCaseTest {
             // Assert
             assertThat(result).isEqualTo(OperationResult.Failure(error))
             assertThat(emitter.emissions.last()).isEqualTo(ScanState.Aborted(error))
+        }
+
+    @Test
+    fun `lets the automatic update go on when the scan ends`() =
+        runTest {
+            // Arrange (US-044 RN-04)
+            val catalog = FakeCatalogRepository()
+            val updates = libraryUpdatesWith(catalog, lock = lock, dispatcher = StandardTestDispatcher(testScheduler))
+            val folders = FakeSourceFolderRepository()
+            val useCase = ScanLibraryUseCase(folders, catalog, FakeScanStateEmitter(), editor, lock, updates)
+
+            // Act
+            useCase(LibraryCommand.Scan())
+            advanceUntilIdle()
+
+            // Assert
+            assertThat(catalog.updates).hasSize(1)
         }
 }

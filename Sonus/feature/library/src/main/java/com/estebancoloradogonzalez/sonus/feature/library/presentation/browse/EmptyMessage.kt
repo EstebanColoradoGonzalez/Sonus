@@ -8,6 +8,7 @@ import com.estebancoloradogonzalez.sonus.feature.library.R
 internal fun LibraryUiState.emptyMessageRes(): Int =
     when {
         isSearchActive -> R.string.library_search_empty
+        isCatalogEmpty && isUpdating && selectedDimension != BrowseDimension.PLAYLISTS -> R.string.library_updating
         isCatalogEmpty && selectedDimension != BrowseDimension.PLAYLISTS -> R.string.library_empty_catalog
         else -> content.emptyMessageRes(isTab = contentNode is LibraryNode.Root)
     }

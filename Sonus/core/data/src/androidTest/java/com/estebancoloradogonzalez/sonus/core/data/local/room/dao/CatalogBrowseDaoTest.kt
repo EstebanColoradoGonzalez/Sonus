@@ -237,7 +237,7 @@ class CatalogBrowseDaoTest {
         runTest {
             // Arrange (US-040 QA-10)
             seedCatalog()
-            database.trackDao().deleteAll()
+            database.trackDao().deleteExcept(emptyList())
             insertInOpera("mi", "Mi Primer Día", trackNumber = null)
             insertInOpera("eterna", "eterna Soledad", trackNumber = null)
             insertInOpera("same", "Eterna Soledad", trackNumber = null)

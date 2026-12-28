@@ -9,6 +9,7 @@ import com.estebancoloradogonzalez.sonus.core.domain.model.BrowseQuery
 import com.estebancoloradogonzalez.sonus.core.domain.model.ContentType
 import com.estebancoloradogonzalez.sonus.core.domain.model.EnqueueMode
 import com.estebancoloradogonzalez.sonus.core.domain.model.GenreView
+import com.estebancoloradogonzalez.sonus.core.domain.model.LibraryUpdateState
 import com.estebancoloradogonzalez.sonus.core.domain.model.PlaybackSource
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackAvailability
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackSort
@@ -21,6 +22,7 @@ import com.estebancoloradogonzalez.sonus.core.domain.usecase.ListArtistsUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.ListGenresUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.ListPlaylistsUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.ObserveCatalogEmptyUseCase
+import com.estebancoloradogonzalez.sonus.core.domain.usecase.ObserveLibraryUpdateUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.PlayContextUseCase
 import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
@@ -54,6 +56,7 @@ class LibraryViewModelTest {
     private val playContext = mockk<PlayContextUseCase>()
     private val enqueue = mockk<EnqueueUseCase>()
     private val observeCatalogEmpty = mockk<ObserveCatalogEmptyUseCase>()
+    private val observeLibraryUpdate = mockk<ObserveLibraryUpdateUseCase>()
     private val dispatcher = UnconfinedTestDispatcher()
     private val browseQueries = mutableListOf<BrowseQuery>()
 
@@ -99,16 +102,20 @@ class LibraryViewModelTest {
             fileLastModifiedMs = 1,
         )
 
-    private fun viewModel(catalogEmpty: Boolean = false): LibraryViewModel {
+    private fun viewModel(
+        catalogEmpty: Boolean = false,
+        update: LibraryUpdateState = LibraryUpdateState(),
+    ): LibraryViewModel {
         every { browseCatalog(capture(browseQueries)) } returns flowOf(listOf(track))
         every { listGenres(any()) } returns flowOf(listOf(genre))
         every { listArtists(any(), any()) } returns flowOf(listOf(artist))
         every { listAlbums(any(), any()) } returns flowOf(listOf(album))
         every { listPlaylists() } returns flowOf(listOf(playlist))
         every { observeCatalogEmpty() } returns flowOf(catalogEmpty)
+        every { observeLibraryUpdate() } returns MutableStateFlow(update)
         val queue = QueueUseCases(playContext, enqueue)
         val dimensions = DimensionUseCases(listGenres, listArtists, listAlbums, listPlaylists)
-        return LibraryViewModel(browseCatalog, dimensions, queue, observeCatalogEmpty)
+        return LibraryViewModel(browseCatalog, dimensions, queue, observeCatalogEmpty, observeLibraryUpdate)
     }
 
     private fun TestScope.keepSubscribed(viewModel: LibraryViewModel) {
@@ -788,6 +795,32 @@ class LibraryViewModelTest {
 
             // Assert
             assertThat(states.mapNotNull { it.reorderablePlaylist }).isEmpty()
+        }
+
+    @Test
+    fun `tells that it is being updated when it is empty`() =
+        runTest {
+            // Arrange (US-044 Scenario 5)
+            val vm = viewModel(catalogEmpty = true, update = LibraryUpdateState(isWorking = true))
+
+            // Act
+            keepSubscribed(vm)
+
+            // Assert
+            assertThat(vm.uiState.value.isUpdating).isTrue()
+        }
+
+    @Test
+    fun `says nothing of the update when it has tracks`() =
+        runTest {
+            // Arrange (US-044 RN-05)
+            val vm = viewModel(update = LibraryUpdateState(isWorking = true))
+
+            // Act
+            keepSubscribed(vm)
+
+            // Assert
+            assertThat(vm.uiState.value.isUpdating).isFalse()
         }
 
     private companion object {

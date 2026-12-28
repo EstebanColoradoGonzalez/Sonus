@@ -6,6 +6,7 @@ import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.ArtistDao
 import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.GenreDao
 import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.PlaybackProgressDao
 import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.TrackDao
+import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.TrackFingerprint
 import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.Album
 import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.Artist
 import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.Genre
@@ -22,15 +23,15 @@ import javax.inject.Inject
  * Deterministic catalog synchronizer (blueprint C-04). Runs the whole diff in a **single Room
  * transaction** ([androidx.room.withTransaction]): resolves each dimension name to its id
  * (get-or-create; absent name → `id = 1` sentinel, Invariant 4), upserts the [processed][sync] tracks
- * by URI, purges tracks whose URI is no longer among the discovered set (Invariant 2) and purges
- * orphan dimensions (§6.2). Returns the counts that make up the [ScanSummary].
+ * by URI, purges the tracks that are no longer in the folders that were read whole (Invariant 2, US-044 RN-07) and
+ * purges orphan dimensions (§6.2). Returns the counts that make up the [ScanSummary].
  *
  * The `INCREMENTAL` skip of unchanged files (US-008 AC1) happens upstream in `CatalogRepositoryImpl`,
  * which reads [indexedFingerprints] to avoid re-extracting metadata; this class stays the
  * deterministic writer and receives the full discovered URI set so purge never removes a skipped but
  * still-present track.
  */
-@Suppress("LongParameterList") // One DAO per table the scan writes, all in the same transaction.
+@Suppress("LongParameterList", "TooManyFunctions") // One DAO per table, and every write of the catalog.
 class CatalogSynchronizer
     @Inject
     constructor(
@@ -48,17 +49,27 @@ class CatalogSynchronizer
          * marked as not playable are left out, so they are always read again (US-029 RN-09).
          */
         suspend fun indexedFingerprints(): Map<String, Long> =
-            trackDao.fingerprints().associate { it.uri to it.fileLastModifiedMs }
+            fingerprintsOf { it.availability == TrackAvailability.AVAILABLE }
+
+        /**
+         * The same with the ones whose file could not be read, for the automatic update: they are only read again when
+         * their file changes (US-044 RN-03). The ones whose file was missing are left out: if found, it is back.
+         */
+        suspend fun knownFingerprints(): Map<String, Long> =
+            fingerprintsOf { it.availability != TrackAvailability.MISSING }
+
+        private suspend fun fingerprintsOf(isIncluded: (TrackFingerprint) -> Boolean): Map<String, Long> =
+            trackDao.fingerprints().filter(isIncluded).associate { it.uri to it.fileLastModifiedMs }
 
         /**
          * @param processed tracks the scan decided to (re)write — new or changed files; in
          *   `INCREMENTAL` the unchanged ones are already filtered out upstream.
-         * @param discoveredUris every URI found by the SAF traversal (including skipped ones); tracks
-         *   whose URI is absent from this set are purged (Invariant 2).
+         * @param wholeFolders every URI found (including skipped ones) in the folders that could be read whole; their
+         *   other tracks are purged (Invariant 2). The tracks of any other folder are kept (US-044 RN-07).
          */
         suspend fun sync(
             processed: List<ScannedTrack>,
-            discoveredUris: List<String>,
+            wholeFolders: List<FolderContent>,
         ): ScanSummary =
             database.withTransaction {
                 val dateAddedMs = timeProvider.nowMs()
@@ -72,14 +83,7 @@ class CatalogSynchronizer
                         trackDao.update(existing.updatedWith(track))
                     }
                 }
-                val purged =
-                    sessionPointerKeeper.keepingPlace {
-                        if (discoveredUris.isEmpty()) {
-                            trackDao.deleteAll()
-                        } else {
-                            trackDao.deleteWhereUriNotIn(discoveredUris)
-                        }
-                    }
+                val purged = purgeMissing(wholeFolders)
                 val orphanDimsPurged = purgeOrphanDimensions()
                 ScanSummary(
                     added = added,
@@ -88,6 +92,20 @@ class CatalogSynchronizer
                     orphanDimsPurged = orphanDimsPurged,
                 )
             }
+
+        private suspend fun purgeMissing(wholeFolders: List<FolderContent>): Int {
+            val urisByFolder = wholeFolders.associate { it.folderId to it.uris }
+            val gone =
+                trackDao.locations()
+                    .filter { track -> urisByFolder[track.sourceFolderId]?.let { track.uri !in it } ?: false }
+                    .map { it.id }
+            if (gone.isEmpty()) {
+                return 0
+            }
+            return sessionPointerKeeper.keepingPlace {
+                gone.chunked(MAX_SQL_VARIABLES).sumOf { trackDao.deleteByIds(it) }
+            }
+        }
 
         /**
          * Applies an edit of the Listener to [trackId] (US-031): what its file says after writing it, when it [was
@@ -167,5 +185,6 @@ class CatalogSynchronizer
 
         private companion object {
             const val SENTINEL_ID = 1L
+            const val MAX_SQL_VARIABLES = 999
         }
     }

@@ -188,6 +188,14 @@ private fun FinishedBody(
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.padding(top = 4.dp),
         )
+        summary.unreadFolders.forEach { name ->
+            Text(
+                text = stringResource(R.string.scan_overlay_unread_folder, name),
+                style = MaterialTheme.typography.bodyMedium,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
     }
     Button(
         onClick = onGoToLibrary,

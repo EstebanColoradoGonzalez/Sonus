@@ -31,10 +31,14 @@ enum class ScanProgressPhase {
     ABORTED,
 }
 
-/** Presentation projection of the scan result: the four counters the summary renders (AC6). */
+/**
+ * Presentation projection of the scan result: the four counters the summary renders (AC6), and the names of the folders
+ * that could not be read (US-044 Scenario 8).
+ */
 data class ScanResultUi(
     val added: Int,
     val purged: Int,
     val unsupported: Int,
     val orphanDimsPurged: Int,
+    val unreadFolders: List<String> = emptyList(),
 )

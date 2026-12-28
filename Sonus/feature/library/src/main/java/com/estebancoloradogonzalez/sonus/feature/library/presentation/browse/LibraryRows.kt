@@ -114,7 +114,7 @@ private fun TrackSort.labelRes(): Int =
  * Tapping a track inside an album (US-013 Scenario 1) or a tab of tracks (US-041 Scenario 5) plays all of it from that
  * one; the tracks found from the other levels do not answer. Every list of tracks lets add them to the queue
  * (US-020 Scenario 4) or to a playlist (US-034 Scenario 1) and correct them (US-031
- * RN-01). The one of a playlist is [PlaylistTrackList].
+ * RN-01). The one of a playlist is [PlaylistTrackList]. The [order] of the content tells when it is another list.
  */
 @Composable
 internal fun ContentList(
@@ -122,8 +122,10 @@ internal fun ContentList(
     onCommand: (LibraryCommand) -> Unit,
     trackActions: TrackActions,
     node: LibraryNode,
+    order: ContentOrder,
 ) {
-    LazyColumn(modifier = Modifier.fillMaxSize()) {
+    val keys = remember(content) { content.rowKeys() }
+    LazyColumn(modifier = Modifier.fillMaxSize(), state = rememberAnchoredListState(keys, order)) {
         when (content) {
             is LibraryContent.Genres ->
                 items(content.items, key = { it.id }) { genre ->
@@ -152,6 +154,15 @@ internal fun ContentList(
         }
     }
 }
+
+private fun LibraryContent.rowKeys(): List<Long> =
+    when (this) {
+        is LibraryContent.Genres -> items.map { it.id }
+        is LibraryContent.Artists -> items.map { it.id }
+        is LibraryContent.Albums -> items.map { it.id }
+        is LibraryContent.Playlists -> items.map { it.id }
+        is LibraryContent.TrackList -> items.map { it.id }
+    }
 
 @Composable
 private fun GenreRow(

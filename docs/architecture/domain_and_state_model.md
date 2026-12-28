@@ -393,10 +393,13 @@ Ciclo operativo, no entidad persistida, pero define transiciones observables por
 
 | **Estado Origen** | **Evento / Trigger** | **Estado Destino** | **Condiciones / Validaciones** |
 | --- | --- | --- | --- |
-| `IDLE` | Primera ejecución / re-escaneo manual / cambio de Carpetas Fuente | `SCANNING` | Debe existir ≥ 1 `SourceFolder` con permiso vigente ([RF-01]). Corre en background thread ([RNF-03]). |
+| `IDLE` | Primera ejecución / re-escaneo manual | `SCANNING` | Debe existir ≥ 1 `SourceFolder` con permiso vigente ([RF-01]). Corre en background thread ([RNF-03]). |
 | `SCANNING` | Recorrido recursivo completado | `SYNCING` | Reporta progreso determinista si supera 1s ([RNF-03]). |
 | `SYNCING` | Altas, bajas y purga de huérfanos aplicadas | `IDLE` (Catálogo actualizado) | Estado de cierre del Ciclo de Escaneo (SDD §1.3): sin archivos sin procesar ni entradas huérfanas. |
-| `SCANNING` / `SYNCING` | Permiso revocado / carpeta inaccesible ([Restricción 6]) | `IDLE` (con aviso) | Notifica al Oyente; conserva el último Catálogo coherente. No inventa ni borra por error de acceso. |
+| `SCANNING` | Una carpeta no responde, perdió el permiso o no se lee entera ([Restricción 6]) | `SCANNING` | Conserva sus pistas y sigue con las demás. El resumen la nombra. No borra por error de acceso. |
+| `SCANNING` / `SYNCING` | No se puede escribir el Catálogo, o el escaneo inicial no pudo leer ninguna carpeta | `IDLE` (con aviso) | Notifica al Oyente; conserva el último Catálogo coherente. |
+
+La **actualización automática** queda fuera de este ciclo: tiene su propio estado (`LibraryUpdateState`), no muestra progreso ni fallos, y solo trabaja tras la primera ejecución. Empieza al mostrar Sonus, al agregar una carpeta o con un aviso de cambios mientras Sonus está en pantalla o sonando. No coincide con un escaneo, una edición ni un borrado: les cede el turno y se repite después.
 
 ## 6. Datos Semilla y Retención (Termodinámica del Dato)
 
@@ -422,7 +425,7 @@ Registros que deben existir en el momento cero del despliegue (creados en la mig
   - `PlaybackState`/`AppSettings`: **cardinalidad fija = 1** (singletons). No crecen.
 - **`[F-5]` Huella de carátulas:** Las carátulas **no se persisten** como archivos propios. Se leen *on-demand* desde los bytes embebidos del archivo de audio (`hasEmbeddedArtwork = true`), y se guardan solo en memoria (ADR-009). Cada imagen se identifica por la `uri` **y** `fileLastModifiedMs`, porque la `uri` no cambia cuando cambia el archivo. Huella en disco = **cero**, honrando [RNF-08]. La carátula de álbum es la de su primera pista visible con `hasEmbeddedArtwork = true`, en el orden en que se ven dentro de él: por número, después las que no tienen, por título y, si empatan, la que llegó antes a la biblioteca. Si esa imagen no se puede leer, no se prueba con otra. "Sin álbum" (`id = 1`) nunca tiene (US-040). **Escritura (US-043):** el Oyente puede cambiarla o quitarla. El archivo queda con una sola imagen, un JPEG de 1500 px y 1 MB como máximo, o con ninguna. La imagen de Sonus que se ve cuando no hay carátula es de la interfaz: no se guarda ni cambia `hasEmbeddedArtwork`. La única copia fuera del archivo es la de un formulario sin guardar, privada, y se borra al cerrarlo.
 - **Políticas de Depuración:**
-  - **Purga por fidelidad (Invariante 2 / [RF-03]):** Cada escaneo elimina los `Track` en estado `MISSING` (archivos inexistentes), y en cascada sus vínculos en `PlaylistTrackCrossRef`, `QueueItem` y su `PlaybackProgress`. No se conservan entradas fantasma.
+  - **Purga por fidelidad (Invariante 2 / [RF-03]):** Cada escaneo y cada actualización automática eliminan los `Track` cuyo archivo ya no está en su Carpeta Fuente, solo si esa carpeta se pudo leer entera, y en cascada sus vínculos en `PlaylistTrackCrossRef`, `QueueItem` y su `PlaybackProgress`. No se conservan entradas fantasma.
   - **Purga de dimensiones huérfanas:** Tras cada escaneo, tras cada edición de metadatos ([RF-04]), tras eliminar un archivo ([RF-06]) y tras eliminar una `SourceFolder`, se eliminan los `Artist`/`Album`/`Genre` que ya no son referenciados por ningún `Track` — **excepto los registros centinela `id = 1`**. Mantiene la huella mínima ([RNF-08]).
   - **Vaciado de cola:** `QueueItem` se purga/reconstruye al iniciar una nueva sesión de reproducción; no se acumula histórico de colas.
   - **Retención de datos comportamentales: PROHIBIDA (`0 días`).** El sistema **no genera** registros de comportamiento del Oyente ([RNF-07] / Invariante 3), por lo que no existe política de archivado ni caducidad para ellos: simplemente **no se crean**. `PlaybackProgress` no es una excepción: guarda una única posición operativa por pista (marcador de reanudación), no un historial ni una métrica de hábitos. La única "memoria" del sistema es su estado operativo actual, nunca su historia de uso.

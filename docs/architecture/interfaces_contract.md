@@ -94,7 +94,7 @@ data class AddSourceFolder(
 
 **Respuesta / Salida (Output Esperado):**
 
-- **Estado / Efecto:** alta de una fila `SourceFolder`; el catálogo comienza a poblarse tras el escaneo. Se observa vía C2 (lista de carpetas) y por el estado de escaneo (`TRG-LIB-04`).
+- **Estado / Efecto:** alta de una fila `SourceFolder`; el catálogo comienza a poblarse con la actualización automática (`TRG-LIB-03`), sin que el Oyente la pida. Se observa vía C2: la lista de carpetas y `LibraryUpdateState`, que dice qué carpetas agregadas se están leyendo y cuáles no se pudieron leer. En la primera ejecución lo hace el escaneo inicial.
 - **Evento emitido:** `OperationResult<FolderId>`.
 
 ```kotlin
@@ -124,10 +124,13 @@ data class RemoveSourceFolder(
 
 #### `TRG-LIB-03`: Ejecutar Escaneo / Re-escaneo
 
-- **Tipo de Trigger (Entrada):** Comando C1 `LibraryCommand.Scan`. Disparadores: primera ejecución (onboarding), re-escaneo manual del Oyente, o cambio en el conjunto de carpetas fuente. Transición `IDLE → SCANNING` (§5.3 modelo de dominio).
+- **Tipo de Trigger (Entrada):** Comando C1 `LibraryCommand.Scan`. Disparadores: primera ejecución (onboarding) o re-escaneo manual del Oyente. Transición `IDLE → SCANNING` (§5.3 modelo de dominio).
 - **Descripción:** Recorre recursivamente las carpetas fuente vigentes vía SAF, extrae etiquetas ID3 ([RF-02]) y **sincroniza el Catálogo de forma determinista**: da de alta archivos nuevos, marca/purga los inexistentes (`MISSING`) y elimina sus referencias en playlists ([RF-03], Invariante 2). Campos ausentes → centinela id=1 / `NULL`, **nunca inferidos** (Invariante 4).
-- **Pistas marcadas (`UNSUPPORTED`/`MISSING`):** se revisan en todo escaneo, aunque su archivo no haya cambiado. Si el archivo se lee, la pista vuelve a `AVAILABLE` con sus metadatos actuales y conserva identidad, `contentType` y `dateAddedMs`. Si no se lee, queda `UNSUPPORTED` con los metadatos que tenía; esto vale también para una pista `AVAILABLE` cuyo archivo cambió. No cuenta como nueva en `ScanSummary`.
+- **Carpetas que no se leen enteras:** se conservan todas sus pistas y se sigue con las demás; sus nombres van en `ScanSummary.unreadFolders`. Solo se purga lo que falta en una carpeta leída entera.
+- **Archivos sin terminar de copiar:** no se leen hasta que su fecha y su tamaño llevan 3 s sin cambiar. Uno que no se puede leer no se marca `UNSUPPORTED` hasta que lleva 30 s sin cambiar.
+- **Pistas marcadas (`UNSUPPORTED`/`MISSING`):** se revisan en todo escaneo que pide el Oyente, aunque su archivo no haya cambiado. Si el archivo se lee, la pista vuelve a `AVAILABLE` con sus metadatos actuales y conserva identidad, `contentType` y `dateAddedMs`. Si no se lee, queda `UNSUPPORTED` con los metadatos que tenía; esto vale también para una pista `AVAILABLE` cuyo archivo cambió. No cuenta como nueva en `ScanSummary`.
 - **Pistas ya registradas:** todo escaneo conserva su `contentType`, que asigna el Oyente (`TRG-META-01`), y su `dateAddedMs`, aunque el archivo haya cambiado.
+- **Actualización automática (`LibraryUpdateCoordinator`):** no es un comando. Ocurre al mostrar Sonus, al agregar una carpeta y cuando `LibraryChangeSource` avisa de un cambio con Sonus en pantalla o sonando. Lee solo lo nuevo o cambiado y guarda por tandas de 50 pistas. No vuelve a leer una `UNSUPPORTED` cuyo archivo no cambió. Cede el turno a cualquier orden del Oyente y se repite después. No emite `ScanState`: su estado es `LibraryUpdateState`, y si falla no lo dice y lo reintenta con el siguiente cambio o al volver a abrir Sonus.
 
 **Payload / Parámetros (Input):**
 
@@ -148,16 +151,17 @@ data class ScanSummary(
     val added: Int,          // Tracks nuevos indexados.
     val purged: Int,         // Tracks MISSING eliminados del catálogo.
     val unsupported: Int,    // Archivos indexados como UNSUPPORTED ([Restricción 2]).
-    val orphanDimsPurged: Int// Artist/Album/Genre huérfanos eliminados ([RNF-08]).
+    val orphanDimsPurged: Int,// Artist/Album/Genre huérfanos eliminados ([RNF-08]).
+    val unreadFolders: List<String> // Nombres de las carpetas que no se pudieron leer enteras; sus pistas se conservan.
 )
-// Failure(DomainError.ScanAborted(reason)) -> escaneo interrumpido; 'reason' = causa subyacente (p. ej. PermissionRevoked por [Restricción 6],
-//   o carpeta inaccesible). Se conserva el último catálogo coherente (§5.3). ERR_SCAN_ABORTED envuelve la causa en 'details' (ver §3.2).
+// Failure(DomainError.ScanAborted(reason)) -> escaneo interrumpido; 'reason' = causa subyacente: StorageIo si no se puede escribir el catálogo,
+//   o PermissionRevoked si en el escaneo FULL no se pudo leer ninguna carpeta ([Restricción 6]). Se conserva el último catálogo coherente (§5.3). ERR_SCAN_ABORTED envuelve la causa en 'details' (ver §3.2).
 ```
 
 #### `TRG-LIB-04`: Progreso de Escaneo *(salida / evento de estado)*
 
 - **Tipo de Trigger (Entrada):** No es un comando; es el **canal de salida C2** que emite el progreso del ciclo de escaneo. Obligatorio si la operación supera 1 s ([RNF-03]) para evitar la percepción de fallo.
-- **Descripción:** Publica de forma continua el estado del Motor de Biblioteca hacia la capa de presentación.
+- **Descripción:** Publica de forma continua el estado del Motor de Biblioteca hacia la capa de presentación. Solo lo emiten el escaneo inicial y el manual; el manual pasa a `Scanning` en cuanto el Oyente lo pide. La actualización automática no lo cambia.
 
 **Payload / Parámetros (Input):** *(N/A — solo salida)*
 
@@ -1078,7 +1082,7 @@ enum class IoCauseCode { NOT_FOUND, ACCESS_DENIED, WRITE_FAILED, DECODE_FAILED, 
 | Código (App) | Sev. | Escenario de Fallo (Trigger origen) | Acción Sugerida (Consumidor) |
 | --- | --- | --- | --- |
 | `ERR_PERMISSION_DENIED` | ERROR | El SO no otorgó el permiso persistible sobre el `treeUri` al agregar carpeta (`TRG-LIB-01`). | Reabrir el selector SAF y explicar por qué el permiso es necesario; no reintentar en bucle. |
-| `ERR_PERMISSION_REVOKED` | WARNING | Permiso SAF revocado durante edición o borrado (`TRG-META-01`, `TRG-FILE-01`). En escaneo (`TRG-LIB-03`) se emite **envuelto** dentro de `ERR_SCAN_ABORTED`. | Conservar el último catálogo coherente; solicitar re-concesión desde configuración (§5.3). Al editar o eliminar, el mensaje pide quitar la carpeta fuente y volver a agregarla. |
+| `ERR_PERMISSION_REVOKED` | WARNING | Permiso SAF revocado durante edición o borrado (`TRG-META-01`, `TRG-FILE-01`). En escaneo (`TRG-LIB-03`) solo falla esa carpeta y se conservan sus pistas; se emite **envuelto** en `ERR_SCAN_ABORTED` si en el escaneo inicial no se pudo leer ninguna. | Conservar el último catálogo coherente; solicitar re-concesión desde configuración (§5.3). Al editar o eliminar, el mensaje pide quitar la carpeta fuente y volver a agregarla. |
 
 **Categoría B — Validación e Integridad de Entidades** *(Invariantes 2, 5)*
 
@@ -1099,7 +1103,7 @@ enum class IoCauseCode { NOT_FOUND, ACCESS_DENIED, WRITE_FAILED, DECODE_FAILED, 
 | `ERR_IMAGE_UNREADABLE` | WARNING | La imagen elegida como carátula no se puede abrir (`TRG-META-01`, `TRG-META-02`). | Pedir que se elija otra; el formulario o el álbum quedan como estaban. `details = Io(DECODE_FAILED)`. |
 | `ERR_STORAGE_FULL` | ERROR | No hay espacio para las copias que protegen el archivo (`TRG-META-01`). | Informar; nada cambió. |
 | `ERR_TRACK_IN_USE` | WARNING | Se editan las etiquetas o la carátula de la pista actual del reproductor (`TRG-META-01`). | Pedir que se cambie de pista o se detenga la reproducción. En un álbum, esa pista no cambia y las demás sí (`TRG-META-02`). |
-| `ERR_SCAN_IN_PROGRESS` | WARNING | Se guarda una edición, o la carátula de un álbum, durante un escaneo u otra edición (`TRG-META-01`, `TRG-META-02`), o se elimina un archivo durante un escaneo o una edición (`TRG-FILE-01`). | Pedir que se espere a que termine. |
+| `ERR_SCAN_IN_PROGRESS` | WARNING | Se guarda una edición, o la carátula de un álbum, durante un escaneo u otra edición (`TRG-META-01`, `TRG-META-02`), o se elimina un archivo durante un escaneo o una edición (`TRG-FILE-01`). La actualización automática no lo provoca: cede el turno. | Pedir que se espere a que termine. |
 | `ERR_STORAGE_IO` | ERROR | Fallo genérico de I/O local no clasificado (lectura SAF, transacción Room). | Reintentar una vez, salvo durante la reproducción (`TRG-ENV-04`) y al crear, renombrar, poblar, reordenar o eliminar una playlist, o quitarle una pista (`TRG-PLST-01` a `TRG-PLST-06`), o eliminar un archivo (`TRG-FILE-01`), donde se informa al primer fallo; si persiste, informar sin bloquear el resto de la app. `details = Io(UNKNOWN_LOCAL)`. |
 | `ERR_CATALOG_NOT_UPDATED` | ERROR | El archivo se borró, pero no se pudo purgar el catálogo (`TRG-FILE-01`). | Decirlo y permitir repetir la orden. La pista sigue en la biblioteca hasta entonces o hasta el próximo escaneo. |
 | `ERR_SETTINGS_PERSISTENCE_FAILED` | WARNING | No se pudo leer o guardar la configuración (`TRG-CFG-01`, `TRG-CFG-02`). | Al fijar el tema, informar al primer fallo y conservar el anterior. Al completar la primera ejecución, continuar sin aviso; el siguiente arranque vuelve a mostrarla. |
@@ -1112,7 +1116,7 @@ enum class IoCauseCode { NOT_FOUND, ACCESS_DENIED, WRITE_FAILED, DECODE_FAILED, 
 | `ERR_NO_ACTIVE_SESSION` | INFO | Se pidió cambiar la cola sin una cargada en el motor (`TRG-QUEUE-01/02/03`). | Aviso efímero: reproducir algo primero. |
 | `ERR_TRACK_UNSUPPORTED` | INFO | Pista en formato no decodificable durante la reproducción (`TRG-ENV-04`). | **Salto automático** a la siguiente (P2); aviso efímero (`TRG-OBS-04`). Marca `Track = UNSUPPORTED`. |
 | `ERR_TRACK_MISSING` | INFO | El archivo desapareció al intentar reproducirlo (`TRG-ENV-04`). | **Salto automático** (P2); aviso efímero (`TRG-OBS-04`); marca `Track = MISSING` para purga en el próximo escaneo. |
-| `ERR_SCAN_ABORTED` | WARNING | Escaneo interrumpido por permiso revocado o carpeta inaccesible (`TRG-LIB-03`/`TRG-LIB-04`). **Envuelve** la causa subyacente (p. ej. `ERR_PERMISSION_REVOKED`) en `details`. | Emitir `ScanState.Aborted(reason)`; conservar catálogo previo; permitir reintento manual. |
+| `ERR_SCAN_ABORTED` | WARNING | Escaneo interrumpido porque no se pudo escribir el catálogo, o porque en el inicial no se pudo leer ninguna carpeta (`TRG-LIB-03`/`TRG-LIB-04`). Una carpeta inaccesible entre otras no lo interrumpe. **Envuelve** la causa subyacente (p. ej. `ERR_PERMISSION_REVOKED`) en `details`. | Emitir `ScanState.Aborted(reason)`; conservar catálogo previo; permitir reintento manual. |
 
 **Nota de exhaustividad.** Los `INFO` de la Categoría D **no son fallos de una interacción del Oyente**, sino eventos internos del motor que el sistema **resuelve por sí mismo** (Invariante 6); se listan aquí por completitud del contrato, pero no interrumpen el flujo ni exigen acción correctiva del Oyente. No existe categoría de errores de red, autenticación, sesión expirada ni servidor: son **estructuralmente imposibles** en un sistema autárquico ([RNF-06] / Invariante 1).
 
@@ -1134,7 +1138,7 @@ enum class IoCauseCode { NOT_FOUND, ACCESS_DENIED, WRITE_FAILED, DECODE_FAILED, 
 | **Play/Pause** (`TRG-PLAY-02`) | Coalescencia idempotente del último estado | Colapsar ráfagas < ~300 ms | Pulsaciones repetidas rápidas convergen al estado final sin encolar transiciones intermedias. En los auriculares, dos toques seguidos avanzan de pista (`TRG-ENV-03`). |
 | **Next, Previous** (`TRG-PLAY-03/04`) | Acumulación: cada pulsación cuenta y se aplica en orden, también si se mezclan ambos sentidos | La pista final suena tras 300 ms sin pulsaciones; presupuesto total < 1 s desde la última | Las pistas intermedias no suenan ni modifican su punto de escucha. El umbral de 3 s se evalúa solo en la primera pulsación. |
 | **Reordenar playlist / cola** (`TRG-PLST-05` / `TRG-QUEUE-03`) | *Batching* en una sola transacción | 1 transacción Room por gesto completo | Contigüidad y unicidad de posiciones se garantizan atómicamente ([F-8]). |
-| **Escaneo** (`TRG-LIB-03`) | *Single-flight*: un escaneo activo a la vez | Re-solicitudes se ignoran o encolan como uno solo | Evita escaneos concurrentes sobre las mismas carpetas; el ciclo `SCANNING` es exclusivo (§5.3). |
+| **Escaneo** (`TRG-LIB-03`) | *Single-flight*: un escaneo activo a la vez. La actualización automática espera 1 s tras el primer aviso y deja al menos 2 s entre dos revisiones | Re-solicitudes se ignoran o encolan como uno solo. Lo que cambia durante un escaneo o una actualización se recoge siempre después | Evita escaneos concurrentes sobre las mismas carpetas; el ciclo `SCANNING` es exclusivo (§5.3). |
 | **Edición de metadatos** (`TRG-META-01`) | Una edición o un escaneo a la vez (`LibraryWriteLock`) | La edición se rechaza si hay un escaneo; el escaneo espera a que termine la edición | Los dos escriben el catálogo y leen los mismos archivos. |
 | **Carátula de un álbum** (`TRG-META-02`) | Ocupa el turno de `LibraryWriteLock` hasta la última pista | Se rechaza si está ocupado; un escaneo espera a que termine. El Oyente la puede detener entre dos pistas | Evita que un escaneo o una edición se cuelen a mitad del álbum. |
 

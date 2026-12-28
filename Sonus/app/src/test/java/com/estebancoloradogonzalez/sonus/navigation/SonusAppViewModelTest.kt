@@ -10,11 +10,13 @@ import com.estebancoloradogonzalez.sonus.core.domain.usecase.DiscardArtworkDraft
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.IsOnboardingCompletedUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.ObserveThemeUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.RestoreSessionUseCase
+import com.estebancoloradogonzalez.sonus.core.domain.usecase.UpdateLibraryWhileVisibleUseCase
 import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verifyOrder
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -36,6 +38,7 @@ class SonusAppViewModelTest {
     private val completeOnboarding = mockk<CompleteOnboardingUseCase>()
     private val restoreSession = mockk<RestoreSessionUseCase>()
     private val discardArtworkDraft = mockk<DiscardArtworkDraftUseCase>()
+    private val updateLibraryWhileVisible = mockk<UpdateLibraryWhileVisibleUseCase>(relaxed = true)
     private val observeTheme = mockk<ObserveThemeUseCase>()
     private val themes = MutableSharedFlow<ThemePreference>()
 
@@ -51,7 +54,14 @@ class SonusAppViewModelTest {
     }
 
     private fun viewModel() =
-        SonusAppViewModel(isOnboardingCompleted, completeOnboarding, restoreSession, discardArtworkDraft, observeTheme)
+        SonusAppViewModel(
+            isOnboardingCompleted,
+            completeOnboarding,
+            restoreSession,
+            discardArtworkDraft,
+            updateLibraryWhileVisible,
+            observeTheme,
+        )
 
     private fun viewModelWith(restoration: OperationResult<Unit>): SonusAppViewModel {
         coEvery { isOnboardingCompleted() } returns true
@@ -211,4 +221,21 @@ class SonusAppViewModelTest {
         // Assert
         coVerify(exactly = 1) { discardArtworkDraft() }
     }
+
+    @Test
+    fun `keeps the library up to date only until it is hidden when the app is shown`() =
+        runTest {
+            // Arrange (US-044 RN-01)
+            val vm = viewModelWith(OperationResult.Success(Unit))
+
+            // Act
+            vm.onVisible()
+            vm.onHidden()
+
+            // Assert
+            verifyOrder {
+                updateLibraryWhileVisible(isVisible = true)
+                updateLibraryWhileVisible(isVisible = false)
+            }
+        }
 }

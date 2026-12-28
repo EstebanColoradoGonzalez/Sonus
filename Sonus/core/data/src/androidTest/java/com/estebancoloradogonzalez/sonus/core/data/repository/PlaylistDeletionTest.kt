@@ -7,6 +7,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.estebancoloradogonzalez.sonus.core.data.local.room.QueueItemBuilder
 import com.estebancoloradogonzalez.sonus.core.data.local.room.SonusDatabase
 import com.estebancoloradogonzalez.sonus.core.data.local.room.TrackBuilder
+import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.deleteExcept
 import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.Album
 import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.Artist
 import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.Genre
@@ -206,7 +207,7 @@ class PlaylistDeletionTest {
             repository.delete(running)
 
             // Act - every file is still there
-            database.trackDao().deleteWhereUriNotIn(ids.keys.map { "content://doc/$it" })
+            database.trackDao().deleteExcept(ids.keys.map { "content://doc/$it" })
 
             // Assert
             assertThat(playlists()).isEmpty()

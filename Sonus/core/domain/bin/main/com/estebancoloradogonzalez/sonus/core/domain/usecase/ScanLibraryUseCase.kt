@@ -16,7 +16,8 @@ import javax.inject.Inject
  * Runs the library scan (`TRG-LIB-03`). Drives the observable state cycle
  * `Scanning → Syncing → Finished`/`Aborted` through the [ScanStateEmitter]: the data layer publishes
  * the intermediate progress while [CatalogRepository.synchronize] runs, and this use case publishes
- * the terminal state and returns the typed outcome. It waits for a track that is being saved (US-031 RN-10).
+ * the terminal state and returns the typed outcome. It waits for a track that is being saved (US-031 RN-10), and the
+ * automatic update gives up its turn to it and goes on afterwards (US-044 RN-04).
  */
 class ScanLibraryUseCase
     @Inject
@@ -26,12 +27,13 @@ class ScanLibraryUseCase
         private val scanStateEmitter: ScanStateEmitter,
         private val metadataEditor: MetadataEditor,
         private val libraryWriteLock: LibraryWriteLock,
+        private val libraryUpdates: LibraryUpdateCoordinator,
     ) {
         suspend operator fun invoke(command: LibraryCommand.Scan): OperationResult<ScanSummary> =
             libraryWriteLock.whenFree {
                 metadataEditor.recoverInterrupted()
                 scan(command)
-            }
+            }.also { libraryUpdates.onScanEnded() }
 
         private suspend fun scan(command: LibraryCommand.Scan): OperationResult<ScanSummary> {
             scanStateEmitter.update(ScanState.Scanning(processed = 0, total = null))

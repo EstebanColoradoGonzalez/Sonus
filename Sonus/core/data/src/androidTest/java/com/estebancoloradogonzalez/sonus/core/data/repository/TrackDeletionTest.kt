@@ -8,6 +8,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.estebancoloradogonzalez.sonus.core.data.local.room.CatalogSynchronizer
+import com.estebancoloradogonzalez.sonus.core.data.local.room.FolderContent
 import com.estebancoloradogonzalez.sonus.core.data.local.room.SessionPointerKeeper
 import com.estebancoloradogonzalez.sonus.core.data.local.room.SonusDatabase
 import com.estebancoloradogonzalez.sonus.core.data.local.room.TrackBuilder
@@ -145,7 +146,13 @@ class TrackDeletionTest {
 
     /** A scan that finds only the files of those tracks, none of them changed. */
     private suspend fun scanFinding(vararg titles: String) =
-        synchronizer.sync(processed = emptyList(), discoveredUris = titles.map { "content://doc/$it" })
+        synchronizer.sync(processed = emptyList(), wholeFolders = listOf(contentOf(titles.toList())))
+
+    private suspend fun contentOf(titles: List<String>) =
+        FolderContent(
+            folderId = database.trackDao().locations().first().sourceFolderId,
+            uris = titles.map { "content://doc/$it" }.toSet(),
+        )
 
     private fun execute(sql: String) = database.openHelper.writableDatabase.execSQL(sql)
 

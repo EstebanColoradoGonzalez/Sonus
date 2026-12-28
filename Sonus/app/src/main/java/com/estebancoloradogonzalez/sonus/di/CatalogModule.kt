@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.work.WorkManager
 import com.estebancoloradogonzalez.sonus.core.data.id3.Id3DataSource
 import com.estebancoloradogonzalez.sonus.core.data.id3.Id3DataSourceImpl
+import com.estebancoloradogonzalez.sonus.core.data.local.saf.MediaStoreChangeSource
 import com.estebancoloradogonzalez.sonus.core.data.local.saf.SafDataSource
 import com.estebancoloradogonzalez.sonus.core.data.local.saf.SafDataSourceImpl
 import com.estebancoloradogonzalez.sonus.core.data.repository.CatalogBrowseRepositoryImpl
@@ -13,8 +14,11 @@ import com.estebancoloradogonzalez.sonus.core.data.time.DefaultDispatcherProvide
 import com.estebancoloradogonzalez.sonus.core.domain.port.CatalogBrowseRepository
 import com.estebancoloradogonzalez.sonus.core.domain.port.CatalogRepository
 import com.estebancoloradogonzalez.sonus.core.domain.port.DispatcherProvider
+import com.estebancoloradogonzalez.sonus.core.domain.port.LibraryChangeSource
+import com.estebancoloradogonzalez.sonus.core.domain.port.LibraryUpdateKeeper
 import com.estebancoloradogonzalez.sonus.core.domain.port.ScanScheduler
 import com.estebancoloradogonzalez.sonus.core.domain.port.ScanStateEmitter
+import com.estebancoloradogonzalez.sonus.service.indexer.WorkManagerLibraryUpdateKeeper
 import com.estebancoloradogonzalez.sonus.service.indexer.WorkManagerScanScheduler
 import dagger.Binds
 import dagger.Module
@@ -48,6 +52,12 @@ abstract class CatalogModule {
 
     @Binds
     abstract fun bindScanScheduler(impl: WorkManagerScanScheduler): ScanScheduler
+
+    @Binds
+    abstract fun bindLibraryChangeSource(impl: MediaStoreChangeSource): LibraryChangeSource
+
+    @Binds
+    abstract fun bindLibraryUpdateKeeper(impl: WorkManagerLibraryUpdateKeeper): LibraryUpdateKeeper
 
     @Binds
     abstract fun bindSafDataSource(impl: SafDataSourceImpl): SafDataSource

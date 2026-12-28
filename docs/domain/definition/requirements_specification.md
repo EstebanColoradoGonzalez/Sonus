@@ -9,7 +9,7 @@
 
 - **[RF-01] [Configuración de Carpetas Fuente]:** El sistema debe permitir al Oyente seleccionar, agregar y remover directorios específicos del sistema de archivos local que actuarán como origen exclusivo para el descubrimiento de archivos de audio.
 - **[RF-02] [Escaneo y Extracción Local de ID3]:** El sistema debe iterar recursivamente sobre las carpetas fuente para identificar archivos de audio soportados y extraer sus etiquetas ID3 (título, artista, álbum, género, número de pista, año, carátula), asignando el valor explícito "Sin información" a los campos ausentes, sin realizar inferencias algorítmicas. El tipo de contenido (música o podcast) no es una etiqueta del archivo: lo asigna el Oyente y los escaneos lo conservan.
-- **[RF-03] [Sincronización Determinista del Catálogo]:** El sistema debe actualizar el Catálogo reflejando el estado real del sistema de archivos: incorporando nuevos archivos descubiertos y eliminando automáticamente las entradas y referencias en playlists de aquellos archivos que ya no existan físicamente en las carpetas fuente.
+- **[RF-03] [Sincronización Determinista del Catálogo]:** El sistema debe actualizar el Catálogo reflejando el estado real del sistema de archivos: incorporando nuevos archivos descubiertos y eliminando automáticamente las entradas y referencias en playlists de aquellos archivos que ya no existan físicamente en las carpetas fuente. Lo hace por sí mismo al abrir Sonus y mientras está en pantalla o sonando, y también cuando el Oyente pide un escaneo. No elimina nada de una carpeta que no responde o que no se pudo leer entera, ni incorpora un archivo que todavía se está copiando.
 
 ### Dominio de Soberanía Informacional (Gestión de Metadatos y Entidades)
 
@@ -37,7 +37,7 @@
 
 - **[RNF-01] [Rendimiento - Latencia de Interacción Visual]:** El tiempo de respuesta entre cualquier comando de navegación del Oyente en la interfaz (exploración del catálogo, filtrado, transiciones de pantalla) y la actualización visual perceptible debe ser estrictamente sub-segundo (menor a 500ms).
 - **[RNF-02] [Rendimiento - Latencia de Reproducción]:** El inicio de la emisión de flujo de audio, tras la emisión del comando "Reproducir" por parte del Oyente, debe ejecutarse en tiempo sub-segundo. Cualquier retraso provocado por la inicialización de decodificadores o negociación con el hardware debe ser imperceptible para no degradar la experiencia.
-- **[RNF-03] [Rendimiento - Escaneo Asíncrono]:** Las operaciones de indexación y extracción de etiquetas ID3 realizadas por el Motor de Biblioteca deben ejecutarse en procesos de fondo (background threads) sin bloquear el hilo principal de la interfaz visual (Main/UI Thread). Si la operación toma más de 1 segundo (ej. en bibliotecas con miles de archivos), el sistema debe reportar el progreso de forma determinista para evitar la percepción de fallo.
+- **[RNF-03] [Rendimiento - Escaneo Asíncrono]:** Las operaciones de indexación y extracción de etiquetas ID3 realizadas por el Motor de Biblioteca deben ejecutarse en procesos de fondo (background threads) sin bloquear el hilo principal de la interfaz visual (Main/UI Thread). Si la operación toma más de 1 segundo (ej. en bibliotecas con miles de archivos), el sistema debe reportar el progreso de forma determinista para evitar la percepción de fallo. La actualización automática no muestra progreso: solo avisa en "Carpetas Fuente", al agregar una carpeta, y mientras la biblioteca está vacía.
 
 ### Categoría: Resiliencia y Continuidad Operativa (Equilibrio de Continuidad)
 

@@ -256,6 +256,7 @@ private fun LibraryBody(
                     onCommand = onCommand,
                     trackActions = trackActions,
                     node = uiState.currentNode,
+                    order = uiState.contentOrder,
                 )
             }
     }

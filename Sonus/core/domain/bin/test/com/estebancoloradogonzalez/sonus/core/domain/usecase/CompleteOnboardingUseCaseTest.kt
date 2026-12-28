@@ -3,18 +3,21 @@ package com.estebancoloradogonzalez.sonus.core.domain.usecase
 import com.estebancoloradogonzalez.sonus.core.domain.command.SettingsCommand
 import com.estebancoloradogonzalez.sonus.core.domain.error.DomainError
 import com.estebancoloradogonzalez.sonus.core.domain.fake.FakeSettingsRepository
+import com.estebancoloradogonzalez.sonus.core.domain.fake.libraryUpdatesWith
 import com.estebancoloradogonzalez.sonus.core.domain.result.OperationResult
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 
 class CompleteOnboardingUseCaseTest {
+    private val libraryUpdates = libraryUpdatesWith()
+
     @Test
     fun `returns Success and marks the onboarding as completed`() =
         runTest {
             // Arrange (Escenario 1)
             val repository = FakeSettingsRepository()
-            val useCase = CompleteOnboardingUseCase(repository)
+            val useCase = CompleteOnboardingUseCase(repository, libraryUpdates)
 
             // Act
             val result = useCase(SettingsCommand.CompleteOnboarding)
@@ -29,7 +32,7 @@ class CompleteOnboardingUseCaseTest {
         runTest {
             // Arrange (Escenario 2)
             val repository = FakeSettingsRepository(initialCompleted = true)
-            val useCase = CompleteOnboardingUseCase(repository)
+            val useCase = CompleteOnboardingUseCase(repository, libraryUpdates)
 
             // Act
             val result = useCase(SettingsCommand.CompleteOnboarding)
@@ -45,7 +48,7 @@ class CompleteOnboardingUseCaseTest {
         runTest {
             // Arrange (Escenario 6)
             val repository = FakeSettingsRepository(failOnComplete = true)
-            val useCase = CompleteOnboardingUseCase(repository)
+            val useCase = CompleteOnboardingUseCase(repository, libraryUpdates)
 
             // Act
             val result = useCase(SettingsCommand.CompleteOnboarding)

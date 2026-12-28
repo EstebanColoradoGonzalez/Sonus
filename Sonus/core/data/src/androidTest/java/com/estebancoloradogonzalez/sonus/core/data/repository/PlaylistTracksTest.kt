@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.estebancoloradogonzalez.sonus.core.data.local.room.SonusDatabase
 import com.estebancoloradogonzalez.sonus.core.data.local.room.TrackBuilder
+import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.deleteExcept
 import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.Album
 import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.Artist
 import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.Genre
@@ -259,7 +260,7 @@ class PlaylistTracksTest {
             val onlyA = playlistOf("A")
 
             // Act - a scan no longer finds its file
-            database.trackDao().deleteWhereUriNotIn(listOf("B", "C", "D").map { "content://doc/$it" })
+            database.trackDao().deleteExcept(listOf("B", "C", "D").map { "content://doc/$it" })
             add("D", playlist)
 
             // Assert
@@ -427,7 +428,7 @@ class PlaylistTracksTest {
             remove("B", playlist)
 
             // Act - every file is still there
-            database.trackDao().deleteWhereUriNotIn(listOf("A", "B", "C", "D").map { "content://doc/$it" })
+            database.trackDao().deleteExcept(listOf("A", "B", "C", "D").map { "content://doc/$it" })
 
             // Assert
             assertThat(titles(playlist)).containsExactly("A", "C").inOrder()
@@ -457,7 +458,7 @@ class PlaylistTracksTest {
         runTest {
             // Arrange (US-035 QA-11) - B is removed twice, and a scan no longer finds the file of D
             val playlist = playlistOf("A", "B", "C", "D")
-            database.trackDao().deleteWhereUriNotIn(listOf("A", "B", "C").map { "content://doc/$it" })
+            database.trackDao().deleteExcept(listOf("A", "B", "C").map { "content://doc/$it" })
 
             // Act
             val results = listOf("B", "B", "D").map { remove(it, playlist) }
@@ -564,7 +565,7 @@ class PlaylistTracksTest {
         runTest {
             // Arrange (US-036 QA-08)
             val playlist = playlistOf("A", "B", "C", "D")
-            database.trackDao().deleteWhereUriNotIn(listOf("A", "C", "D").map { "content://doc/$it" })
+            database.trackDao().deleteExcept(listOf("A", "C", "D").map { "content://doc/$it" })
 
             // Act
             val result = move("D", "DABC", playlist)
@@ -582,7 +583,7 @@ class PlaylistTracksTest {
             move("D", "DABC", playlist)
 
             // Act - every file is still there
-            database.trackDao().deleteWhereUriNotIn(listOf("A", "B", "C", "D").map { "content://doc/$it" })
+            database.trackDao().deleteExcept(listOf("A", "B", "C", "D").map { "content://doc/$it" })
             repository.rename(playlist, "Gimnasio", updatedAtMs = 5)
 
             // Assert

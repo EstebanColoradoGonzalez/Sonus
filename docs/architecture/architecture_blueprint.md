@@ -486,6 +486,8 @@ graph TB
   - **(+)** Coherente con la identidad natural del `Track` (URI SAF).
   - **(−)** SAF es más verboso y lento que el acceso por ruta; el recorrido recursivo con `DocumentFile` se mitiga en `Dispatchers.IO` con progreso ([RNF-03]).
   - **(−)** La escritura de metadatos sobre content-URIs requiere el puente del ADR-004.
+- **Detección de cambios (US-044):** SAF no avisa de lo que cambia en una carpeta. Sonus observa la colección de audio de `MediaStore` solo como **aviso** de que algo cambió, y después lee las carpetas por SAF. No consulta `MediaStore` ni pide permisos, y `MediaStoreChangeSource` es la única clase que lo nombra. Se descartó un observador de SAF por subcarpeta: exige una consulta abierta por cada una y no ve lo que llega por USB.
+  - **(−)** Android avisa cuando un archivo aparece, se renombra o se borra, pero no cuando otra aplicación reescribe uno por su ruta sin decirlo, ni cuando termina una copia. Lo primero se recoge al volver a abrir Sonus. Lo segundo se resuelve mirando, cada segundo, solo los archivos sin terminar.
 
 ### ADR-004: Librería de metadatos ID3 local con puente SAF
 
@@ -519,6 +521,7 @@ graph TB
   - **(+)** Desacopla el escaneo del ciclo de vida de la UI.
   - **(−)** WorkManager añade latencia de planificación; el escaneo manual inmediato usa `setExpedited`.
   - **(−)** Bajo políticas agresivas (MIUI/HyperOS) el trabajo diferido puede posponerse.
+- **Revisión (US-044):** el escaneo inicial y el manual siguen aquí, con `KEEP`. La **actualización automática** corre dentro del proceso (`LibraryUpdateCoordinator`), porque la espera de WorkManager puede superar los 10 s y solo trabaja cuando Sonus está en uso. Si Sonus se oculta con una en curso, `LibraryUpdateWorker` la acompaña para que el sistema no congele la aplicación. `KEEP` no pierde cambios: el coordinador recoge después de cada escaneo lo que cambió mientras tanto.
 
 ### ADR-007: Foreground Service `mediaPlayback` como estrategia de supervivencia (defensa en profundidad)
 

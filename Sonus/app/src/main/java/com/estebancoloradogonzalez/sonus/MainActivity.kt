@@ -77,6 +77,14 @@ class MainActivity : ComponentActivity() {
         appViewModel.onVisible()
     }
 
+    /** Turning the device creates the activity again, but the app is still on screen. */
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations) {
+            appViewModel.onHidden()
+        }
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         attend(intent)

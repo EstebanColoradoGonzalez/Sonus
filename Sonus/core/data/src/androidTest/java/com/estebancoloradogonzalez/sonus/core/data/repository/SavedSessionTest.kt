@@ -8,6 +8,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.estebancoloradogonzalez.sonus.core.data.local.room.SessionPointerKeeper
 import com.estebancoloradogonzalez.sonus.core.data.local.room.SonusDatabase
+import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.deleteExcept
 import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.Album
 import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.Artist
 import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.Genre
@@ -111,7 +112,7 @@ class SavedSessionTest {
     private suspend fun purge(vararg trackIds: Long) =
         keeper.keepingPlace {
             val kept = (1L..4L).filter { it !in trackIds }
-            database.trackDao().deleteWhereUriNotIn(kept.map(::uriOf))
+            database.trackDao().deleteExcept(kept.map(::uriOf))
         }
 
     private suspend fun currentTrackId(): Long? {

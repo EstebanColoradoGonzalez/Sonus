@@ -4,15 +4,18 @@ import com.estebancoloradogonzalez.sonus.core.domain.model.ArtistView
 import com.estebancoloradogonzalez.sonus.core.domain.model.BrowseQuery
 import com.estebancoloradogonzalez.sonus.core.domain.model.ContentType
 import com.estebancoloradogonzalez.sonus.core.domain.model.GenreView
+import com.estebancoloradogonzalez.sonus.core.domain.model.LibraryUpdateState
 import com.estebancoloradogonzalez.sonus.core.domain.model.PlaybackSource
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackSort
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.BrowseCatalogUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.ObserveCatalogEmptyUseCase
+import com.estebancoloradogonzalez.sonus.core.domain.usecase.ObserveLibraryUpdateUseCase
 import com.google.common.truth.Truth.assertThat
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
@@ -56,7 +59,10 @@ class LibraryViewModelTabsTest {
         val observeCatalogEmpty = mockk<ObserveCatalogEmptyUseCase>()
         every { browseCatalog(capture(browseQueries)) } returns flowOf(listOf(TrackViewBuilder().build()))
         every { observeCatalogEmpty() } returns flowOf(false)
-        return LibraryViewModel(browseCatalog, dimensions, QueueUseCases(mockk(), mockk()), observeCatalogEmpty)
+        val observeLibraryUpdate = mockk<ObserveLibraryUpdateUseCase>()
+        every { observeLibraryUpdate() } returns MutableStateFlow(LibraryUpdateState())
+        val queue = QueueUseCases(mockk(), mockk())
+        return LibraryViewModel(browseCatalog, dimensions, queue, observeCatalogEmpty, observeLibraryUpdate)
     }
 
     private fun TestScope.keepSubscribed(viewModel: LibraryViewModel) {
