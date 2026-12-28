@@ -1,6 +1,10 @@
 package com.estebancoloradogonzalez.sonus.core.data.repository
 
+import android.database.sqlite.SQLiteException
 import com.estebancoloradogonzalez.sonus.core.data.local.room.dao.CatalogBrowseDao
+import com.estebancoloradogonzalez.sonus.core.domain.error.DomainError
+import com.estebancoloradogonzalez.sonus.core.domain.model.AlbumKey
+import com.estebancoloradogonzalez.sonus.core.domain.model.AlbumTrackNumber
 import com.estebancoloradogonzalez.sonus.core.domain.model.AlbumView
 import com.estebancoloradogonzalez.sonus.core.domain.model.ArtistView
 import com.estebancoloradogonzalez.sonus.core.domain.model.BrowseQuery
@@ -8,7 +12,10 @@ import com.estebancoloradogonzalez.sonus.core.domain.model.ContentType
 import com.estebancoloradogonzalez.sonus.core.domain.model.GenreView
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackView
 import com.estebancoloradogonzalez.sonus.core.domain.port.CatalogBrowseRepository
+import com.estebancoloradogonzalez.sonus.core.domain.result.OperationResult
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 
 /**
@@ -54,6 +61,15 @@ class CatalogBrowseRepositoryImpl
             artistId: Long?,
             contentType: ContentType?,
         ): Flow<List<AlbumView>> = catalogBrowseDao.albums(artistId, contentType)
+
+        override fun albumNumbers(album: AlbumKey): Flow<OperationResult<List<AlbumTrackNumber>>> =
+            catalogBrowseDao
+                .albumNumbers(album.name, album.artistName)
+                .map<List<AlbumTrackNumber>, OperationResult<List<AlbumTrackNumber>>> { OperationResult.Success(it) }
+                .catch { error ->
+                    if (error !is SQLiteException) throw error
+                    emit(OperationResult.Failure(DomainError.StorageIo))
+                }
 
         override fun observeCatalogEmpty(): Flow<Boolean> = catalogBrowseDao.observeCatalogEmpty()
     }

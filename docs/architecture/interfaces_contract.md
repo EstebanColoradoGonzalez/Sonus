@@ -183,10 +183,11 @@ sealed interface ScanState {
 
 #### `TRG-META-01`: Editar Metadatos de Pista
 
-- **Tipo de Trigger (Entrada):** Comando C1 `MetadataCommand.EditTags`. El formulario se llena antes con `MetadataEditor.load`, que lee el archivo.
+- **Tipo de Trigger (Entrada):** Comando C1 `MetadataCommand.EditTags`. El formulario se llena antes con `MetadataEditor.load`, que lee el archivo, y observa las demás pistas del álbum escrito.
 - **Descripción:** Escribe las etiquetas cambiadas **directamente en el archivo físico** ([RF-04]) vía SAF y propaga al Catálogo todo lo que el archivo dice después: recalcula FKs `artistId/albumId/genreId` (creando dimensiones si no existen), guarda la nueva fecha de modificación y **purga dimensiones que queden huérfanas** (Bucle de Coherencia del Catálogo, SDD §4.1). Transición `AVAILABLE → AVAILABLE` (§5.2). El formulario espera a que termine; la biblioteca cambia después.
 - **Tipo de contenido:** lo asigna el Oyente y se guarda solo en Sonus. Si es lo único que cambia, el archivo no se toca, y se puede cambiar también en la pista actual. Al cambiarlo se borra el punto de escucha.
 - **Formatos:** MP3, M4A, FLAC y Ogg Vorbis, reconocidos por su contenido. En los demás solo se cambia el tipo.
+- **Ayuda para el número de pista (US-042):** `CatalogBrowseRepository.albumNumbers(AlbumKey)` observa las pistas del álbum y el artista escritos en el formulario, aunque no se hayan guardado, y `AlbumNumbering` da el primer número libre y los repetidos. Solo informa: no cambia lo que se guarda. Si la lectura falla emite `StorageIo` y el formulario sigue sin la ayuda.
 - **Todo o nada:** si algo falla, el archivo y el Catálogo quedan como estaban. Si el sistema cierra la app a mitad, la edición se termina o se deshace al volver a abrirla, antes de reproducir o escanear.
 
 **Payload / Parámetros (Input):**
@@ -831,6 +832,7 @@ enum class TrackSort { TITLE_ASC, TITLE_DESC, ALBUM_ASC, ARTIST_ASC, DATE_ADDED_
 - **Código de Éxito / Estado:** flujo `Flow<List<TrackView>>` (Canal C2), donde `TrackView` es el modelo de dominio proyectado para presentación (los centinelas id=1 y `title=NULL` se resuelven a la etiqueta localizada en la capa de presentación, §1). La ausencia de coincidencias devuelve **lista vacía**, no un error.
 - **Orden propio:** dentro de un álbum rige el número de pista y dentro de una playlist, el orden del Oyente. `sort` no los cambia (US-010, US-034).
 - **Pistas sin definir (`UNKNOWN`):** géneros, artistas y álbumes no las muestran ni las cuentan, en ningún nivel, y buscar desde ellos tampoco las encuentra. La carátula del álbum no sale de ellas. Sí están en "Todo", en "Sin definir" y en las playlists (US-041).
+- **Consulta aparte, los números de un álbum:** la ayuda de `TRG-META-01` busca el álbum por su nombre y su artista exactos, no por su identificador, e incluye las pistas `UNKNOWN`, porque su archivo ya ocupa un número (US-042).
 
 #### `TRG-NAV-02`: Observar las Playlists
 
@@ -1079,6 +1081,7 @@ enum class IoCauseCode { NOT_FOUND, ACCESS_DENIED, WRITE_FAILED, DECODE_FAILED, 
 | Interacción | Mecanismo de control | Parámetro de referencia | Justificación |
 | --- | --- | --- | --- |
 | **Filtro textual / búsqueda** (`TRG-NAV-01`) | *Debounce* de la consulta observable | ~250–300 ms de inactividad antes de consultar | Evita re-ejecutar la consulta por cada pulsación; garantiza [RNF-01] sobre catálogos grandes ([Restricción 4]). |
+| **Álbum y artista del formulario** (`TRG-META-01`) | *Debounce* de la consulta observable | 250 ms de inactividad; sin espera al abrir el formulario | Cuenta dentro de los 500 ms de US-042 RN-08 y no frena la escritura |
 | **Seek / arrastre de barra de progreso** (`TRG-PLAY-05`) | Un solo *seek* al soltar | Durante el arrastre solo cambia la barra; el audio y lo guardado cambian al soltar | Reposicionar el decodificador en cada píxel saturaría el motor; se aplica el valor final. |
 | **Play/Pause** (`TRG-PLAY-02`) | Coalescencia idempotente del último estado | Colapsar ráfagas < ~300 ms | Pulsaciones repetidas rápidas convergen al estado final sin encolar transiciones intermedias. En los auriculares, dos toques seguidos avanzan de pista (`TRG-ENV-03`). |
 | **Next, Previous** (`TRG-PLAY-03/04`) | Acumulación: cada pulsación cuenta y se aplica en orden, también si se mezclan ambos sentidos | La pista final suena tras 300 ms sin pulsaciones; presupuesto total < 1 s desde la última | Las pistas intermedias no suenan ni modifican su punto de escucha. El umbral de 3 s se evalúa solo en la primera pulsación. |

@@ -140,6 +140,16 @@
     <string name="edit_track_type_unknown">Sin definir</string>
     <string name="edit_track_invalid_track_number">Escribe un número del 1 al 999</string>
     <string name="edit_track_invalid_year">Escribe un año del 1 al 9999</string>
+    <string name="edit_track_number_help">Su lugar en el álbum</string>
+    <string name="edit_track_number_used_by">Ya lo usa «%1$s»</string>
+    <string name="edit_track_number_used_by_many">Ya lo usan %1$d pistas</string>
+    <string name="edit_track_album_others">Otras pistas de «%1$s»</string>
+    <string name="edit_track_album_row">%1$d · %2$s</string>
+    <string name="edit_track_album_row_no_number">Sin número · %1$s</string>
+    <string name="edit_track_album_first">Será la primera pista de este álbum.</string>
+    <string name="edit_track_album_show_all">Ver las %1$d pistas</string>
+    <string name="edit_track_album_show_less">Ver menos</string>
+    <string name="edit_track_use_number">Usar el %1$d</string>
     <string name="edit_track_format_not_editable">Este formato no permite editar las etiquetas. Solo puedes cambiar el tipo</string>
     <string name="edit_track_error_in_use">Esta pista está en el reproductor. Cambia de pista o detén la reproducción para guardar</string>
     <string name="edit_track_error_scanning">Espera a que termine el escaneo para guardar</string>

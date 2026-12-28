@@ -1,11 +1,14 @@
 package com.estebancoloradogonzalez.sonus.core.domain.port
 
+import com.estebancoloradogonzalez.sonus.core.domain.model.AlbumKey
+import com.estebancoloradogonzalez.sonus.core.domain.model.AlbumTrackNumber
 import com.estebancoloradogonzalez.sonus.core.domain.model.AlbumView
 import com.estebancoloradogonzalez.sonus.core.domain.model.ArtistView
 import com.estebancoloradogonzalez.sonus.core.domain.model.BrowseQuery
 import com.estebancoloradogonzalez.sonus.core.domain.model.ContentType
 import com.estebancoloradogonzalez.sonus.core.domain.model.GenreView
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackView
+import com.estebancoloradogonzalez.sonus.core.domain.result.OperationResult
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -35,6 +38,12 @@ interface CatalogBrowseRepository {
         artistId: Long?,
         contentType: ContentType?,
     ): Flow<List<AlbumView>>
+
+    /**
+     * The tracks of exactly this [album], by number and then by title, with the ones of `UNKNOWN` type too: their files
+     * already use a number (US-042 RN-01 to RN-03). A failed read is emitted as `StorageIo`.
+     */
+    fun albumNumbers(album: AlbumKey): Flow<OperationResult<List<AlbumTrackNumber>>>
 
     /** `true` while the catalog holds no visible track — distinguishes empty catalog from empty dimension. */
     fun observeCatalogEmpty(): Flow<Boolean>

@@ -2,6 +2,7 @@ package com.estebancoloradogonzalez.sonus.core.data.local.room.dao
 
 import androidx.room.Dao
 import androidx.room.Query
+import com.estebancoloradogonzalez.sonus.core.domain.model.AlbumTrackNumber
 import com.estebancoloradogonzalez.sonus.core.domain.model.AlbumView
 import com.estebancoloradogonzalez.sonus.core.domain.model.ArtistView
 import com.estebancoloradogonzalez.sonus.core.domain.model.ContentType
@@ -159,6 +160,20 @@ interface CatalogBrowseDao {
         artistId: Long?,
         contentType: ContentType?,
     ): Flow<List<AlbumView>>
+
+    /** By name and not by id, because the album may not exist yet, and with the tracks of `UNKNOWN` type (US-042). */
+    @Query(
+        "SELECT t.id AS trackId, t.trackNumber AS number, t.title AS title " +
+            "FROM track t " +
+            "JOIN album al ON al.id = t.albumId " +
+            "JOIN artist ar ON ar.id = al.artistId " +
+            "WHERE al.name = :albumName AND ar.name = :artistName AND t.availability != 'MISSING' " +
+            "ORDER BY t.trackNumber IS NULL, t.trackNumber ASC, t.title COLLATE NOCASE, t.id",
+    )
+    fun albumNumbers(
+        albumName: String,
+        artistName: String,
+    ): Flow<List<AlbumTrackNumber>>
 
     @Query("SELECT COUNT(*) = 0 FROM track WHERE availability != 'MISSING'")
     fun observeCatalogEmpty(): Flow<Boolean>

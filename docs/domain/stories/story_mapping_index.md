@@ -91,7 +91,7 @@ Las épicas siguen el orden cronológico de la relación del Oyente con su bibli
 
 - **[US-040]** Mostrar la carátula de las pistas y los álbumes (biblioteca, playlists, cola, mini-reproductor y pantalla completa) -> `./US-040-mostrar-caratula/historia.md` | **Estado:** `Lista para Revisión`
 - **[US-041]** Reproducir desde las listas de la biblioteca, con las pestañas "Todo" y "Sin definir" -> `./US-041-listas-reproducibles/historia.md` | **Estado:** `Lista para Revisión`
-- **[US-042]** Elegir el número de pista viendo los que ya usa el álbum -> `./US-042-numero-pista-album/historia.md` | **Estado:** `Borrador (PO)`
+- **[US-042]** Elegir el número de pista viendo los que ya usa el álbum -> `./US-042-numero-pista-album/historia.md` | **Estado:** `Lista para Revisión`
 - **[US-043]** Cambiar la carátula de una pista o de un álbum -> `./US-043-cambiar-caratula/historia.md` | **Estado:** `Borrador (PO)`
 - **[US-044]** Mantener la biblioteca al día sin escanear a mano -> `./US-044-biblioteca-al-dia/historia.md` | **Estado:** `Borrador (PO)`
 

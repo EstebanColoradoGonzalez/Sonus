@@ -5,17 +5,29 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.estebancoloradogonzalez.sonus.core.domain.command.MetadataCommand
 import com.estebancoloradogonzalez.sonus.core.domain.error.DomainError
+import com.estebancoloradogonzalez.sonus.core.domain.model.AlbumKey
+import com.estebancoloradogonzalez.sonus.core.domain.model.AlbumNumbering
 import com.estebancoloradogonzalez.sonus.core.domain.model.EditableTrack
+import com.estebancoloradogonzalez.sonus.core.domain.model.TagField
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackId
+import com.estebancoloradogonzalez.sonus.core.domain.model.albumKey
 import com.estebancoloradogonzalez.sonus.core.domain.result.OperationResult
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.EditTrackTagsUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.LoadEditableTrackUseCase
+import com.estebancoloradogonzalez.sonus.core.domain.usecase.ObserveAlbumNumberingUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -25,6 +37,7 @@ import javax.inject.Inject
  * Drives the form that corrects a track (US-031, `TRG-META-01`). What is written survives turning the screen, and so
  * does saving. Holds no business rule nor I/O: both belong to the domain.
  */
+@OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 @HiltViewModel
 class EditTrackViewModel
     @Inject
@@ -32,6 +45,7 @@ class EditTrackViewModel
         savedStateHandle: SavedStateHandle,
         private val loadEditableTrack: LoadEditableTrackUseCase,
         private val editTrackTags: EditTrackTagsUseCase,
+        private val observeAlbumNumbering: ObserveAlbumNumberingUseCase,
     ) : ViewModel() {
         private val trackId: TrackId = checkNotNull(savedStateHandle[ARG_TRACK_ID])
 
@@ -49,6 +63,15 @@ class EditTrackViewModel
                     is OperationResult.Failure -> _events.send(EditTrackUiEvent.TrackMissing)
                 }
             }
+            viewModelScope.launch {
+                uiState
+                    .map { it.album }
+                    .distinctUntilChanged()
+                    .debounce { if (isWritten(it)) ALBUM_DEBOUNCE_MS else IMMEDIATE_MS }
+                    .distinctUntilChanged()
+                    .flatMapLatest { album -> album?.let { observeAlbumNumbering(trackId, it) } ?: flowOf(null) }
+                    .collect(::showNumbering)
+            }
         }
 
         /** Nothing answers while saving (RN-10). */
@@ -57,8 +80,11 @@ class EditTrackViewModel
                 return
             }
             when (command) {
-                is EditTrackCommand.ChangeTag -> change { it.copy(tags = it.tags + (command.field to command.text)) }
+                is EditTrackCommand.ChangeTag -> changeTag(command.field, command.text)
                 is EditTrackCommand.ChangeType -> change { it.copy(contentType = command.contentType) }
+                EditTrackCommand.UseFreeNumber -> useFreeNumber()
+                EditTrackCommand.ToggleAlbumTracks ->
+                    _uiState.update { it.copy(areAllAlbumTracksShown = !it.areAllAlbumTracksShown) }
                 EditTrackCommand.Save -> save()
                 EditTrackCommand.Leave -> leave()
                 EditTrackCommand.KeepEditing -> _uiState.update { it.copy(isAskingToDiscard = false) }
@@ -66,8 +92,39 @@ class EditTrackViewModel
             }
         }
 
+        /** Whether the Listener may still be writing [album]. The one that the track already had is not awaited. */
+        private fun isWritten(album: AlbumKey?): Boolean = album != null && album != _uiState.value.original?.albumKey()
+
+        /** The list of another album starts folded, and the same one stays as it was (US-042). */
+        private fun showNumbering(result: OperationResult<AlbumNumbering>?) {
+            val numbering =
+                when (result) {
+                    is OperationResult.Success -> result.data
+                    is OperationResult.Failure, null -> null
+                }
+            _uiState.update {
+                it.copy(
+                    numbering = numbering,
+                    isNumberingUnavailable = result is OperationResult.Failure,
+                    areAllAlbumTracksShown = it.areAllAlbumTracksShown && it.numbering?.album == numbering?.album,
+                )
+            }
+        }
+
         private fun change(edit: (EditableTrack) -> EditableTrack) =
             _uiState.update { it.copy(edited = it.edited?.let(edit), error = null) }
+
+        private fun changeTag(
+            field: TagField,
+            text: String,
+        ) = change { it.copy(tags = it.tags + (field to text)) }
+
+        private fun useFreeNumber() {
+            val state = _uiState.value
+            if (state.canUseOfferedNumber) {
+                changeTag(TagField.TRACK_NUMBER, state.offeredNumber?.toString().orEmpty())
+            }
+        }
 
         private fun save() {
             val state = _uiState.value
@@ -112,5 +169,9 @@ class EditTrackViewModel
         companion object {
             /** Name of the argument of the destination that says which track is edited. */
             const val ARG_TRACK_ID = "trackId"
+
+            /** Leaves half of the 500 ms of US-042 RN-08 to read and draw. */
+            private const val ALBUM_DEBOUNCE_MS = 250L
+            private const val IMMEDIATE_MS = 0L
         }
     }

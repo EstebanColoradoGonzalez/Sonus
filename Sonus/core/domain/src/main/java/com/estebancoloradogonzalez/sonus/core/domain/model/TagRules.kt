@@ -1,6 +1,6 @@
 package com.estebancoloradogonzalez.sonus.core.domain.model
 
-private const val MAX_TRACK_NUMBER = 999
+internal const val MAX_TRACK_NUMBER = 999
 private const val MAX_YEAR = 9999
 
 /**

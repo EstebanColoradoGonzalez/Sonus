@@ -9,6 +9,12 @@ sealed interface EditTrackCommand {
 
     data class ChangeType(val contentType: ContentType) : EditTrackCommand
 
+    /** Writes in the form the free number that is offered (US-042 Scenario 2). */
+    data object UseFreeNumber : EditTrackCommand
+
+    /** Shows all the other tracks of the album, or only the first ones again (US-042 Scenario 7). */
+    data object ToggleAlbumTracks : EditTrackCommand
+
     data object Save : EditTrackCommand
 
     /** Goes back, asking first when there are changes (Scenario 7). */

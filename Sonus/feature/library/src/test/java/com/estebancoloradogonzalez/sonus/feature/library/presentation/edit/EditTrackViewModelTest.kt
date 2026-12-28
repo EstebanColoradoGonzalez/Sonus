@@ -10,6 +10,7 @@ import com.estebancoloradogonzalez.sonus.core.domain.model.TagField
 import com.estebancoloradogonzalez.sonus.core.domain.result.OperationResult
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.EditTrackTagsUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.LoadEditableTrackUseCase
+import com.estebancoloradogonzalez.sonus.core.domain.usecase.ObserveAlbumNumberingUseCase
 import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -29,6 +30,7 @@ import org.junit.jupiter.api.Test
 class EditTrackViewModelTest {
     private val load = mockk<LoadEditableTrackUseCase>()
     private val edit = mockk<EditTrackTagsUseCase>()
+    private val observeNumbering = mockk<ObserveAlbumNumberingUseCase>()
     private val track =
         EditableTrack(
             trackId = 5L,
@@ -50,7 +52,7 @@ class EditTrackViewModelTest {
     }
 
     private fun viewModel() =
-        EditTrackViewModel(SavedStateHandle(mapOf(EditTrackViewModel.ARG_TRACK_ID to 5L)), load, edit)
+        EditTrackViewModel(SavedStateHandle(mapOf(EditTrackViewModel.ARG_TRACK_ID to 5L)), load, edit, observeNumbering)
 
     private fun EditTrackViewModel.type(
         field: TagField,

@@ -70,6 +70,7 @@ internal fun EditTrackFields(
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             NUMBER_FIELDS.forEach { TagTextField(it, uiState, onCommand, Modifier.weight(1f)) }
         }
+        AlbumNumberingSection(uiState, onCommand)
         TypeSelector(uiState, onCommand)
     }
 }
@@ -90,7 +91,7 @@ private fun TagTextField(
         enabled = uiState.edited?.areTagsEditable == true && !uiState.isSaving,
         label = { Text(text = stringResource(field.labelRes())) },
         placeholder = field.absentRes()?.let { { Text(text = stringResource(it)) } },
-        supportingText = field.invalidRes()?.takeIf { isInvalid }?.let { { Text(text = stringResource(it)) } },
+        supportingText = supportingText(field, uiState),
         isError = isInvalid,
         singleLine = true,
         keyboardOptions =
@@ -99,6 +100,21 @@ private fun TagTextField(
                 imeAction = if (field == TagField.YEAR) ImeAction.Done else ImeAction.Next,
             ),
     )
+}
+
+/** Why the text is not valid or, for the number of the track, its place in the album (US-042). */
+private fun supportingText(
+    field: TagField,
+    uiState: EditTrackUiState,
+): (@Composable () -> Unit)? {
+    val invalidRes = field.invalidRes()?.takeIf { field in uiState.invalidFields }
+    return if (invalidRes != null) {
+        { Text(text = stringResource(invalidRes)) }
+    } else if (field == TagField.TRACK_NUMBER && uiState.isAlbumHelpShown) {
+        { TrackNumberHelp(uiState.tracksWithSameNumber) }
+    } else {
+        null
+    }
 }
 
 @Composable

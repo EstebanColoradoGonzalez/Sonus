@@ -254,6 +254,7 @@ graph TB
   - **Estructuras Atómicas Clave (Clases/Tipos):**
     - `ScanLibraryUseCase`: aplica single-flight y determinismo del escaneo, con modos `FULL` e `INCREMENTAL` ([RF-02/03], `TRG-LIB-03`, §5.3).
     - `EditTrackTagsUseCase`: patrón parcial de campos + recálculo de FKs + purga de dimensiones huérfanas (Bucle de Coherencia, SDD §4.1).
+    - `ObserveAlbumNumberingUseCase`: observa los números que ya usa el álbum escrito en el formulario, sin la pista que se edita. `AlbumNumbering` decide el libre y los repetidos (US-042).
     - `DeleteFileUseCase`: guardia de Invariante 5 (rechaza `confirmed=false` → `ERR_CONFIRMATION_REQUIRED`).
     - `PlayContextUseCase`, `EnqueueUseCase`, `ToggleShuffleUseCase`, `ReorderQueueUseCase`: construcción/mutación de cola preservando doble orden y reversibilidad ([F-3]/[F-8]/[F-13]).
     - `RestoreSessionUseCase`: rehidratación de sesión <2s sin autoplay; invocado por la presentación cada vez que la aplicación pasa a estar visible, a través de `PlaybackController` ([RNF-05], `TRG-ENV-05`). La política pura `toRestoration` decide la pista y la posición.
@@ -397,7 +398,7 @@ graph TB
 | **[RF-01]** Config. Carpetas Fuente | `TRG-LIB-01/02` | `AddSourceFolderUseCase` · `RemoveSourceFolderUseCase` → `SourceFolderRepository` → `SafDataSource` | C-04 / Datos |
 | **[RF-02]** Escaneo + extracción ID3 | `TRG-LIB-03` | `LibraryScanWorker` → `SafDataSource` + `Id3DataSource` | C-04 |
 | **[RF-03]** Sincronización determinista del Catálogo | `TRG-LIB-03/04` | `CatalogSynchronizer` (diff, altas, revisión de pistas marcadas, purga por fidelidad + huérfanos) | C-04 / C-03 |
-| **[RF-04]** Edición directa de metadatos | `TRG-META-01` | `EditTrackTagsUseCase` → `MetadataEditor` → `MetadataEditorImpl` → `TagWriterDataSource` | Dominio / Datos / C-04 |
+| **[RF-04]** Edición directa de metadatos | `TRG-META-01` | `EditTrackTagsUseCase` → `MetadataEditor` → `MetadataEditorImpl` → `TagWriterDataSource`. Ayuda del número: `ObserveAlbumNumberingUseCase` → `CatalogBrowseRepository` → `CatalogBrowseDao` | Dominio / Datos / C-04 |
 | **[RF-05]** Gestión de Playlists | `TRG-PLST-01…06`, `TRG-NAV-02` | `Create/Rename/Reorder/DeletePlaylistUseCase`, `AddTracksToPlaylistUseCase`, `RemoveTrackFromPlaylistUseCase`, `ListPlaylistsUseCase` → `PlaylistRepository` → `PlaylistDao` | Dominio / C-03 |
 | **[RF-06]** Eliminación física con confirmación | `TRG-FILE-01` | `DeleteFileUseCase` (guardia Invariante 5) → `FileSystemGateway`/`AudioFileDataSource` + purga en cascada (Room) + `PlaybackTrackWithdrawal` | Dominio / C-04 / C-03 / C-02 |
 | **[RF-07]** Decodificación y emisión continua | `TRG-PLAY-01/02/03/04/05/06` | `SonusPlayer` (ExoPlayer) y `TrackSkipCoordinator`, hospedados en `PlaybackService` | C-02 |
