@@ -7,8 +7,8 @@ import com.estebancoloradogonzalez.sonus.core.domain.model.SkipNotice
 import com.estebancoloradogonzalez.sonus.core.domain.port.PlaybackController
 import com.estebancoloradogonzalez.sonus.core.domain.result.OperationResult
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.flow.flowOf
 
 /**
  * In-memory [PlaybackController] that counts `prepareAndPlay` calls and emits a fixed now-playing
@@ -65,6 +65,9 @@ class FakePlaybackController : PlaybackController {
 
     /** What restoring the session answers. */
     var restoreResult: OperationResult<Unit> = OperationResult.Success(Unit)
+
+    /** What the engine is doing. */
+    val nowPlaying = MutableStateFlow(NowPlayingState.IDLE)
 
     override suspend fun restoreSession(): OperationResult<Unit> = restoreResult
 
@@ -130,7 +133,7 @@ class FakePlaybackController : PlaybackController {
         return reorderResult
     }
 
-    override fun observeNowPlaying(): Flow<NowPlayingState> = flowOf(NowPlayingState.IDLE)
+    override fun observeNowPlaying(): Flow<NowPlayingState> = nowPlaying
 
     override fun observeRejectedOrders(): Flow<Unit> = rejectedOrders
 

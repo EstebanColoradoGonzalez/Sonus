@@ -66,6 +66,7 @@ internal fun EditTrackFields(
         if (uiState.edited?.areTagsEditable == false) {
             Text(text = stringResource(R.string.edit_track_format_not_editable))
         }
+        EditTrackArtwork(uiState, onCommand)
         TEXT_FIELDS.forEach { TagTextField(it, uiState, onCommand, Modifier.fillMaxWidth()) }
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             NUMBER_FIELDS.forEach { TagTextField(it, uiState, onCommand, Modifier.weight(1f)) }
@@ -196,6 +197,7 @@ private fun DomainError.messageRes(): Int =
         DomainError.TagWriteFailed,
         DomainError.FileUnavailable,
         DomainError.ConfirmationRequired,
+        DomainError.ImageUnreadable,
         DomainError.CatalogNotUpdated,
         DomainError.PermissionDenied,
         DomainError.DuplicateSourceFolder,

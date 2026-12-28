@@ -143,7 +143,6 @@ private fun FullPlayerContent(
             if (maxHeight > 0.dp) {
                 ArtworkImage(
                     artwork = state.currentTrack?.artwork?.toArtworkKey(),
-                    name = state.currentTrack?.title,
                     frame = ArtworkFrame.COVER,
                     modifier = Modifier.aspectRatio(1f),
                 )

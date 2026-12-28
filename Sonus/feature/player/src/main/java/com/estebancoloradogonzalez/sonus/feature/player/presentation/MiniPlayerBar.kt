@@ -79,7 +79,6 @@ fun MiniPlayerBar(
             ) {
                 ArtworkImage(
                     artwork = state.artwork?.toArtworkKey(),
-                    name = state.title,
                     frame = ArtworkFrame.THUMBNAIL,
                     modifier = Modifier.size(BUTTON_SIZE),
                 )

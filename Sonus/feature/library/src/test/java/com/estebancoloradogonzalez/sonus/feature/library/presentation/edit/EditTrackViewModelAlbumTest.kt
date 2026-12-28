@@ -41,6 +41,7 @@ class EditTrackViewModelAlbumTest {
     private val load = mockk<LoadEditableTrackUseCase>()
     private val edit = mockk<EditTrackTagsUseCase>()
     private val observeNumbering = mockk<ObserveAlbumNumberingUseCase>()
+    private val artwork = noArtworkUseCases()
     private val wall = AlbumKey(name = "The Wall", artistName = "Pink Floyd")
     private val animals = AlbumKey(name = "Animals", artistName = "Pink Floyd")
     private val wallTracks =
@@ -107,6 +108,7 @@ class EditTrackViewModelAlbumTest {
             load,
             edit,
             observeNumbering,
+            artwork,
         )
 
     private fun EditTrackViewModel.type(

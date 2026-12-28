@@ -34,7 +34,7 @@ Materializa las cinco interfaces Sistema ↔ Entorno del SDD (§2.1) sobre mecan
   - **Persistencia (C5, interno):** entidades **Room (SQLite)** para el Catálogo, playlists, configuración y estado de sesión; los enums se serializan por **nombre estable** de constante, nunca por *ordinal* (§1 del modelo de dominio).
   - **Metadatos (C5, externo):** etiquetas **ID3 binarias** leídas/escritas sobre los bytes del archivo (ID3v1/ID3v2, Vorbis Comments según formato — [Restricción 3]).
   - **Audio (C6):** **flujo binario decodificado (PCM)** gestionado por el *framework* de medios estándar; nunca se materializa como dato de aplicación.
-  - **Carátulas:** **bytes embebidos** leídos *on-demand* desde el propio archivo (`hasEmbeddedArtwork = true`); huella en disco cero ([RNF-08], [F-5] del modelo de dominio). Nunca URLs remotas.
+  - **Carátulas:** **bytes embebidos** leídos *on-demand* desde el propio archivo, y escritos en él por orden del Oyente (`hasEmbeddedArtwork = true`); huella en disco cero ([RNF-08], [F-5] del modelo de dominio). Nunca URLs remotas.
 
 - **Autenticación/Autorización:** **No existe autenticación** en sentido clásico: el sistema es monousuario y el Oyente es la **autoridad soberana absoluta** (Invariante 3), sin cuentas, credenciales, tokens ni sesiones de identidad. La **autorización se delega íntegramente al modelo de permisos del Sistema Operativo Android**, que constituye la única frontera de control de acceso del sistema:
   - **Mecanismo único de acceso — SAF con permisos persistidos por carpeta:** el descubrimiento y el acceso a los archivos se realizan **exclusivamente** vía *Storage Access Framework*. Cada `SourceFolder.treeUri` conserva permiso de lectura/escritura de árbol mediante `takePersistableUriPermission()` ([RF-01], §2 del modelo de dominio). Es el **único** modelo de acceso al almacenamiento, coherente con la identidad natural del `Track` (URI de contenido SAF, `domain_and_state_model §1`). El permiso lo concede el Oyente en el flujo de primera ejecución (Apalancamiento 5, SDD §4.1; [Restricción 6]).
@@ -188,6 +188,7 @@ sealed interface ScanState {
 - **Tipo de contenido:** lo asigna el Oyente y se guarda solo en Sonus. Si es lo único que cambia, el archivo no se toca, y se puede cambiar también en la pista actual. Al cambiarlo se borra el punto de escucha.
 - **Formatos:** MP3, M4A, FLAC y Ogg Vorbis, reconocidos por su contenido. En los demás solo se cambia el tipo.
 - **Ayuda para el número de pista (US-042):** `CatalogBrowseRepository.albumNumbers(AlbumKey)` observa las pistas del álbum y el artista escritos en el formulario, aunque no se hayan guardado, y `AlbumNumbering` da el primer número libre y los repetidos. Solo informa: no cambia lo que se guarda. Si la lectura falla emite `StorageIo` y el formulario sigue sin la ayuda.
+- **Carátula (US-043):** `ArtworkPreparer.prepare` abre la imagen elegida y la convierte en un JPEG nuevo, derecho, sin recortar, sin los datos de la foto, con blanco donde era transparente, de 1500 px y 1 MB como máximo. Si no se puede abrir, `ImageUnreadable`, y el formulario sigue como estaba. Se guarda junto con lo demás. Mientras no se guarda, hay una copia privada (`ArtworkDraftRepository`), por si el sistema cierra la app; se borra al cerrar el formulario.
 - **Todo o nada:** si algo falla, el archivo y el Catálogo quedan como estaban. Si el sistema cierra la app a mitad, la edición se termina o se deshace al volver a abrirla, antes de reproducir o escanear.
 
 **Payload / Parámetros (Input):**
@@ -196,8 +197,13 @@ sealed interface ScanState {
 data class EditTags(
     val trackId: TrackId,                      // Obligatorio. Pista objetivo.
     val tagChanges: Map<TagField, String?>,    // Solo las etiquetas que cambian. NULL = borrarla del archivo.
-    val contentType: ContentType?              // Opcional. MUSIC|PODCAST|UNKNOWN. NULL = no cambia.
+    val contentType: ContentType?,             // Opcional. MUSIC|PODCAST|UNKNOWN. NULL = no cambia.
+    val artwork: ArtworkChange? = null         // Opcional. NULL = la carátula queda como está (US-043).
 )
+sealed interface ArtworkChange {
+    data class Replace(val image: PreparedArtwork) : ArtworkChange   // La única imagen del archivo pasa a ser esta.
+    data object Remove : ArtworkChange                               // El archivo queda sin ninguna imagen.
+}
 enum class TagField { TITLE, ARTIST, ALBUM, GENRE, TRACK_NUMBER, YEAR }   // Número: 1 a 999. Año: 1 a 9999.
 ```
 
@@ -215,6 +221,47 @@ enum class TagField { TITLE, ARTIST, ALBUM, GENRE, TRACK_NUMBER, YEAR }   // Nú
 // Failure(DomainError.StorageFull)        -> no hay espacio para las copias de seguridad.
 // Failure(DomainError.TagWriteFailed)     -> falló la escritura del archivo o del catálogo.
 ```
+
+#### `TRG-META-02`: Cambiar o Quitar la Carátula de un Álbum
+
+- **Tipo de Trigger (Entrada):** `ChangeAlbumArtworkUseCase(plan, change)`, tras la confirmación del Oyente (US-043). "Sin álbum" no la ofrece.
+- **Descripción:** aplica el mismo `ArtworkChange` a cada pista del álbum, una tras otra y en su orden, con las reglas de `TRG-META-01`. No depende de la búsqueda activa. Sigue al salir de la pantalla o de la app: un trabajo de WorkManager mantiene el proceso, con el límite de Android de unos 10 minutos.
+- **Antes de confirmar:** `ObserveAlbumArtworkPlanUseCase` observa qué pistas cambiarían y por qué no las demás: está en el reproductor, no se puede reproducir o su formato no lo permite, con un solo motivo y en ese orden. Al quitar, las que no tienen carátula no se mencionan. Se cambia lo que el Oyente vio al confirmar.
+
+**Payload / Parámetros (Input):**
+
+```kotlin
+data class AlbumArtworkPlan(val entries: List<AlbumArtworkEntry>)
+data class AlbumArtworkEntry(
+    val trackId: TrackId,
+    val title: String?,
+    val exclusion: UnchangedReason?   // NULL = se cambiará.
+)
+```
+
+**Respuesta / Salida (Output Esperado):**
+
+- **Evento emitido:** `OperationResult<Unit>` al empezar: `Failure(DomainError.ScanInProgress)` si hay un escaneo u otra edición, y nada cambia.
+- **Avance y resultado:** `ObserveAlbumArtworkStateUseCase` emite `AlbumArtworkState`. Un fallo en una pista no detiene las demás ni deshace las guardadas.
+
+```kotlin
+sealed interface AlbumArtworkState {
+    data object Idle : AlbumArtworkState
+    data class Saving(val current: Int, val total: Int, val isStopping: Boolean) : AlbumArtworkState
+    data class Finished(val report: AlbumArtworkReport) : AlbumArtworkState   // Hasta que el Oyente lo ve.
+}
+data class AlbumArtworkReport(
+    val isRemoval: Boolean,
+    val changed: Int,
+    val total: Int,                       // Las que se iban a cambiar al confirmar.
+    val unchanged: List<UnchangedTrack>   // Todas las que no cambiaron, cada una con su motivo.
+)
+enum class UnchangedReason {
+    IN_PLAYER, UNPLAYABLE, FORMAT_NOT_EDITABLE, NO_PERMISSION, STORAGE_FULL, GONE, NOT_SAVED, NOT_REACHED
+}
+```
+
+- **Detener:** `StopAlbumArtworkUseCase` termina la pista en curso y deja las demás como `NOT_REACHED`.
 
 #### `TRG-PLST-01`: Crear Playlist
 
@@ -1048,10 +1095,11 @@ enum class IoCauseCode { NOT_FOUND, ACCESS_DENIED, WRITE_FAILED, DECODE_FAILED, 
 | Código (App) | Sev. | Escenario de Fallo (Trigger origen) | Acción Sugerida (Consumidor) |
 | --- | --- | --- | --- |
 | `ERR_FILE_UNAVAILABLE` | WARNING | El archivo objetivo ya no existe en disco al editar o borrar (`TRG-META-01`, `TRG-FILE-01`). | El `Track` pasa a `MISSING` (§5.2); informar y ofrecer re-escaneo. El registro se purga por fidelidad (Invariante 2). Al eliminar, se purga en ese momento y solo se avisa. |
-| `ERR_TAG_WRITE_FAILED` | ERROR | Falló la escritura de las etiquetas o del catálogo (`TRG-META-01`, [Restricción 3]). | El archivo y el catálogo quedan como estaban; conservar lo escrito en el formulario para reintentar. |
+| `ERR_TAG_WRITE_FAILED` | ERROR | Falló la escritura de las etiquetas, de la carátula o del catálogo (`TRG-META-01`, `TRG-META-02`, [Restricción 3]). | El archivo y el catálogo quedan como estaban; conservar lo escrito en el formulario para reintentar. |
+| `ERR_IMAGE_UNREADABLE` | WARNING | La imagen elegida como carátula no se puede abrir (`TRG-META-01`, `TRG-META-02`). | Pedir que se elija otra; el formulario o el álbum quedan como estaban. `details = Io(DECODE_FAILED)`. |
 | `ERR_STORAGE_FULL` | ERROR | No hay espacio para las copias que protegen el archivo (`TRG-META-01`). | Informar; nada cambió. |
-| `ERR_TRACK_IN_USE` | WARNING | Se editan las etiquetas de la pista actual del reproductor (`TRG-META-01`). | Pedir que se cambie de pista o se detenga la reproducción. |
-| `ERR_SCAN_IN_PROGRESS` | WARNING | Se guarda una edición durante un escaneo (`TRG-META-01`), o se elimina un archivo durante un escaneo o una edición (`TRG-FILE-01`). | Pedir que se espere a que termine. |
+| `ERR_TRACK_IN_USE` | WARNING | Se editan las etiquetas o la carátula de la pista actual del reproductor (`TRG-META-01`). | Pedir que se cambie de pista o se detenga la reproducción. En un álbum, esa pista no cambia y las demás sí (`TRG-META-02`). |
+| `ERR_SCAN_IN_PROGRESS` | WARNING | Se guarda una edición, o la carátula de un álbum, durante un escaneo u otra edición (`TRG-META-01`, `TRG-META-02`), o se elimina un archivo durante un escaneo o una edición (`TRG-FILE-01`). | Pedir que se espere a que termine. |
 | `ERR_STORAGE_IO` | ERROR | Fallo genérico de I/O local no clasificado (lectura SAF, transacción Room). | Reintentar una vez, salvo durante la reproducción (`TRG-ENV-04`) y al crear, renombrar, poblar, reordenar o eliminar una playlist, o quitarle una pista (`TRG-PLST-01` a `TRG-PLST-06`), o eliminar un archivo (`TRG-FILE-01`), donde se informa al primer fallo; si persiste, informar sin bloquear el resto de la app. `details = Io(UNKNOWN_LOCAL)`. |
 | `ERR_CATALOG_NOT_UPDATED` | ERROR | El archivo se borró, pero no se pudo purgar el catálogo (`TRG-FILE-01`). | Decirlo y permitir repetir la orden. La pista sigue en la biblioteca hasta entonces o hasta el próximo escaneo. |
 | `ERR_SETTINGS_PERSISTENCE_FAILED` | WARNING | No se pudo leer o guardar la configuración (`TRG-CFG-01`, `TRG-CFG-02`). | Al fijar el tema, informar al primer fallo y conservar el anterior. Al completar la primera ejecución, continuar sin aviso; el siguiente arranque vuelve a mostrarla. |
@@ -1088,6 +1136,7 @@ enum class IoCauseCode { NOT_FOUND, ACCESS_DENIED, WRITE_FAILED, DECODE_FAILED, 
 | **Reordenar playlist / cola** (`TRG-PLST-05` / `TRG-QUEUE-03`) | *Batching* en una sola transacción | 1 transacción Room por gesto completo | Contigüidad y unicidad de posiciones se garantizan atómicamente ([F-8]). |
 | **Escaneo** (`TRG-LIB-03`) | *Single-flight*: un escaneo activo a la vez | Re-solicitudes se ignoran o encolan como uno solo | Evita escaneos concurrentes sobre las mismas carpetas; el ciclo `SCANNING` es exclusivo (§5.3). |
 | **Edición de metadatos** (`TRG-META-01`) | Una edición o un escaneo a la vez (`LibraryWriteLock`) | La edición se rechaza si hay un escaneo; el escaneo espera a que termine la edición | Los dos escriben el catálogo y leen los mismos archivos. |
+| **Carátula de un álbum** (`TRG-META-02`) | Ocupa el turno de `LibraryWriteLock` hasta la última pista | Se rechaza si está ocupado; un escaneo espera a que termine. El Oyente la puede detener entre dos pistas | Evita que un escaneo o una edición se cuelen a mitad del álbum. |
 
 **Penalización por exceso:** **ninguna.** No hay bloqueo, ni código `429`, ni *cooldown* impuesto al Oyente. El "exceso" se absorbe por coalescencia/descarte silencioso del evento redundante. La única exclusión activa es el *single-flight* del escaneo, que **no penaliza** sino que reutiliza el ciclo en curso.
 
@@ -1102,6 +1151,7 @@ enum class IoCauseCode { NOT_FOUND, ACCESS_DENIED, WRITE_FAILED, DECODE_FAILED, 
 | **Escaneo de biblioteca** (`TRG-LIB-03/04`) | Sin límite superior duro | Si supera **1 s**, emitir `ScanState.Scanning(processed, total)` con progreso determinista. Corre en *background thread*; jamás bloquea el hilo principal. | [RNF-03] |
 | **Restauración de sesión** (`TRG-ENV-05`) | **< 2 s** al volver a abrir | Rehidratar `PlaybackState` + `QueueItem` dentro del presupuesto; sin autoplay. | [RNF-05] |
 | **Persistencia de edición de metadatos** (`TRG-META-01`) | Según el tamaño del archivo | El formulario muestra "Guardando…" y no se puede cerrar. La biblioteca cambia al terminar; si falla, nada cambia (§3.2). | SDD §4.1 (Retraso de persistencia) |
+| **Carátula de un álbum** (`TRG-META-02`) | Según el número y el tamaño de los archivos | "Guardando {n} de {N}…", con "Detener". Cada pista cambia en la biblioteca al terminar la suya. | [RNF-03] |
 
 **Tiempo Máximo de Ejecución (Timeout):** las operaciones locales de larga duración (escaneo, edición masiva) **no se abortan por reloj**; se ejecutan de forma asíncrona con reporte de progreso ([RNF-03]) y son **cancelables por el Oyente** (p. ej. detener un escaneo), no por un temporizador del sistema. La única "cancelación" legítima proviene de la voluntad del Oyente o de la revocación de permisos del SO (`ERR_SCAN_ABORTED`), nunca de un umbral temporal arbitrario.
 

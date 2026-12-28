@@ -5,7 +5,10 @@ import com.estebancoloradogonzalez.sonus.core.domain.model.EditableTrack
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackId
 import com.estebancoloradogonzalez.sonus.core.domain.result.OperationResult
 
-/** Port that corrects the tags of the audio files and brings the catalog up to date ([RF-04], `TRG-META-01`). */
+/**
+ * Port that corrects the tags and the artwork of the audio files and brings the catalog up to date ([RF-04],
+ * `TRG-META-01`).
+ */
 interface MetadataEditor {
     /** What the file of [trackId] says now. Fails with `EntityNotFound` when the track left the library. */
     suspend fun load(trackId: TrackId): OperationResult<EditableTrack>
@@ -16,6 +19,15 @@ interface MetadataEditor {
      * `PermissionRevoked`, `FileUnavailable`, `StorageFull` or `TagWriteFailed`.
      */
     suspend fun edit(command: MetadataCommand.EditTags): OperationResult<Unit>
+
+    /** The same as [edit] for whoever already has the turn of [LibraryWriteLock], which goes on to other tracks. */
+    suspend fun editWithinTurn(command: MetadataCommand.EditTags): OperationResult<Unit>
+
+    /**
+     * Whether the format of the file at [uri] admits changes (US-031 RN-14). One that cannot be read is taken for
+     * editable: why it cannot is told when saving.
+     */
+    suspend fun isEditable(uri: String): Boolean
 
     /**
      * Finishes, or undoes, the edits that were interrupted because the system closed the app (US-031 Scenario 13). What

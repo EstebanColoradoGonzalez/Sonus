@@ -14,6 +14,7 @@ import com.estebancoloradogonzalez.sonus.core.data.local.saf.AudioFileDataSource
 import com.estebancoloradogonzalez.sonus.core.data.local.saf.SafDataSource
 import com.estebancoloradogonzalez.sonus.core.domain.command.MetadataCommand
 import com.estebancoloradogonzalez.sonus.core.domain.error.DomainError
+import com.estebancoloradogonzalez.sonus.core.domain.model.ArtworkSource
 import com.estebancoloradogonzalez.sonus.core.domain.model.EditableTrack
 import com.estebancoloradogonzalez.sonus.core.domain.model.TagField
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackAvailability
@@ -75,7 +76,11 @@ class MetadataEditorImpl
                 } else {
                     catalogTags(track)
                 }
-            return OperationResult.Success(EditableTrack(trackId, tags, track.contentType, hasEditableTags(track.uri)))
+            val hasArtwork = if (isReadable) metadata.hasEmbeddedArtwork else track.hasEmbeddedArtwork
+            val artwork = ArtworkSource(track.uri, track.fileLastModifiedMs).takeIf { hasArtwork }
+            return OperationResult.Success(
+                EditableTrack(trackId, tags, track.contentType, hasEditableTags(track.uri), artwork),
+            )
         }
 
         private suspend fun findTrack(trackId: TrackId): Track? =
@@ -104,6 +109,9 @@ class MetadataEditorImpl
                 true
             }
 
+        override suspend fun isEditable(uri: String): Boolean =
+            withContext(dispatcherProvider.io) { hasEditableTags(uri) }
+
         /** The system may cancel whoever asked for it, but a file must never be left halfway. */
         override suspend fun edit(command: MetadataCommand.EditTags): OperationResult<Unit> =
             withContext(NonCancellable + dispatcherProvider.io) {
@@ -119,10 +127,13 @@ class MetadataEditorImpl
                 }
             }
 
+        override suspend fun editWithinTurn(command: MetadataCommand.EditTags): OperationResult<Unit> =
+            withContext(NonCancellable + dispatcherProvider.io) { returningFailures { editWhileLocked(command) } }
+
         private suspend fun editWhileLocked(command: MetadataCommand.EditTags): OperationResult<Unit> {
             val track = findTrack(command.trackId) ?: return notFound(command.trackId)
             return when {
-                command.tagChanges.isEmpty() -> {
+                command.tagChanges.isEmpty() && command.artwork == null -> {
                     catalogSynchronizer.applyEdit(track.id, edited = null, command.contentType)
                     OperationResult.Success(Unit)
                 }
@@ -153,7 +164,7 @@ class MetadataEditorImpl
                     OperationResult.Failure(DomainError.TagWriteFailed)
                 else -> {
                     val edit = PendingTagEdit(track.id, track.uri, command.contentType)
-                    transaction.run(edit, command.tagChanges, track.sourceFolderId)
+                    transaction.run(edit, command.tagChanges, command.artwork, track.sourceFolderId)
                     OperationResult.Success(Unit)
                 }
             }

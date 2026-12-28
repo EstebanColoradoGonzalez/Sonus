@@ -15,6 +15,12 @@ sealed interface EditTrackCommand {
     /** Shows all the other tracks of the album, or only the first ones again (US-042 Scenario 7). */
     data object ToggleAlbumTracks : EditTrackCommand
 
+    /** Shows the image at [uri] of the device as the artwork of the track (US-043 Scenario 1). */
+    data class ChooseArtwork(val uri: String) : EditTrackCommand
+
+    /** Shows the track without artwork (US-043 Scenario 3). */
+    data object RemoveArtwork : EditTrackCommand
+
     data object Save : EditTrackCommand
 
     /** Goes back, asking first when there are changes (Scenario 7). */

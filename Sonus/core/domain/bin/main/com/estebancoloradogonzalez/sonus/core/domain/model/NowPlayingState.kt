@@ -26,6 +26,10 @@ data class NowPlayingState(
     val currentQueueItemId: Long? = null,
     val isRestoring: Boolean = false,
 ) {
+    /** The current track, or `null` when there is none, as when playback is stopped (US-031 Scenario 8). */
+    val trackInPlayerId: TrackId?
+        get() = currentTrack?.id?.takeIf { status != PlaybackStatus.STOPPED && status != PlaybackStatus.IDLE }
+
     companion object {
         /** Nominal boot projection: engine `IDLE`, empty queue, no track (§6.1). */
         val IDLE: NowPlayingState =

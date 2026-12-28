@@ -1,5 +1,7 @@
 package com.estebancoloradogonzalez.sonus.core.data.id3
 
+import com.estebancoloradogonzalez.sonus.core.domain.model.ArtworkChange
+import com.estebancoloradogonzalez.sonus.core.domain.model.PreparedArtwork
 import com.estebancoloradogonzalez.sonus.core.domain.model.TagField
 import org.jaudiotagger.audio.AudioFile
 import org.jaudiotagger.audio.AudioFileIO
@@ -16,6 +18,9 @@ import org.jaudiotagger.tag.id3.ID3v11Tag
 import org.jaudiotagger.tag.id3.ID3v1Tag
 import org.jaudiotagger.tag.id3.ID3v23Tag
 import org.jaudiotagger.tag.id3.valuepair.TextEncoding
+import org.jaudiotagger.tag.images.AndroidArtwork
+import org.jaudiotagger.tag.images.Artwork
+import org.jaudiotagger.tag.reference.PictureTypes
 import org.jaudiotagger.tag.vorbiscomment.VorbisCommentTag
 import java.io.File
 import java.io.IOException
@@ -45,10 +50,15 @@ class TagWriterDataSourceImpl
             file: File,
             format: AudioFormat,
             changes: Map<TagField, String?>,
+            artwork: ArtworkChange?,
         ) {
             try {
                 val audio = AudioFileIO.readAs(file, format.name.lowercase())
                 audio.tagsToWrite().forEach { tag -> changes.forEach { (field, value) -> tag.change(field, value) } }
+                if (artwork != null) {
+                    // The first version of ID3 has no place for an image.
+                    audio.tagsToWrite().filter { it !is ID3v1Tag }.forEach { it.change(artwork) }
+                }
                 audio.commit()
             } catch (error: CannotReadException) {
                 throw IOException(error)
@@ -121,6 +131,33 @@ class TagWriterDataSourceImpl
             }
         }
 
+        private fun Tag.change(artwork: ArtworkChange) {
+            deleteArtworkField()
+            // Some applications keep it here in a FLAC too, instead of in its own block.
+            vorbisComment()?.deleteArtworkField()
+            when (artwork) {
+                is ArtworkChange.Replace -> setField(artwork.image.toLibraryArtwork())
+                ArtworkChange.Remove -> Unit
+            }
+        }
+
+        private fun PreparedArtwork.toLibraryArtwork(): Artwork {
+            val image = this
+            // On Android the library cannot measure an image, and fails when it tries. This one is already measured.
+            val artwork =
+                object : AndroidArtwork() {
+                    override fun setImageFromData(): Boolean = true
+                }
+            return artwork.apply {
+                binaryData = image.bytes
+                mimeType = MIME_JPEG
+                description = ""
+                pictureType = PictureTypes.DEFAULT_ID
+                width = image.width
+                height = image.height
+            }
+        }
+
         private fun Tag.vorbisComment(): VorbisCommentTag? =
             when (this) {
                 is FlacTag -> vorbisCommentTag
@@ -145,5 +182,7 @@ class TagWriterDataSourceImpl
             /** Names that some applications use instead of the usual ones. */
             const val VORBIS_YEAR = "YEAR"
             const val VORBIS_TOTAL = "TOTALTRACKS"
+
+            const val MIME_JPEG = "image/jpeg"
         }
     }

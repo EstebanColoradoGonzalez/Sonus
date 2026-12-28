@@ -31,6 +31,7 @@ class EditTrackViewModelTest {
     private val load = mockk<LoadEditableTrackUseCase>()
     private val edit = mockk<EditTrackTagsUseCase>()
     private val observeNumbering = mockk<ObserveAlbumNumberingUseCase>()
+    private val artwork = noArtworkUseCases()
     private val track =
         EditableTrack(
             trackId = 5L,
@@ -52,7 +53,13 @@ class EditTrackViewModelTest {
     }
 
     private fun viewModel() =
-        EditTrackViewModel(SavedStateHandle(mapOf(EditTrackViewModel.ARG_TRACK_ID to 5L)), load, edit, observeNumbering)
+        EditTrackViewModel(
+            SavedStateHandle(mapOf(EditTrackViewModel.ARG_TRACK_ID to 5L)),
+            load,
+            edit,
+            observeNumbering,
+            artwork,
+        )
 
     private fun EditTrackViewModel.type(
         field: TagField,

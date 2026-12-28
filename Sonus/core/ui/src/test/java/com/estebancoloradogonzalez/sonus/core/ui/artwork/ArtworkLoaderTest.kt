@@ -55,6 +55,22 @@ class ArtworkLoaderTest {
         }
 
     @Test
+    fun `opens an image without reading any file when it is in none yet`() =
+        runTest {
+            // Arrange
+            val loader = loader()
+
+            // Act
+            val image = loader.open(byteArrayOf(10), targetPx = 10)
+            val damaged = loader.open(byteArrayOf(), targetPx = 10)
+
+            // Assert
+            assertThat(image?.width).isEqualTo(10)
+            assertThat(damaged).isNull()
+            assertThat(reads).isEmpty()
+        }
+
+    @Test
     fun `reads the file again when it has changed`() =
         runTest {
             // Arrange

@@ -193,22 +193,17 @@ private fun AlbumRow(
             Modifier
                 .fillMaxWidth()
                 .clickable(onClick = onClick),
-        leadingContent = {
-            RowArtwork(album.artwork, name = album.name.orLabel(R.string.library_no_album))
-        },
+        leadingContent = { RowArtwork(album.artwork) },
         headlineContent = { Text(text = album.name.orLabel(R.string.library_no_album)) },
         supportingContent = { Text(text = album.artistName.orLabel(R.string.library_no_artist)) },
         trailingContent = { Text(text = stringResource(R.string.library_item_count, album.trackCount) + "  ›") },
     )
 }
 
-/** Artwork of a row of the library, or the initial of its [name] (US-040). */
+/** Artwork of a row of the library (US-040), or the image of Sonus (US-043). */
 @Composable
-internal fun RowArtwork(
-    artwork: ArtworkSource?,
-    name: String?,
-) {
-    ArtworkImage(artwork?.toArtworkKey(), name, ArtworkFrame.THUMBNAIL, Modifier.size(40.dp))
+internal fun RowArtwork(artwork: ArtworkSource?) {
+    ArtworkImage(artwork?.toArtworkKey(), ArtworkFrame.THUMBNAIL, Modifier.size(40.dp))
 }
 
 /** Resolves a blank/absent dimension name to its localized "Sin …" label (Invariant 4). */

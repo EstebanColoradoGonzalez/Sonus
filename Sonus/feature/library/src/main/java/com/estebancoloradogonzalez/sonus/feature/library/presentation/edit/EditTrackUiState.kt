@@ -4,6 +4,7 @@ import com.estebancoloradogonzalez.sonus.core.domain.error.DomainError
 import com.estebancoloradogonzalez.sonus.core.domain.model.AlbumKey
 import com.estebancoloradogonzalez.sonus.core.domain.model.AlbumNumbering
 import com.estebancoloradogonzalez.sonus.core.domain.model.AlbumTrackNumber
+import com.estebancoloradogonzalez.sonus.core.domain.model.ArtworkChange
 import com.estebancoloradogonzalez.sonus.core.domain.model.EditableTrack
 import com.estebancoloradogonzalez.sonus.core.domain.model.TagField
 import com.estebancoloradogonzalez.sonus.core.domain.model.albumKey
@@ -16,6 +17,8 @@ import com.estebancoloradogonzalez.sonus.core.domain.model.tagChanges
  * is being read, and [edited] what the form shows. [error] is why it could not be saved.
  *
  * [numbering] is the last one that arrived (US-042), which may still be the one of the album written before.
+ *
+ * [artworkChange] is what saving would do with the artwork, or `null` when it stays as it is (US-043).
  */
 data class EditTrackUiState(
     val original: EditableTrack? = null,
@@ -26,6 +29,8 @@ data class EditTrackUiState(
     val numbering: AlbumNumbering? = null,
     val isNumberingUnavailable: Boolean = false,
     val areAllAlbumTracksShown: Boolean = false,
+    val artworkChange: ArtworkChange? = null,
+    val isPreparingArtwork: Boolean = false,
 ) {
     /** Only the tags that would be written, with `null` for the ones to remove. */
     val tagChanges: Map<TagField, String?>
@@ -35,14 +40,26 @@ data class EditTrackUiState(
         get() = original?.contentType != edited?.contentType
 
     val hasChanges: Boolean
-        get() = tagChanges.isNotEmpty() || isTypeChanged
+        get() = tagChanges.isNotEmpty() || isTypeChanged || artworkChange != null
 
     /** What the file already had is not an error of the Listener (RN-05). */
     val invalidFields: Set<TagField>
         get() = tagChanges.keys.filterNot { it.isValid(textOf(it)) }.toSet()
 
     val canSave: Boolean
-        get() = !isSaving && hasChanges && invalidFields.isEmpty()
+        get() = !isSaving && !isPreparingArtwork && hasChanges && invalidFields.isEmpty()
+
+    /** Whether the form shows an image of the Listener, which can be removed. */
+    val hasArtwork: Boolean
+        get() =
+            when (artworkChange) {
+                is ArtworkChange.Replace -> true
+                ArtworkChange.Remove -> false
+                null -> original?.artwork != null
+            }
+
+    val canChangeArtwork: Boolean
+        get() = !isSaving && !isPreparingArtwork
 
     /** The album written in the form, or `null` when there is no help to give. */
     val album: AlbumKey?

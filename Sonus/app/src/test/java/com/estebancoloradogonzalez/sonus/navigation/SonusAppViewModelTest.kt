@@ -6,6 +6,7 @@ import com.estebancoloradogonzalez.sonus.core.domain.error.DomainError
 import com.estebancoloradogonzalez.sonus.core.domain.model.ThemePreference
 import com.estebancoloradogonzalez.sonus.core.domain.result.OperationResult
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.CompleteOnboardingUseCase
+import com.estebancoloradogonzalez.sonus.core.domain.usecase.DiscardArtworkDraftUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.IsOnboardingCompletedUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.ObserveThemeUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.RestoreSessionUseCase
@@ -34,6 +35,7 @@ class SonusAppViewModelTest {
     private val isOnboardingCompleted = mockk<IsOnboardingCompletedUseCase>()
     private val completeOnboarding = mockk<CompleteOnboardingUseCase>()
     private val restoreSession = mockk<RestoreSessionUseCase>()
+    private val discardArtworkDraft = mockk<DiscardArtworkDraftUseCase>()
     private val observeTheme = mockk<ObserveThemeUseCase>()
     private val themes = MutableSharedFlow<ThemePreference>()
 
@@ -48,7 +50,8 @@ class SonusAppViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private fun viewModel() = SonusAppViewModel(isOnboardingCompleted, completeOnboarding, restoreSession, observeTheme)
+    private fun viewModel() =
+        SonusAppViewModel(isOnboardingCompleted, completeOnboarding, restoreSession, discardArtworkDraft, observeTheme)
 
     private fun viewModelWith(restoration: OperationResult<Unit>): SonusAppViewModel {
         coEvery { isOnboardingCompleted() } returns true
@@ -195,4 +198,17 @@ class SonusAppViewModelTest {
             assertThat(wasAnswered).isFalse()
             assertThat(hasSession).isTrue()
         }
+
+    @Test
+    fun `forgets the image chosen in a form that is gone when the app is opened anew`() {
+        // Arrange (US-043 RN-14)
+        coEvery { discardArtworkDraft() } returns Unit
+        val vm = viewModelWith(OperationResult.Success(Unit))
+
+        // Act
+        vm.onOpenedAnew()
+
+        // Assert
+        coVerify(exactly = 1) { discardArtworkDraft() }
+    }
 }

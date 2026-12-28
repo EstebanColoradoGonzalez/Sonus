@@ -7,6 +7,7 @@ import com.estebancoloradogonzalez.sonus.core.domain.command.MetadataCommand
 import com.estebancoloradogonzalez.sonus.core.domain.error.DomainError
 import com.estebancoloradogonzalez.sonus.core.domain.model.AlbumKey
 import com.estebancoloradogonzalez.sonus.core.domain.model.AlbumNumbering
+import com.estebancoloradogonzalez.sonus.core.domain.model.ArtworkChange
 import com.estebancoloradogonzalez.sonus.core.domain.model.EditableTrack
 import com.estebancoloradogonzalez.sonus.core.domain.model.TagField
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackId
@@ -18,6 +19,8 @@ import com.estebancoloradogonzalez.sonus.core.domain.usecase.ObserveAlbumNumberi
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -34,8 +37,9 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
- * Drives the form that corrects a track (US-031, `TRG-META-01`). What is written survives turning the screen, and so
- * does saving. Holds no business rule nor I/O: both belong to the domain.
+ * Drives the form that corrects a track (US-031, `TRG-META-01`). What is written survives turning the screen and
+ * the system closing the app (US-043 RN-14); saving, only the first. Holds no business rule nor I/O: both belong to the
+ * domain.
  */
 @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 @HiltViewModel
@@ -46,8 +50,14 @@ class EditTrackViewModel
         private val loadEditableTrack: LoadEditableTrackUseCase,
         private val editTrackTags: EditTrackTagsUseCase,
         private val observeAlbumNumbering: ObserveAlbumNumberingUseCase,
+        private val artwork: EditTrackArtworkUseCases,
     ) : ViewModel() {
         private val trackId: TrackId = checkNotNull(savedStateHandle[ARG_TRACK_ID])
+
+        private val draft = EditTrackDraft(savedStateHandle, artwork)
+
+        /** The image being opened, if any. */
+        private var preparing: Job? = null
 
         private val _uiState = MutableStateFlow(EditTrackUiState())
         val uiState: StateFlow<EditTrackUiState> = _uiState.asStateFlow()
@@ -58,19 +68,28 @@ class EditTrackViewModel
         init {
             viewModelScope.launch {
                 when (val result = loadEditableTrack(trackId)) {
-                    is OperationResult.Success ->
-                        _uiState.update { it.copy(original = result.data, edited = result.data) }
-                    is OperationResult.Failure -> _events.send(EditTrackUiEvent.TrackMissing)
+                    is OperationResult.Success -> {
+                        val artworkChange = draft.restoreArtwork()
+                        _uiState.update {
+                            it.copy(
+                                original = result.data,
+                                edited = draft.restore(result.data),
+                                // The picker may have answered before.
+                                artworkChange = it.artworkChange ?: artworkChange,
+                            )
+                        }
+                    }
+                    is OperationResult.Failure -> closeWith(EditTrackUiEvent.TrackMissing)
                 }
             }
             viewModelScope.launch {
                 uiState
                     .map { it.album }
                     .distinctUntilChanged()
-                    .debounce { if (isWritten(it)) ALBUM_DEBOUNCE_MS else IMMEDIATE_MS }
+                    .debounce { if (_uiState.value.isAlbumWritten(it)) ALBUM_DEBOUNCE_MS else IMMEDIATE_MS }
                     .distinctUntilChanged()
                     .flatMapLatest { album -> album?.let { observeAlbumNumbering(trackId, it) } ?: flowOf(null) }
-                    .collect(::showNumbering)
+                    .collect { result -> _uiState.update { it.withNumbering(result) } }
             }
         }
 
@@ -80,50 +99,56 @@ class EditTrackViewModel
                 return
             }
             when (command) {
-                is EditTrackCommand.ChangeTag -> changeTag(command.field, command.text)
+                is EditTrackCommand.ChangeTag -> change { it.withTag(command.field, command.text) }
                 is EditTrackCommand.ChangeType -> change { it.copy(contentType = command.contentType) }
                 EditTrackCommand.UseFreeNumber -> useFreeNumber()
                 EditTrackCommand.ToggleAlbumTracks ->
                     _uiState.update { it.copy(areAllAlbumTracksShown = !it.areAllAlbumTracksShown) }
+                is EditTrackCommand.ChooseArtwork -> chooseArtwork(command.uri)
+                EditTrackCommand.RemoveArtwork -> removeArtwork()
                 EditTrackCommand.Save -> save()
                 EditTrackCommand.Leave -> leave()
                 EditTrackCommand.KeepEditing -> _uiState.update { it.copy(isAskingToDiscard = false) }
-                EditTrackCommand.Discard -> close()
+                EditTrackCommand.Discard -> closeWith(EditTrackUiEvent.Close)
             }
         }
 
-        /** Whether the Listener may still be writing [album]. The one that the track already had is not awaited. */
-        private fun isWritten(album: AlbumKey?): Boolean = album != null && album != _uiState.value.original?.albumKey()
-
-        /** The list of another album starts folded, and the same one stays as it was (US-042). */
-        private fun showNumbering(result: OperationResult<AlbumNumbering>?) {
-            val numbering =
-                when (result) {
-                    is OperationResult.Success -> result.data
-                    is OperationResult.Failure, null -> null
-                }
-            _uiState.update {
-                it.copy(
-                    numbering = numbering,
-                    isNumberingUnavailable = result is OperationResult.Failure,
-                    areAllAlbumTracksShown = it.areAllAlbumTracksShown && it.numbering?.album == numbering?.album,
-                )
-            }
-        }
-
-        private fun change(edit: (EditableTrack) -> EditableTrack) =
+        private fun change(edit: (EditableTrack) -> EditableTrack) {
             _uiState.update { it.copy(edited = it.edited?.let(edit), error = null) }
-
-        private fun changeTag(
-            field: TagField,
-            text: String,
-        ) = change { it.copy(tags = it.tags + (field to text)) }
+            _uiState.value.edited?.let(draft::keep)
+        }
 
         private fun useFreeNumber() {
             val state = _uiState.value
             if (state.canUseOfferedNumber) {
-                changeTag(TagField.TRACK_NUMBER, state.offeredNumber?.toString().orEmpty())
+                change { it.withTag(TagField.TRACK_NUMBER, state.offeredNumber?.toString().orEmpty()) }
             }
+        }
+
+        private fun chooseArtwork(uri: String) {
+            preparing?.cancel()
+            _uiState.update { it.copy(isPreparingArtwork = true) }
+            preparing =
+                viewModelScope.launch {
+                    when (val image = artwork.prepare(uri)) {
+                        is OperationResult.Success -> changeArtwork(ArtworkChange.Replace(image.data))
+                        is OperationResult.Failure -> {
+                            _uiState.update { it.copy(isPreparingArtwork = false) }
+                            _events.send(EditTrackUiEvent.ImageUnreadable)
+                        }
+                    }
+                }
+        }
+
+        /** Without an image in the file there is nothing to remove from it, only the one chosen to forget. */
+        private fun removeArtwork() {
+            val change = ArtworkChange.Remove.takeIf { _uiState.value.original?.artwork != null }
+            preparing = viewModelScope.launch { changeArtwork(change) }
+        }
+
+        private suspend fun changeArtwork(change: ArtworkChange?) {
+            draft.keep(change)
+            _uiState.update { it.copy(artworkChange = change, isPreparingArtwork = false, error = null) }
         }
 
         private fun save() {
@@ -137,18 +162,19 @@ class EditTrackViewModel
                     trackId = trackId,
                     tagChanges = state.tagChanges,
                     contentType = state.edited?.contentType.takeIf { state.isTypeChanged },
+                    artwork = state.artworkChange,
                 )
             viewModelScope.launch {
                 when (val result = editTrackTags(command)) {
-                    is OperationResult.Success -> _events.send(EditTrackUiEvent.Saved)
+                    is OperationResult.Success -> closeWith(EditTrackUiEvent.Saved)
                     is OperationResult.Failure -> onFailed(result.error)
                 }
             }
         }
 
-        private suspend fun onFailed(error: DomainError) {
+        private fun onFailed(error: DomainError) {
             if (error is DomainError.EntityNotFound || error == DomainError.FileUnavailable) {
-                _events.send(EditTrackUiEvent.TrackMissing)
+                closeWith(EditTrackUiEvent.TrackMissing)
             } else {
                 _uiState.update { it.copy(isSaving = false, error = error) }
             }
@@ -158,12 +184,17 @@ class EditTrackViewModel
             if (_uiState.value.hasChanges) {
                 _uiState.update { it.copy(isAskingToDiscard = true) }
             } else {
-                close()
+                closeWith(EditTrackUiEvent.Close)
             }
         }
 
-        private fun close() {
-            _events.trySend(EditTrackUiEvent.Close)
+        /** Nothing of the form is left behind (US-043 RN-14). */
+        private fun closeWith(event: EditTrackUiEvent) {
+            viewModelScope.launch {
+                preparing?.cancelAndJoin()
+                draft.discard()
+                _events.send(event)
+            }
         }
 
         companion object {
@@ -175,3 +206,25 @@ class EditTrackViewModel
             private const val IMMEDIATE_MS = 0L
         }
     }
+
+/** Whether the Listener may still be writing [album]. The one that the track already had is not awaited. */
+private fun EditTrackUiState.isAlbumWritten(album: AlbumKey?): Boolean = album != null && album != original?.albumKey()
+
+/** The list of another album starts folded, and the same one stays as it was (US-042). */
+private fun EditTrackUiState.withNumbering(result: OperationResult<AlbumNumbering>?): EditTrackUiState {
+    val received =
+        when (result) {
+            is OperationResult.Success -> result.data
+            is OperationResult.Failure, null -> null
+        }
+    return copy(
+        numbering = received,
+        isNumberingUnavailable = result is OperationResult.Failure,
+        areAllAlbumTracksShown = areAllAlbumTracksShown && numbering?.album == received?.album,
+    )
+}
+
+private fun EditableTrack.withTag(
+    field: TagField,
+    text: String,
+) = copy(tags = tags + (field to text))

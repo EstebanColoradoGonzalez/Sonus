@@ -48,7 +48,7 @@ internal fun TrackRow(
         leadingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 dragHandle?.invoke()
-                RowArtwork(track.artwork, name = track.title)
+                RowArtwork(track.artwork)
             }
         },
         headlineContent = { Text(text = title) },

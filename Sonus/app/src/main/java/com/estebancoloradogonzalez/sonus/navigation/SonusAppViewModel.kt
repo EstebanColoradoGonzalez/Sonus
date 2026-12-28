@@ -6,6 +6,7 @@ import com.estebancoloradogonzalez.sonus.core.domain.command.SettingsCommand
 import com.estebancoloradogonzalez.sonus.core.domain.model.ThemePreference
 import com.estebancoloradogonzalez.sonus.core.domain.result.OperationResult
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.CompleteOnboardingUseCase
+import com.estebancoloradogonzalez.sonus.core.domain.usecase.DiscardArtworkDraftUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.IsOnboardingCompletedUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.ObserveThemeUseCase
 import com.estebancoloradogonzalez.sonus.core.domain.usecase.RestoreSessionUseCase
@@ -34,6 +35,7 @@ class SonusAppViewModel
         private val isOnboardingCompleted: IsOnboardingCompletedUseCase,
         private val completeOnboardingUseCase: CompleteOnboardingUseCase,
         private val restoreSession: RestoreSessionUseCase,
+        private val discardArtworkDraft: DiscardArtworkDraftUseCase,
         observeTheme: ObserveThemeUseCase,
     ) : ViewModel() {
         private val _startDestination = MutableStateFlow<StartDestinationUiState>(StartDestinationUiState.Loading)
@@ -68,6 +70,11 @@ class SonusAppViewModel
 
         fun requestPlayer() {
             _playerRequests.trySend(Unit)
+        }
+
+        /** The app starts from the library: the image chosen in a form that is gone is of no use (US-043 RN-14). */
+        fun onOpenedAnew() {
+            viewModelScope.launch { discardArtworkDraft() }
         }
 
         /** The app is shown again: the saved session is restored unless one is loaded (US-030 RN-05). */

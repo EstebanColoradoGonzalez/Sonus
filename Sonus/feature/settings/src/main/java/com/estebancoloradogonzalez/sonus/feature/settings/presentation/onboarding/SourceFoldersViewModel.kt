@@ -102,6 +102,7 @@ class SourceFoldersViewModel
                 DomainError.ConfirmationRequired,
                 DomainError.CatalogNotUpdated,
                 DomainError.TagWriteFailed,
+                DomainError.ImageUnreadable,
                 DomainError.StorageFull,
                 DomainError.TrackInUse,
                 DomainError.ScanInProgress,

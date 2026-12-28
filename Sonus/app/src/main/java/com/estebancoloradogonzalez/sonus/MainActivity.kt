@@ -43,6 +43,7 @@ class MainActivity : ComponentActivity() {
         // A restored activity keeps the intent it was created with, already attended.
         if (savedInstanceState == null) {
             attend(intent)
+            appViewModel.onOpenedAnew()
         }
         enableEdgeToEdge()
         setContent {

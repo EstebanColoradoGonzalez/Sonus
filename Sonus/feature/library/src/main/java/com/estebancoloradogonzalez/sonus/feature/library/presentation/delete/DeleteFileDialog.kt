@@ -98,6 +98,7 @@ internal fun DomainError.messageRes(): Int =
         is DomainError.EntityNotFound,
         DomainError.TrackInUse,
         DomainError.StorageFull,
+        DomainError.ImageUnreadable,
         DomainError.TagWriteFailed,
         DomainError.PermissionDenied,
         DomainError.DuplicateSourceFolder,

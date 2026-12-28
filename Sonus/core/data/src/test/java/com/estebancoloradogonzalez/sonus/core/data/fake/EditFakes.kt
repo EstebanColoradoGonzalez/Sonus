@@ -4,6 +4,7 @@ import com.estebancoloradogonzalez.sonus.core.data.edit.PendingTagEdit
 import com.estebancoloradogonzalez.sonus.core.data.edit.TagEditJournal
 import com.estebancoloradogonzalez.sonus.core.data.id3.AudioFormat
 import com.estebancoloradogonzalez.sonus.core.data.local.saf.AudioFileDataSource
+import com.estebancoloradogonzalez.sonus.core.domain.model.ArtworkChange
 import com.estebancoloradogonzalez.sonus.core.domain.model.TagField
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackId
 import com.estebancoloradogonzalez.sonus.core.domain.port.TrackFileReservation
@@ -14,6 +15,8 @@ class FakeTagEditJournal(
     private val steps: MutableList<String>,
 ) : TagEditJournal {
     var registered: Map<Long, PendingTagEdit> = emptyMap()
+        private set
+    var preparedArtwork: ArtworkChange? = null
         private set
     var prepareError: Exception? = null
     var applyError: Exception? = null
@@ -29,8 +32,10 @@ class FakeTagEditJournal(
     override fun prepare(
         edit: PendingTagEdit,
         changes: Map<TagField, String?>,
+        artwork: ArtworkChange?,
     ) {
         steps += "prepare"
+        preparedArtwork = artwork
         prepareError?.let { throw it }
         registered += edit.trackId to edit
     }

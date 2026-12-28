@@ -39,7 +39,15 @@ class ArtworkLoader internal constructor(
             }
         }
 
+    /** The image in [encoded], or `null` when it cannot be shown. It is in no audio file yet, so it is not kept. */
+    internal suspend fun open(
+        encoded: ByteArray,
+        targetPx: Int,
+    ): ImageBitmap? = withContext(dispatcher) { decode(encoded, ArtworkRequest(UNSAVED, targetPx, isWhole = true)) }
+
     internal companion object {
+        private val UNSAVED = ArtworkKey(uri = "", version = 0)
+
         const val MAX_READS = 3
     }
 }

@@ -1,6 +1,7 @@
 package com.estebancoloradogonzalez.sonus.core.data.edit
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -8,13 +9,16 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.estebancoloradogonzalez.sonus.core.data.id3.Id3DataSourceImpl
 import com.estebancoloradogonzalez.sonus.core.data.id3.TagWriterDataSourceImpl
 import com.estebancoloradogonzalez.sonus.core.data.local.saf.AudioFileDataSourceImpl
+import com.estebancoloradogonzalez.sonus.core.domain.model.ArtworkChange
 import com.estebancoloradogonzalez.sonus.core.domain.model.ContentType
+import com.estebancoloradogonzalez.sonus.core.domain.model.PreparedArtwork
 import com.estebancoloradogonzalez.sonus.core.domain.model.TagField
 import com.google.common.truth.Truth.assertThat
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 
@@ -100,5 +104,23 @@ class TagEditJournalImplTest {
         assertThat(error).isInstanceOf(IOException::class.java)
         assertThat(journal().pending()).isEmpty()
         assertThat(file.readText()).isEqualTo("not audio")
+    }
+
+    @Test
+    fun finishesAChangeOfArtworkThatLeftTheFileHalfway() {
+        // Arrange (US-043 RN-15)
+        val image =
+            ByteArrayOutputStream().let {
+                Bitmap.createBitmap(30, 20, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.JPEG, 90, it)
+                PreparedArtwork(it.toByteArray(), width = 30, height = 20)
+            }
+        journal().prepare(edit, emptyMap(), ArtworkChange.Replace(image))
+        file.writeBytes(original.copyOf(100))
+
+        // Act
+        journal().apply(edit)
+
+        // Assert
+        assertThat(id3.readMetadata(edit.uri, mimeType = "").hasEmbeddedArtwork).isTrue()
     }
 }

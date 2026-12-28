@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The logo of Sonus, for what has no artwork (US-043 RN-15). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <path
+        android:fillColor="#E04F5F"
+        android:pathData="M256,256m-256,0a256,256 0,1 1,512 0a256,256 0,1 1,-512 0" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M175,170C175,162 180,156 188,154L362.5,106.6C373,104 383,112 383,122V331H350.5V211.5L207.5,250V350H175ZM207.5,182L350.5,143V177.5L207.5,216Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M152.5,350m-55,0a55,55 0,1 1,110 0a55,55 0,1 1,-110 0" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M328,331m-55,0a55,55 0,1 1,110 0a55,55 0,1 1,-110 0" />
+</vector>

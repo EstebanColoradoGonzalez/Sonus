@@ -216,7 +216,6 @@ private fun QueueRow(
                 dragHandle?.invoke()
                 ArtworkImage(
                     artwork = track.artwork?.toArtworkKey(),
-                    name = track.title,
                     frame = ArtworkFrame.THUMBNAIL,
                     modifier = Modifier.size(ARTWORK_SIZE),
                 )

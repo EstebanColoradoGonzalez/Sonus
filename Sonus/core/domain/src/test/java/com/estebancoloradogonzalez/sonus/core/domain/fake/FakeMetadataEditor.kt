@@ -17,6 +17,12 @@ class FakeMetadataEditor(
     var recoveryCount = 0
         private set
 
+    /** What saving a track within a turn answers, and what happens meanwhile. */
+    var onEditWithinTurn: suspend (MetadataCommand.EditTags) -> OperationResult<Unit> = { editResult }
+
+    /** Files whose format does not admit changes. */
+    var notEditableUris: Set<String> = emptySet()
+
     override suspend fun load(trackId: TrackId): OperationResult<EditableTrack> =
         track?.let { OperationResult.Success(it) }
             ?: OperationResult.Failure(DomainError.EntityNotFound("track", trackId))
@@ -25,6 +31,13 @@ class FakeMetadataEditor(
         edits += command
         return editResult
     }
+
+    override suspend fun editWithinTurn(command: MetadataCommand.EditTags): OperationResult<Unit> {
+        edits += command
+        return onEditWithinTurn(command)
+    }
+
+    override suspend fun isEditable(uri: String): Boolean = uri !in notEditableUris
 
     override suspend fun recoverInterrupted() {
         recoveryCount++

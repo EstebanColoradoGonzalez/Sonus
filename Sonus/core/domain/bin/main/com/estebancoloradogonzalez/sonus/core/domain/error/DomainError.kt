@@ -137,6 +137,15 @@ sealed class DomainError(
         override val details: ErrorDetails = ErrorDetails.Io(IoCauseCode.WRITE_FAILED)
     }
 
+    /** The image chosen as artwork cannot be opened (`TRG-META-01`, US-043 Scenario 9). */
+    data object ImageUnreadable : DomainError(
+        code = "ERR_IMAGE_UNREADABLE",
+        severity = Severity.WARNING,
+        recoverable = true,
+    ) {
+        override val details: ErrorDetails = ErrorDetails.Io(IoCauseCode.DECODE_FAILED)
+    }
+
     /** There is no room to save the changes; everything stays as it was (`TRG-META-01`, US-031 Scenario 10). */
     data object StorageFull : DomainError(
         code = "ERR_STORAGE_FULL",
@@ -146,7 +155,10 @@ sealed class DomainError(
         override val details: ErrorDetails = ErrorDetails.Io(IoCauseCode.WRITE_FAILED)
     }
 
-    /** The current track keeps its file open, so its tags cannot be written (`TRG-META-01`, US-031 Scenario 8). */
+    /**
+     * The current track keeps its file open, so its tags and its artwork cannot be written (`TRG-META-01`, US-031
+     * Scenario 8).
+     */
     data object TrackInUse : DomainError(
         code = "ERR_TRACK_IN_USE",
         severity = Severity.WARNING,

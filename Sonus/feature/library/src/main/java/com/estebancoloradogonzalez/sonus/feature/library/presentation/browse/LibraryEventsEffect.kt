@@ -7,6 +7,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import com.estebancoloradogonzalez.sonus.core.domain.model.PlaylistView
+import com.estebancoloradogonzalez.sonus.feature.library.presentation.artwork.AlbumArtworkViewModel
 import com.estebancoloradogonzalez.sonus.feature.library.presentation.delete.DeleteFileViewModel
 import com.estebancoloradogonzalez.sonus.feature.library.presentation.playlist.AddToPlaylistCommand
 import com.estebancoloradogonzalez.sonus.feature.library.presentation.playlist.AddToPlaylistViewModel
@@ -32,8 +33,9 @@ internal fun rememberLibraryEvents(
     remove: RemoveFromPlaylistViewModel,
     reorder: ReorderPlaylistViewModel,
     deleteFile: DeleteFileViewModel,
+    albumArtwork: AlbumArtworkViewModel,
 ): Flow<LibraryUiEvent> =
-    remember(library, create, rename, delete, add, remove, reorder, deleteFile) {
+    remember(library, create, rename, delete, add, remove, reorder, deleteFile, albumArtwork) {
         // A playlist created to add a track to it ends that too, so both dialogs close (US-034 Scenario 3).
         val created = create.events.onEach { add.onCommand(AddToPlaylistCommand.Close) }
         merge(
@@ -45,6 +47,7 @@ internal fun rememberLibraryEvents(
             remove.events,
             reorder.events,
             deleteFile.events,
+            albumArtwork.events,
         )
     }
 

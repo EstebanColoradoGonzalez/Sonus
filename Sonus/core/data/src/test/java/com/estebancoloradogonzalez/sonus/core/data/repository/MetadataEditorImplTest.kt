@@ -19,7 +19,10 @@ import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.SourceFolde
 import com.estebancoloradogonzalez.sonus.core.data.local.room.entity.Track
 import com.estebancoloradogonzalez.sonus.core.domain.command.MetadataCommand
 import com.estebancoloradogonzalez.sonus.core.domain.error.DomainError
+import com.estebancoloradogonzalez.sonus.core.domain.model.ArtworkChange
+import com.estebancoloradogonzalez.sonus.core.domain.model.ArtworkSource
 import com.estebancoloradogonzalez.sonus.core.domain.model.ContentType
+import com.estebancoloradogonzalez.sonus.core.domain.model.PreparedArtwork
 import com.estebancoloradogonzalez.sonus.core.domain.model.TagField
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackAvailability
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackView
@@ -455,6 +458,101 @@ class MetadataEditorImplTest {
                 assertThat(result).isEqualTo(failure(DomainError.TagWriteFailed))
                 assertThat(steps).doesNotContain("prepare")
                 assertThat(journal.registered).hasSize(1)
+            }
+    }
+
+    /** The artwork goes with the tags and the type (US-043 RN-07). */
+    @Nested
+    inner class ChangingArtwork {
+        private val image = ArtworkChange.Replace(PreparedArtwork(byteArrayOf(1), width = 1, height = 1))
+        private val artworkEdit = typeEdit.copy(artwork = image)
+
+        @Test
+        fun `writes the file when only the artwork and the type change`() =
+            runTest {
+                // Arrange
+                val editor = editor()
+
+                // Act
+                val result = editor.edit(artworkEdit)
+
+                // Assert
+                assertThat(result).isEqualTo(OperationResult.Success(Unit))
+                assertThat(journal.preparedArtwork).isEqualTo(image)
+                coVerify { synchronizer.applyEdit(TRACK_ID, any(), ContentType.PODCAST) }
+            }
+
+        @Test
+        fun `does not change the artwork when the track is the current one`() =
+            runTest {
+                // Arrange
+                reservation.current = TRACK_ID
+
+                // Act
+                val result = editor().edit(artworkEdit)
+
+                // Assert
+                assertThat(result).isEqualTo(failure(DomainError.TrackInUse))
+                assertThat(steps).containsNoneOf("prepare", "catalog")
+            }
+
+        @Test
+        fun `keeps the file and the library as they were when the image cannot be written`() =
+            runTest {
+                // Arrange
+                journal.applyError = IOException()
+
+                // Act
+                val result = editor().edit(artworkEdit)
+
+                // Assert
+                assertThat(result).isEqualTo(failure(DomainError.TagWriteFailed))
+                assertThat(steps).contains("undo")
+                assertThat(steps).doesNotContain("catalog")
+            }
+
+        @Test
+        fun `saves a track when whoever asks already has the turn`() =
+            runTest {
+                // Arrange
+                val editor = editor()
+
+                // Act
+                val result = lock.whenFree { editor.editWithinTurn(artworkEdit) }
+
+                // Assert
+                assertThat(result).isEqualTo(OperationResult.Success(Unit))
+            }
+
+        @Test
+        fun `says where the artwork is only when the file carries any`() =
+            runTest {
+                // Arrange
+                val with = editor(metadata().copy(hasEmbeddedArtwork = true))
+                val without = editor()
+
+                // Act
+                val artworks = listOf(with, without).map { (it.load(TRACK_ID) as OperationResult.Success).data.artwork }
+
+                // Assert
+                assertThat(artworks).containsExactly(ArtworkSource(URI, 1L), null).inOrder()
+            }
+
+        @Test
+        fun `takes a file for not editable only when its format is another`() =
+            runTest {
+                // Arrange
+                val editor = editor()
+
+                // Act
+                val known = editor.isEditable(URI)
+                audioFiles.format = null
+                val other = editor.isEditable(URI)
+                audioFiles.formatError = IOException()
+                val unreadable = editor.isEditable(URI)
+
+                // Assert
+                assertThat(listOf(known, other, unreadable)).containsExactly(true, false, true).inOrder()
             }
     }
 

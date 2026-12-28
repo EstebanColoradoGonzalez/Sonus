@@ -9,6 +9,9 @@ import com.estebancoloradogonzalez.sonus.core.domain.model.TrackView
 class TrackViewBuilder {
     private var id: TrackId = 40
     private var availability: TrackAvailability = TrackAvailability.AVAILABLE
+    private var hasEmbeddedArtwork = false
+
+    fun withEmbeddedArtwork(hasEmbeddedArtwork: Boolean) = apply { this.hasEmbeddedArtwork = hasEmbeddedArtwork }
 
     fun withId(id: TrackId) = apply { this.id = id }
 
@@ -28,7 +31,7 @@ class TrackViewBuilder {
             contentType = ContentType.MUSIC,
             trackNumber = null,
             durationMs = 1_000,
-            hasEmbeddedArtwork = false,
+            hasEmbeddedArtwork = hasEmbeddedArtwork,
             availability = availability,
             fileLastModifiedMs = 1,
         )

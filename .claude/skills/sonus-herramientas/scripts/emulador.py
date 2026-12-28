@@ -94,6 +94,8 @@ def turn_on() -> None:
             movil.wait(lambda: "disabled" in shell(f"pm disable-user --user 0 {package}", check=False), 10)
         for scale in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
             shell(f"settings put global {scale} 0")
+        # The ones of the system cover the buttons of the top.
+        shell("settings put global heads_up_notifications_enabled 0")
     for apk in apks():
         adb("install", "-r", "-t", "-g", apk)
     # A debug APK starts three times slower without this.

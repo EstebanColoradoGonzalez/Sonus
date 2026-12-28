@@ -23,6 +23,13 @@ sealed interface LibraryNode {
     data class PlaylistTracks(val playlistId: PlaylistId, val playlistName: String) : LibraryNode
 }
 
+/** Row that groups the tracks without an album. */
+private const val NO_ALBUM_ID = 1L
+
+/** Album of this level whose artwork can be changed, or `null` outside one and in "Sin álbum" (US-043 RN-10). */
+internal val LibraryNode.artworkAlbumId: Long?
+    get() = (this as? LibraryNode.AlbumTracks)?.albumId?.takeIf { it != NO_ALBUM_ID }
+
 /**
  * Album or playlist of this level, which can be played whole, also shuffled, or `null` outside them. The tabs of tracks
  * are only played by tapping one: see [trackSource].

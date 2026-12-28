@@ -5,6 +5,7 @@ import android.net.Uri
 import com.estebancoloradogonzalez.sonus.core.data.id3.Id3DataSource
 import com.estebancoloradogonzalez.sonus.core.data.id3.TagWriterDataSource
 import com.estebancoloradogonzalez.sonus.core.data.local.saf.AudioFileDataSource
+import com.estebancoloradogonzalez.sonus.core.domain.model.ArtworkChange
 import com.estebancoloradogonzalez.sonus.core.domain.model.ContentType
 import com.estebancoloradogonzalez.sonus.core.domain.model.TagField
 import com.estebancoloradogonzalez.sonus.core.domain.model.TrackAvailability
@@ -41,6 +42,7 @@ class TagEditJournalImpl
         override fun prepare(
             edit: PendingTagEdit,
             changes: Map<TagField, String?>,
+            artwork: ArtworkChange?,
         ) {
             val folder = folderOf(edit)
             folder.deleteRecursively()
@@ -57,8 +59,8 @@ class TagEditJournalImpl
             // The library decides how to write by the extension.
             val draft = File(folder, "$DRAFT.${format.name.lowercase()}")
             original.copyTo(draft)
-            tagWriter.write(draft, format, changes)
-            requireSameAudio(original, draft)
+            tagWriter.write(draft, format, changes, artwork)
+            requireGoodCopy(original, draft, artwork)
             sync(draft)
             if (!draft.renameTo(File(folder, EDITED))) {
                 throw IOException("The edited copy cannot be kept")
@@ -84,15 +86,21 @@ class TagEditJournalImpl
             folderOf(edit).deleteRecursively()
         }
 
-        /** A file that the platform can no longer read, or that lasts something else, must not replace the original. */
-        private fun requireSameAudio(
+        /**
+         * A file that the platform can no longer read, or that lasts something else, must not replace the original. Nor
+         * may one where the platform does not see the change of [artwork] (US-043 RN-07).
+         */
+        private fun requireGoodCopy(
             original: File,
             edited: File,
+            artwork: ArtworkChange?,
         ) {
             val before = id3DataSource.readMetadata(Uri.fromFile(original).toString(), mimeType = "")
             val after = id3DataSource.readMetadata(Uri.fromFile(edited).toString(), mimeType = "")
             val isReadable = after.availability == TrackAvailability.AVAILABLE
-            if (!isReadable || abs(after.durationMs - before.durationMs) > DURATION_TOLERANCE_MS) {
+            val isSameAudio = abs(after.durationMs - before.durationMs) <= DURATION_TOLERANCE_MS
+            val isArtworkChanged = artwork == null || after.hasEmbeddedArtwork == (artwork is ArtworkChange.Replace)
+            if (!isReadable || !isSameAudio || !isArtworkChanged) {
                 throw IOException("The edited copy is not as good as the original")
             }
         }
